@@ -331,7 +331,7 @@ export default function PublicFestivalHub() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col text-[var(--color-ink)]">
+    <div className="min-h-screen flex flex-col text-[var(--color-ink)] overflow-x-clip">
       <PublicHeader
         brandTitle={settings.festivalTitle}
         onOpenSearch={() => setPaletteOpen(true)}

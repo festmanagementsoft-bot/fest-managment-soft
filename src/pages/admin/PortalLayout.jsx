@@ -318,7 +318,7 @@ export default function PortalLayout() {
   );
 
   return (
-    <div className="min-h-screen flex text-[var(--color-ink)]">
+    <div className="min-h-screen flex text-[var(--color-ink)] overflow-x-clip">
       {/* Persistent Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}

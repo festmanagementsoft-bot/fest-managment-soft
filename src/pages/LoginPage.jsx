@@ -10,7 +10,6 @@ import {
   UserPlus,
   XCircle,
 } from "lucide-react";
-import pavilionArchImg from "../assets/images/liquid_glass_pavilion_1797052021969.jpg";
 import { LiquidGlassPanel } from "../components/LiquidGlass.jsx";
 import { useAuth } from "../lib/authContext.jsx";
 import { PRIMARY_ADMIN_EMAIL } from "../lib/firebase.js";
@@ -21,6 +20,7 @@ import {
   submitAdminRequest,
 } from "../lib/festivalService.js";
 import { FESTIVAL_HOST } from "../lib/festivalExports.js";
+import { safeImageSource } from "../lib/securityFirewall.js";
 
 export default function LoginPage() {
   const {
@@ -38,7 +38,7 @@ export default function LoginPage() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [imgFailed, setImgFailed] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
   const [requestRecord, setRequestRecord] = useState(null);
@@ -48,8 +48,11 @@ export default function LoginPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    setLogoFailed(false);
     return subscribeSettings(activeFestival, setSettings);
   }, [activeFestival]);
+
+  const customLogo = !logoFailed ? safeImageSource(settings?.logoUrl) : "";
 
   useEffect(() => {
     if (authReady && !roleLoading && user && isAdmin) {
@@ -144,7 +147,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between px-4 sm:px-6 py-8 text-[var(--color-ink)]">
+    <div className="min-h-screen flex flex-col justify-between px-4 sm:px-6 py-8 text-[var(--color-ink)] overflow-x-clip">
       <div className="mx-auto w-full max-w-4xl">
         <Link
           to="/"
@@ -156,25 +159,29 @@ export default function LoginPage() {
       </div>
 
       <LiquidGlassPanel className="mx-auto my-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden items-stretch">
-        <div className="md:col-span-5 relative min-h-[260px] flex flex-col justify-end bg-gradient-to-br from-sky-50 to-sky-100 dark:from-[#081931] dark:to-[#103664] p-7">
-          {!imgFailed && (
+        <div className="md:col-span-5 relative min-h-[240px] flex flex-col justify-between border-b md:border-b-0 md:border-r border-[var(--color-line)] bg-gradient-to-br from-sky-100/80 via-white/50 to-sky-50/70 dark:from-[#081931] dark:via-[#0B2242] dark:to-[#103664] p-7">
+          {customLogo ? (
             <img
-              src={pavilionArchImg}
-              alt={`${settings.instituteName} crystal pavilion`}
+              src={customLogo}
+              alt={`${settings.instituteName} logo`}
               referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover"
+              onError={() => setLogoFailed(true)}
+              className="h-14 w-14 rounded-2xl object-cover border border-[var(--color-line)] bg-white/80 dark:bg-sky-950/60"
             />
+          ) : (
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl liquid-glass-input text-[var(--color-sky-700)]">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-          <div className="relative z-10 text-white">
-            <p className="font-mono text-[11px] font-medium text-sky-200">
+
+          <div>
+            <p className="font-mono text-[11px] font-medium text-[var(--color-sky-700)]">
               {FESTIVAL_HOST}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-bold leading-tight text-balance">
+            <h2 className="mt-1 font-display text-2xl font-bold leading-tight text-[var(--color-sky-950)] text-balance">
               {settings.festivalTitle}
             </h2>
-            <p className="mt-1 text-xs text-sky-100/85">
+            <p className="mt-1 text-xs text-[var(--color-ink-soft)]">
               {settings.academicYear}
             </p>
           </div>

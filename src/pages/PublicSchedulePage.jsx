@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calendar, Clock, Download, MapPin, Radio } from "lucide-react";
-import stageHallImg from "../assets/images/glass_stage_auditorium_1797052020146.jpg";
 import CommandPalette from "../components/CommandPalette.jsx";
 import { LiquidGlassPanel } from "../components/LiquidGlass.jsx";
 import PublicHeader, { PublicFooter } from "../components/PublicHeader.jsx";
@@ -23,7 +22,6 @@ export default function PublicSchedulePage() {
   const [dayFilter, setDayFilter] = useState("all");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [imgError, setImgError] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
@@ -94,7 +92,7 @@ export default function PublicSchedulePage() {
   }, [schedules, dayFilter, stageFilter]);
 
   return (
-    <div className="min-h-screen flex flex-col text-[var(--color-ink)]">
+    <div className="min-h-screen flex flex-col text-[var(--color-ink)] overflow-x-clip">
       <PublicHeader
         brandTitle={settings.festivalTitle}
         onOpenSearch={() => setPaletteOpen(true)}
@@ -139,30 +137,36 @@ export default function PublicSchedulePage() {
             </div>
           </LiquidGlassPanel>
 
-          <div className="lg:col-span-4 relative min-h-[160px] rounded-3xl overflow-hidden border border-[var(--color-line)] bg-gradient-to-br from-sky-50 to-sky-100 dark:from-[#08172E] dark:to-[#0C2548]">
-            {!imgError ? (
-              <img
-                src={stageHallImg}
-                alt="Festival main auditorium stage"
-                referrerPolicy="no-referrer"
-                onError={() => setImgError(true)}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="h-full w-full flex items-center justify-center p-8">
-                <Calendar className="h-12 w-12 text-[var(--color-sky-700)] opacity-50" />
-              </div>
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-            <div className="absolute inset-x-4 bottom-3 text-white">
-              <p className="text-[11px] font-medium text-sky-200">
+          <LiquidGlassPanel className="lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--color-sky-700)]">
                 {stages[0] || "Main Auditorium"}
               </p>
-              <p className="font-display text-base font-bold truncate">
+              <Radio
+                className={`h-4 w-4 shrink-0 ${
+                  liveSlots.length > 0
+                    ? "text-[#16A34A]"
+                    : "text-[var(--color-sky-700)]"
+                }`}
+              />
+            </div>
+
+            <div>
+              <p className="font-display text-xl font-bold text-[var(--color-sky-950)] leading-snug text-balance">
                 {liveSlots[0]?.programName || "Live Stage Program Queue"}
               </p>
+              <p className="mt-1 text-xs text-[var(--color-ink-soft)]">
+                {liveSlots[0]
+                  ? `${liveSlots[0].dayLabel || ""} · ${liveSlots[0].startTime || ""}`
+                  : "Stage updates sync automatically."}
+              </p>
             </div>
-          </div>
+
+            <div className="border-t border-[var(--color-line)] pt-3 flex items-center justify-between text-xs font-mono tabular-nums text-[var(--color-ink-soft)]">
+              <span>{liveSlots.length} Live Now</span>
+              <span>{stages.length} Venues</span>
+            </div>
+          </LiquidGlassPanel>
         </section>
 
         {loadError && (

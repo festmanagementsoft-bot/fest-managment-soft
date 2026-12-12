@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Award, Database, ExternalLink, FileText, Trophy } from "lucide-react";
-import liquidGlassPavilion from "../../assets/images/liquid_glass_pavilion_1797052021969.jpg";
-import prismCrestSculpture from "../../assets/images/prism_crest_sculpture_1797052020177.jpg";
 import { LiquidGlassPanel, ProgressRing } from "../../components/LiquidGlass.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
@@ -17,6 +15,7 @@ import {
   subscribeSettings,
 } from "../../lib/festivalService.js";
 import { exportResultsSummaryPdf } from "../../lib/festivalExports.js";
+import { safeImageSource } from "../../lib/securityFirewall.js";
 
 export default function OverviewPage() {
   const { activeFestival } = useAuth();
@@ -29,9 +28,10 @@ export default function OverviewPage() {
   const [studentCount, setStudentCount] = useState(0);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState("");
-  const [crestFailed, setCrestFailed] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   useEffect(() => {
+    setLogoFailed(false);
     setSettings(getDefaultSettings(activeFestival));
     setTeams([]);
     setPrograms([]);
@@ -105,29 +105,22 @@ export default function OverviewPage() {
     }
   };
 
+  const customLogo = !logoFailed ? safeImageSource(settings?.logoUrl) : "";
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          {!crestFailed && (
-            <>
-              <img
-                src={liquidGlassPavilion}
-                alt={`${editionLabel} pavilion`}
-                referrerPolicy="no-referrer"
-                onError={() => setCrestFailed(true)}
-                className="hidden sm:block dark:hidden h-12 w-12 rounded-2xl object-cover border border-[var(--color-line)] shrink-0"
-              />
-              <img
-                src={prismCrestSculpture}
-                alt={`${editionLabel} emblem`}
-                referrerPolicy="no-referrer"
-                onError={() => setCrestFailed(true)}
-                className="hidden sm:dark:block h-12 w-12 rounded-2xl object-cover border border-[var(--color-line)] shrink-0"
-              />
-            </>
+        <div className="flex items-center gap-4 min-w-0">
+          {customLogo && (
+            <img
+              src={customLogo}
+              alt={`${settings?.instituteName || editionLabel} logo`}
+              referrerPolicy="no-referrer"
+              onError={() => setLogoFailed(true)}
+              className="hidden sm:block h-12 w-12 rounded-2xl object-cover border border-[var(--color-line)] shrink-0"
+            />
           )}
-          <div>
+          <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
               {editionLabel} · Command Overview
             </h2>

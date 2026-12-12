@@ -21,12 +21,12 @@ export default function PublicHeader({
   return (
     <>
       {/* 3-Zone Top Bar Contract: [Brand wordmark] — [4 clean text links] — [1 primary action] */}
-      <header className="no-print sticky top-0 z-30 liquid-glass-nav">
-        <div className="mx-auto flex h-12 md:h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+      <header className="no-print sticky top-0 z-30 w-full liquid-glass-nav">
+        <div className="mx-auto flex h-13 md:h-14 max-w-6xl items-center justify-between gap-3 md:gap-8 px-4 sm:px-6">
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             to="/"
-            className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap shrink-0"
+            className="min-w-0 flex-1 md:flex-initial truncate font-display text-base sm:text-xl font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap"
           >
             {brandTitle}
           </Link>
@@ -34,7 +34,7 @@ export default function PublicHeader({
           {/* Zone 2: 4 Clean Single-Line Text Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-7 text-sm font-medium shrink-0"
           >
             {NAV_LINKS.map((item) => {
               const active = location.pathname === item.to;
@@ -59,7 +59,7 @@ export default function PublicHeader({
             <button
               type="button"
               onClick={onOpenSearch}
-              className="inline-flex items-center gap-2 rounded-xl liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl liquid-glass-input px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
             >
               <Search className="h-3.5 w-3.5 text-[var(--color-sky-700)] shrink-0" />
               <span>Quick Search</span>

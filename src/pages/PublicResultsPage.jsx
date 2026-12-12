@@ -186,7 +186,7 @@ export default function PublicResultsPage() {
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col text-[var(--color-ink)]">
+    <div className="min-h-screen flex flex-col text-[var(--color-ink)] overflow-x-clip">
       <PublicHeader
         brandTitle={settings.festivalTitle}
         onOpenSearch={() => setPaletteOpen(true)}
@@ -261,7 +261,7 @@ export default function PublicResultsPage() {
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl liquid-glass-input p-1 shrink-0">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 rounded-xl liquid-glass-input p-1 max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab("programs")}

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 
-export const FESTIVAL_DOMAIN = "https://fest-managment-soft.web.app";
-export const FESTIVAL_HOST = "fest-managment-soft.web.app";
+export const FESTIVAL_DOMAIN = "https://fest-management-soft.web.app";
+export const FESTIVAL_HOST = "fest-management-soft.web.app";
 
 let qrDepsPromise = null;
 function loadQrDeps() {
