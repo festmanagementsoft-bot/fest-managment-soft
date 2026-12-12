@@ -1,0 +1,8 @@
+{
+  "name": "Fest Management Software",
+  "description": "Dual-edition institutional festival portal and management suite for Hidayathussibiyan Madrasa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

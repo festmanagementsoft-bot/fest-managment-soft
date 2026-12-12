@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fest Management Software — Hidayathussibiyan Madrasa</title>
+  <meta name="description"
+    content="Dual-edition institutional festival portal and management suite for Hidayathussibiyan Madrasa — live standings, stage schedules, judge mark entry, and public results hub." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://fest-managment-soft.web.app/" />
+  <meta property="og:title" content="Fest Management Software — Hidayathussibiyan Madrasa" />
+  <meta property="og:description"
+    content="Dual-edition institutional festival portal with live standings, stage schedules, A4 PDF reports, and results archive." />
+  <link rel="canonical" href="https://fest-managment-soft.web.app/" />
+  <meta name="color-scheme" content="only light" />
+  <meta name="theme-color" content="#F4F8FC" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet" crossorigin="anonymous" />
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem("melad:theme:v2");
+        var dark = stored === "dark";
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "only light";
+        var csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute("content", dark ? "dark" : "only light");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#040A15" : "#F4F8FC");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
+</html>

@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "ActiveFestivalConfig": {
+      "title": "ActiveFestivalConfig",
+      "description": "Global pointer determining whether Jashne Rabeeh or Prathibothsava is live on public pages.",
+      "type": "object",
+      "properties": {
+        "activeFestival": { "type": "string", "enum": ["jashne_rabeeh", "prathibothsava"] },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activeFestival", "updatedBy", "updatedAt"]
+    },
+    "InstitutionSettings": {
+      "title": "InstitutionSettings",
+      "description": "Single-institution festival configuration, branding, and scoring rules scoped to one festival edition.",
+      "type": "object",
+      "properties": {
+        "instituteName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "festivalTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "academicYear": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 120 },
+        "eventDate": { "type": "string", "maxLength": 80 },
+        "eventTime": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "logoShape": { "type": "string", "enum": ["circle", "square", "rectangle", "rounded"] },
+        "firstPlacePoints": { "type": "number" },
+        "secondPlacePoints": { "type": "number" },
+        "thirdPlacePoints": { "type": "number" },
+        "groupFirstPoints": { "type": "number" },
+        "groupSecondPoints": { "type": "number" },
+        "groupThirdPoints": { "type": "number" },
+        "gradeAPlusPoints": { "type": "number" },
+        "gradeAPoints": { "type": "number" },
+        "gradeBPoints": { "type": "number" },
+        "gradeCPoints": { "type": "number" },
+        "allowPublicResults": { "type": "boolean" },
+        "allowPublicSchedule": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["instituteName", "festivalTitle", "academicYear", "firstPlacePoints", "secondPlacePoints", "thirdPlacePoints", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Super Admin or Admin account record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdBy", "createdAt"]
+    },
+    "AdminRequest": {
+      "title": "AdminRequest",
+      "description": "Access request submitted by a Google-authenticated user for Super Admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "assignedRole": { "type": "string", "enum": ["none", "admin", "super_admin"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "status", "assignedRole", "createdAt", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Participating festival house or team within a festival edition.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "color": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "leaderName": { "type": "string", "maxLength": 100 },
+        "bonusPoints": { "type": "number" },
+        "deductionPoints": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "color", "bonusPoints", "deductionPoints", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Age group or zone division (e.g. Zero Ground Zone, Sub Junior, Junior, Senior, General).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "zoneType": { "type": "string", "enum": ["Zero Ground Zone", "Age Group", "General"] },
+        "classes": { "type": "string", "maxLength": 120 },
+        "maxIndividualPrograms": { "type": "number" },
+        "maxGroupPrograms": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "maxIndividualPrograms", "maxGroupPrograms", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Registered student with chest number, team, and category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "chestNo": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 60 },
+        "gender": { "type": "string", "enum": ["Boys", "Girls", "Other"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "chestNo", "teamId", "categoryId", "gender", "createdAt", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Competition event with category, stage zone, and judging status.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "type": { "type": "string", "enum": ["individual", "group", "general"] },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "zoneType": { "type": "string", "enum": ["Zero Ground Zone", "Age Group", "General"] },
+        "stageZone": { "type": "string", "enum": ["Stage", "Off Stage"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls", "Mixed"] },
+        "stageName": { "type": "string", "maxLength": 80 },
+        "scheduledTime": { "type": "string", "maxLength": 80 },
+        "maxParticipantsPerTeam": { "type": "number" },
+        "groupSize": { "type": "number" },
+        "isStageItem": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["upcoming", "ongoing", "completed", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "type", "categoryId", "gender", "maxParticipantsPerTeam", "status", "createdAt", "updatedAt"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Program entry linking students and team with judging code letter.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentIds": { "type": "array" },
+        "studentNames": { "type": "array" },
+        "chestNumbers": { "type": "array" },
+        "entryLabel": { "type": "string", "maxLength": 140 },
+        "codeLetter": { "type": "string", "maxLength": 16 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "teamId", "categoryId", "studentIds", "studentNames", "chestNumbers", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MarkEntry": {
+      "title": "MarkEntry",
+      "description": "Evaluation score and computed rank/grade for a program registration.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeLetter": { "type": "string", "maxLength": 16 },
+        "score": { "type": "number" },
+        "grade": { "type": "string", "enum": ["A+", "A", "B", "C", "None"] },
+        "rank": { "type": "number" },
+        "points": { "type": "number" },
+        "judgeNote": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "registrationId", "teamId", "score", "grade", "rank", "points", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ProgramResult": {
+      "title": "ProgramResult",
+      "description": "Published program podium and grade summary.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "programCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "programType": { "type": "string", "enum": ["individual", "group", "general"] },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "zoneType": { "type": "string", "enum": ["Zero Ground Zone", "Age Group", "General"] },
+        "stageZone": { "type": "string", "enum": ["Stage", "Off Stage"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls", "Mixed"] },
+        "published": { "type": "boolean" },
+        "winners": { "type": "array" },
+        "publishedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "programName", "programCode", "programType", "categoryId", "published", "winners", "publishedBy", "createdAt", "updatedAt"]
+    },
+    "ScheduleItem": {
+      "title": "ScheduleItem",
+      "description": "Stage time slot for a festival program.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "programName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "stageName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dayLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "startTime": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "endTime": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["scheduled", "live", "completed"] },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "programName", "stageName", "dayLabel", "startTime", "status", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "FinanceRecord": {
+      "title": "FinanceRecord",
+      "description": "Festival income and expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "category", "amount", "date", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official public notice or circular for a festival edition.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["General", "Schedule", "Results", "Urgent"] },
+        "dateLabel": { "type": "string", "maxLength": 60 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentLabel": { "type": "string", "maxLength": 80 },
+        "pinned": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "pinned", "published", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/config/{docId}": {
+      "schema": { "$ref": "#/entities/ActiveFestivalConfig" },
+      "description": "Active festival mode pointer (activeFestival)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized Super Admin and Admin UIDs with role scoping."
+    },
+    "/adminRequests/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRequest" },
+      "description": "Incoming Google-authenticated admin access requests for Super Admin review."
+    },
+    "/festivals/{festivalId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/InstitutionSettings" },
+      "description": "Festival edition settings (jashne_rabeeh or prathibothsava)."
+    },
+    "/festivals/{festivalId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Isolated teams per festival edition."
+    },
+    "/festivals/{festivalId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Isolated categories per festival edition."
+    },
+    "/festivals/{festivalId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Isolated students per festival edition."
+    },
+    "/festivals/{festivalId}/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Isolated programs per festival edition."
+    },
+    "/festivals/{festivalId}/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Isolated registrations per festival edition."
+    },
+    "/festivals/{festivalId}/markEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/MarkEntry" },
+      "description": "Isolated mark entries per festival edition."
+    },
+    "/festivals/{festivalId}/results/{programId}": {
+      "schema": { "$ref": "#/entities/ProgramResult" },
+      "description": "Isolated published results per festival edition."
+    },
+    "/festivals/{festivalId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduleItem" },
+      "description": "Isolated stage schedules per festival edition."
+    },
+    "/festivals/{festivalId}/financeRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/FinanceRecord" },
+      "description": "Isolated finance records per festival edition."
+    },
+    "/festivals/{festivalId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Isolated public announcements and notices per festival edition."
+    }
+  }
+}

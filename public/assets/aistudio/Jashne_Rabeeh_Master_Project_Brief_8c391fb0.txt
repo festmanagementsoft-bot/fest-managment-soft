@@ -1,0 +1,703 @@
+# JASHNE RABEEH (JR)
+## MASTER PROJECT BRIEF & COMPLETE WEBSITE DEVELOPMENT SPECIFICATION
+
+Project: Jashne Rabeeh
+Short name: JR
+Category: Islamic Festival, Madrasa Festival & Competition Management Platform
+Development objective: Build a complete, production-oriented festival management ecosystem, not merely a website with an admin dashboard.
+
+---
+
+# 1. THE VISION
+
+Jashne Rabeeh is a digital platform designed to manage an entire Islamic cultural and educational festival.
+
+It must bring together:
+- Festival identity and branding.
+- Participant registration and management.
+- Boys' and girls' competition management.
+- Zones and teams.
+- Competition scheduling.
+- Judges and mark entry.
+- Automated result calculation.
+- Live team rankings and scores.
+- Star of the Fest and Pen of the Fest.
+- PDF generation and document management.
+- Public festival information.
+- Administrative management and permissions.
+
+The platform should be capable of managing the festival from its preparation stage until the final results and publication.
+
+It must be a genuine, connected application. Every feature must work with real database records. Do not build a collection of attractive but non-functional screens.
+
+The overall experience should feel like a professionally developed festival technology platform.
+
+# 2. DESIGN PHILOSOPHY AND VISUAL IDENTITY
+
+The visual quality is one of the most important requirements.
+
+I do not want a conventional dashboard, an outdated management system, or a generic Bootstrap-style website.
+
+The interface should combine:
+- Apple's Liquid Glass design language.
+- Modern glassmorphism.
+- The visual sophistication of contemporary applications.
+- The atmosphere and presentation quality of Mehfil-inspired designs.
+- The modern interaction patterns of 4fest-inspired interfaces.
+
+## Visual requirements
+
+1. Use genuine translucent glass surfaces, not merely transparent backgrounds.
+2. Implement appropriate backdrop blur, layered surfaces, subtle borders, reflections and depth.
+3. Use carefully selected accent colours and restrained gradients.
+4. Maintain excellent readability.
+5. Create a consistent visual language across every page.
+6. Support both dark and light themes.
+7. Provide a proper theme selection control.
+8. Use modern typography, spacing, icons and animations.
+9. Avoid excessive decoration that affects usability.
+10. Ensure the design remains professional and usable on small mobile screens.
+
+The interface must be mobile-first but must also look excellent on tablets and desktops.
+
+The public website and administrative experience must share a consistent design system.
+
+## Festival identity
+
+The official name is Jashne Rabeeh.
+
+The identity should communicate:
+- Islamic cultural heritage.
+- Literature and language.
+- Creativity and artistic talent.
+- Knowledge and education.
+- Togetherness and brotherhood.
+
+Logo direction should explore literary and artistic symbolism, particularly a pen writing in a book and a microphone.
+
+Avoid relying exclusively on a generic monogram.
+
+Slogan directions previously considered:
+- Legacy of Noor.
+- Guidance of Noor.
+- Literature and the light of knowledge.
+
+The final logo and brand assets must be replaceable without redesigning the entire application.
+
+# 3. WEBSITE STRUCTURE
+
+Build two connected experiences.
+
+## A. Public website
+
+This is the visitor-facing festival website.
+
+It should provide:
+- Festival identity and homepage.
+- Festival information and announcements.
+- Participant statistics.
+- Participant documents.
+- Competition information.
+- Competition schedules and announcements.
+- Published results.
+- Team rankings and live scores.
+- Star of the Fest.
+- Pen of the Fest.
+- Participant lookup using chest numbers.
+
+Public visitors must not receive administrative permissions.
+
+## B. Admin side
+
+The Admin side is the operational control centre of Jashne Rabeeh.
+
+It must manage the entire festival.
+
+I want the Admin side to be a complete, cohesive experience rather than a collection of disconnected forms.
+
+Its responsibilities include:
+- Festival configuration.
+- Participant management.
+- Zone and gender management.
+- Competition management.
+- Team management.
+- Judge management.
+- Result management.
+- PDF generation.
+- Publishing and announcements.
+- User management.
+- Permissions and security.
+- Reports and statistics.
+
+The administrative interface should be redesigned as a unified professional application.
+
+# 4. PARTICIPANT MANAGEMENT
+
+The participant system is one of the central modules.
+
+Administrators should be able to enter participant names and manage their registration information.
+
+Participant records must support:
+- Participant name.
+- Gender.
+- Zone.
+- Chest number.
+- Competition participation.
+- Team/group assignment where applicable.
+
+## Zones
+
+There are four zones:
+
+1. Ground
+2. Zero
+3. High
+4. General
+
+Each zone has two categories:
+- Boys
+- Girls
+
+## Automatic chest numbering
+
+Chest numbering must follow this established system:
+
+| Zone | Chest number range |
+|---|---|
+| Ground | 100 series |
+| Zero | 200 series |
+| High | 300 series |
+| General | 400 series |
+
+The numbering system must automatically assign chest numbers.
+
+Important rules:
+
+- Boys are numbered first.
+- Girls continue from the next available number in the same zone.
+- Boys and girls must never receive duplicate chest numbers within the same zone.
+- The system must maintain correct numbering when participants are added.
+- Existing assignments must not be silently changed when records are edited.
+- Handle deletions and corrections without accidentally reusing occupied numbers.
+- Administrators should be able to see participant totals.
+
+The system must validate chest number uniqueness.
+
+# 5. PARTICIPANT DOCUMENTS AND PDF GENERATION
+
+PDF generation is a core feature, not an optional future enhancement.
+
+The application should have a proper document generation system that creates real downloadable A4 PDFs from database information.
+
+## Participant list PDF
+
+Required columns:
+
+| Name | Chest Number | Gender |
+|---|---|---|
+
+Generate a properly formatted A4 document.
+
+## Competition participation PDF
+
+Generate separate boys' and girls' documents.
+
+Required columns:
+
+| Name | Chest Number | Competitions |
+|---|---|---|
+
+The documents must reflect actual participant registrations.
+
+## Group member PDF
+
+The festival has two groups/teams.
+
+Provide group-wise member lists in PDF format.
+
+## Judge marks PDF
+
+Generate judge mark sheets divided into four parts.
+
+Include:
+- Program name.
+- Participant name.
+- Chest number.
+- Mark.
+- Total mark.
+
+## PDF requirements
+
+- A4 page size.
+- Professional typography.
+- Correct table alignment.
+- Automatic page breaks.
+- Proper headers and footers.
+- Festival branding.
+- Accurate data.
+- Download and print support.
+
+Generated PDFs must be based on real database records.
+
+Documents intended for public viewing should be accessible through read-only public pages. Administrative documents should remain protected.
+
+# 6. TEAM AND GROUP MANAGEMENT
+
+The platform must support two festival groups/teams.
+
+Team management should include:
+- Team names.
+- Team participants.
+- Team-wise competition performance.
+- Total marks.
+- Rankings.
+- Member lists.
+- Team statistics.
+
+The team names should be configurable rather than permanently hardcoded.
+
+The public website must display team performance through clear ranking cards.
+
+# 7. COMPETITION AND PROGRAM MANAGEMENT
+
+The application must support the management of festival competitions and programs.
+
+Administrators should be able to:
+- Create programs.
+- Edit program information.
+- Organize programs by gender and zone.
+- Manage participant registrations.
+- Assign judges.
+- Manage program announcements.
+- Track announced and unannounced programs.
+
+The public website should distinguish between:
+- Programs announced.
+- Programs remaining to be announced.
+
+Competition information must be connected to actual administrative records.
+
+# 8. JUDGES AND MARK MANAGEMENT
+
+Each program must support three judges.
+
+Judges should be able to enter marks for the relevant participants and programs according to their assigned permissions.
+
+The system must calculate the final result from the configured judging data.
+
+## Default scoring system
+
+| Position | Default marks |
+|---|---:|
+| First | 10 |
+| Second | 8 |
+| Third | 5 |
+
+These values must be editable by authorized administrators.
+
+## Result calculation
+
+- Collect marks from the three judges.
+- Validate submitted marks.
+- Calculate the final marks according to the configured scoring rules.
+- Prevent unauthorized changes.
+- Maintain a record of mark submissions and corrections.
+- Publish final calculated results.
+
+The application must distinguish draft results from published results.
+
+Do not expose incomplete or unapproved results as final results.
+
+# 9. PUBLIC RESULTS AND LIVE SCORES
+
+The public website should present results in an attractive and easy-to-understand way.
+
+## Team live scores
+
+Display two team cards.
+
+Each card should show:
+- Team name.
+- Total score.
+- Current rank.
+- Relevant performance information.
+
+Rankings must update using actual calculated marks.
+
+## Individual competition results
+
+Display:
+- First position.
+- Second position.
+- Third position.
+
+Results should be filterable by gender, zone and program.
+
+## Star of the Fest
+
+The Star of the Fest system is for boys.
+
+It should show:
+- Zone-wise Star of the Fest.
+- Overall zone-level statistics.
+
+## Pen of the Fest
+
+The Pen of the Fest system is for girls.
+
+Both systems must use actual published competition results and clearly defined calculation rules.
+
+Do not invent winners or calculate rankings from incomplete information.
+
+## Participant result lookup
+
+Visitors should be able to search using a chest number.
+
+The lookup must not depend on participant name searches.
+
+Show relevant published results associated with that chest number.
+
+# 10. PUBLIC HOMEPAGE AND STATISTICS
+
+The homepage should be visually strong and informative.
+
+The festival logo and the name Jashne Rabeeh should have a prominent, centred presentation.
+
+Provide a statistics section containing:
+
+1. Total Participants.
+2. Total Programs.
+3. Programs Announced.
+4. Programs Remaining to Be Announced.
+
+Statistics must be calculated from real application data.
+
+Provide an intuitive navigation experience for:
+- Participants.
+- Programs.
+- Results.
+- Team rankings.
+- Festival announcements.
+- Documents.
+
+## Filtering system
+
+The public competition/result experience should support this selection order:
+
+Gender → Zone → Program
+
+The available results should update according to the selected filters.
+
+# 11. USER ROLES AND ACCESS CONTROL
+
+The platform must have a proper role-based permission system.
+
+Required roles:
+
+- Super Admin.
+- Admin.
+- Judge.
+- Result Manager.
+
+## Super Admin
+
+There must be exactly two Super Admin accounts.
+
+Super Admin must have full control of the platform.
+
+Super Admin should have all the permissions available to:
+- Admin.
+- Judge.
+- Result Manager.
+
+In addition, Super Admin should control users, permissions, configuration and critical administrative operations.
+
+## Admin
+
+Admin manages the operational side of the festival according to assigned permissions.
+
+## Judge
+
+Judge accesses assigned competitions and the relevant mark-entry functionality.
+
+Judges must not be able to modify unrelated festival configuration or other users' permissions.
+
+## Result Manager
+
+Result Manager handles result verification, management and publication according to assigned permissions.
+
+## Security requirements
+
+- Enforce permissions on the backend, not just by hiding interface elements.
+- Secure authentication.
+- Secure password storage.
+- Session management.
+- Input validation.
+- Protection against unauthorized database access.
+- Audit logs for important administrative actions.
+- Safe handling of sensitive information.
+
+Never expose passwords, password hashes, secrets or private administrative data through public endpoints.
+
+# 12. DATABASE AND BACKEND
+
+The platform must use a genuine persistent database.
+
+Every important feature must be connected to the backend.
+
+Avoid:
+- Fake dashboard statistics.
+- Hardcoded participant lists.
+- Simulated scores.
+- Frontend-only authentication.
+- Non-functional buttons.
+- Temporary data presented as permanent records.
+- Fake PDF download buttons.
+
+Use a well-structured database with appropriate relationships, constraints and indexes.
+
+Ensure that:
+- Participant records remain consistent.
+- Chest numbers remain unique.
+- Competition registrations are correctly associated.
+- Judge submissions are tracked.
+- Results are calculated reliably.
+- Published data is consistent across public pages.
+- Important changes are auditable.
+
+## Technology preferences
+
+My preferred backend programming language is Go.
+
+Prefer Go for backend services and business logic wherever compatible with the existing architecture.
+
+Use modern, maintained frontend technologies and a secure, maintainable database.
+
+Do not introduce unnecessary technology or complicated infrastructure.
+
+The existing project uses Cloudflare infrastructure, including Workers and D1. Inspect the current repository and deployment architecture before making major technology decisions.
+
+Do not rewrite a functioning system merely to change its programming language.
+
+If an architectural change is necessary, explain the compatibility and migration implications before implementation.
+
+# 13. INDEPENDENT GENERATIVE AI DIRECTION
+
+Jashne Rabeeh has a longer-term ambition to become an intelligent festival management platform.
+
+The AI component should not be limited to fixed chatbot responses.
+
+The long-term objective is to build an independent generative AI system using open-source technology and open-weight models.
+
+Explicit exclusions from the independent AI project:
+
+- OpenAI API.
+- ChatGPT API.
+- Google Gemini API.
+- Anthropic API.
+- Cloudflare Workers AI.
+
+The approach should involve researching mature, actively maintained open-source repositories and suitable open-weight models.
+
+Investigate:
+- Model serving and inference engines.
+- Chat interfaces.
+- Retrieval-augmented generation.
+- Tool calling.
+- Multilingual capabilities.
+- Festival-specific knowledge retrieval.
+- Administrative assistance.
+
+Inspect previously supplied Melad Software and Milad Flow archives for reusable AI components, subject to the permissions and licences already obtained.
+
+This is a longer-term direction and should not compromise the reliability of the core festival management system.
+
+# 14. ANNOUNCEMENTS AND CONTENT MANAGEMENT
+
+The platform should support festival announcements.
+
+Administrators should be able to:
+- Create announcements.
+- Edit announcements.
+- Delete announcements.
+- Publish or unpublish announcements.
+- Add dates and content.
+- Attach an optional PDF or external link.
+
+The public website should show the latest announcements.
+
+Display announcements in newest-first order.
+
+If there are no published announcements, show:
+
+"No announcements available."
+
+Unpublished announcements must never appear publicly.
+
+# 15. PERFORMANCE AND RESPONSIVENESS
+
+The website must work properly on:
+- Android phones.
+- iPhones.
+- Tablets.
+- Desktop computers.
+
+Requirements:
+- Mobile-first layout.
+- Responsive navigation.
+- Fast loading.
+- Optimized images.
+- Efficient database queries.
+- Good accessibility.
+- Keyboard navigation.
+- Readable typography.
+- Appropriate loading and error states.
+- Reliable operation under festival traffic.
+
+Tables, forms, result cards and administrative navigation must be designed specifically for mobile usability.
+
+# 16. ADMIN SIDE REDESIGN REQUIREMENT
+
+The Admin side is not supposed to be a basic dashboard.
+
+It must operate as a complete festival-management workspace.
+
+The redesign should cover the entire administrative experience:
+- Navigation.
+- Dashboard.
+- Data management.
+- Participant workflows.
+- Competition workflows.
+- Judge workflows.
+- Result workflows.
+- PDF generation.
+- User and permission management.
+- Configuration.
+- Reports.
+
+The design should be consistent across all modules.
+
+Do not redesign only the homepage while leaving outdated internal pages.
+
+Do not remove working backend functionality during a visual redesign.
+
+Do not replace existing functional modules with placeholders.
+
+Preserve useful existing features, database structures and integrations wherever appropriate.
+
+# 17. QUALITY AND DEVELOPMENT STANDARDS
+
+The final application must meet professional software engineering standards.
+
+## Functionality
+- All buttons work.
+- All forms submit correctly.
+- All filters return correct data.
+- All database operations work.
+- PDFs contain correct information.
+- Results calculate correctly.
+
+## Security
+- Authentication works.
+- Permissions are enforced.
+- Administrative endpoints are protected.
+- Public endpoints expose only intended information.
+- Inputs are validated.
+
+## Design
+- No broken layouts.
+- No placeholder content.
+- No inconsistent design.
+- Dark and light modes work.
+- All pages are responsive.
+
+## Reliability
+- Database migrations are safe.
+- Errors are handled properly.
+- No accidental data loss.
+- Important operations are auditable.
+- Production and staging environments remain separate.
+
+## Code quality
+- Maintainable architecture.
+- Reusable components.
+- Clear naming.
+- Proper error handling.
+- No unnecessary duplication.
+- No unfinished functionality presented as complete.
+
+# 18. CURRENT PROJECT CONTEXT AND EXISTING INFRASTRUCTURE
+
+Existing GitHub repository:
+
+https://github.com/HSMY1711/jashne-rabeeh
+
+Previously deployed Cloudflare Worker:
+
+https://jashne-rabeeh.hidayathussibiyanmadarasayenmo.workers.dev/
+
+A later deployment URL was:
+
+https://jashne-rabeeh.jashne-rabeeh.workers.dev/
+
+The project has also had a separate staging environment.
+
+Last recorded staging verification:
+- Health endpoint returned successful status.
+- Database connection was successful.
+- 11 migrations were recorded.
+- 37 database tables were present.
+- Staging used a separate D1 database from production.
+
+Production and staging must not be confused.
+
+The project previously experienced Super Admin setup and password-hashing issues. These must be investigated against the actual current code and deployment state rather than assumed to be resolved.
+
+The production environment was previously reported to have exactly two active Super Admins. Do not accidentally recreate, delete or duplicate these accounts.
+
+# 19. DEVELOPMENT APPROACH
+
+Treat the existing Jashne Rabeeh repository as the source of truth for the current implementation.
+
+Before making changes:
+- Inspect the entire repository.
+- Understand the current application architecture.
+- Inspect the database schema and migrations.
+- Identify completed and incomplete features.
+- Check the existing Admin side.
+- Inspect existing PDF generation functionality.
+- Identify reusable code and existing integrations.
+- Review deployment configuration.
+
+Do not assume that a feature is missing just because it is not visible on the homepage.
+
+Do not assume that a feature is complete just because its interface exists.
+
+Distinguish between:
+1. Fully implemented and working.
+2. Partially implemented.
+3. Interface-only implementation.
+4. Not implemented.
+5. Broken or requiring repair.
+
+Use existing working implementations wherever possible.
+
+Avoid unnecessary rewrites and database changes.
+
+# 20. FINAL EXPECTATION
+
+I want Jashne Rabeeh to become a complete, intelligent, reliable and visually exceptional Islamic festival management platform.
+
+It should combine the presentation quality of a modern premium application with the operational reliability of professional event-management software.
+
+The public website must be beautiful, informative and easy to use.
+
+The Admin side must be powerful, organized and efficient.
+
+The backend must be secure and dependable.
+
+The participant, competition, judging, scoring, result and PDF systems must work together as one connected application.
+
+The design must never sacrifice usability for appearance, and the implementation must never sacrifice reliability for speed.
+
+Most importantly: Build the actual Jashne Rabeeh platform, not just a demonstration of what it could look like.
