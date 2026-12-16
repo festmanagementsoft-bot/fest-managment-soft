@@ -1,0 +1,416 @@
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../lib/authContext.jsx";
+import {
+  getDefaultSettings,
+  subscribeLogos,
+  subscribeSettings,
+} from "../lib/festivalService.js";
+import { safeImageSource } from "../lib/securityFirewall.js";
+import {
+  buildTearClipPolygons,
+  ENTRANCE_TIMING,
+  SEAM_FRACTURE_POINTS,
+} from "../lib/entranceSequence.ts";
+
+export default function LiquidGlassEntrance({ onPhaseChange }) {
+  const { activeFestival } = useAuth();
+  const [settings, setSettings] = useState(() =>
+    getDefaultSettings(activeFestival),
+  );
+  const [logos, setLogos] = useState([]);
+  const [brokenIds, setBrokenIds] = useState({});
+
+  const [phase, setPhase] = useState(() => {
+    if (typeof window === "undefined") return "done";
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const params = new URLSearchParams(window.location.search);
+    if (reduced || params.get("nointro") === "1") return "done";
+    return "assemble";
+  });
+
+  useEffect(() => {
+    if (phase === "done") return undefined;
+    setSettings(getDefaultSettings(activeFestival));
+    setLogos([]);
+    setBrokenIds({});
+    const u1 = subscribeSettings(activeFestival, setSettings, () => {});
+    const u2 = subscribeLogos(activeFestival, setLogos, () => {});
+    return () => {
+      u1();
+      u2();
+    };
+  }, [activeFestival, phase]);
+
+  const clipGeo = useMemo(
+    () => buildTearClipPolygons(SEAM_FRACTURE_POINTS),
+    [],
+  );
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
+
+  useEffect(() => {
+    if (phase === "done") return undefined;
+
+    if (phase === "assemble") {
+      const tearTimer = setTimeout(() => {
+        setPhase("tear");
+      }, ENTRANCE_TIMING.assembleMs);
+      return () => clearTimeout(tearTimer);
+    }
+
+    if (phase === "tear") {
+      const doneTimer = setTimeout(() => {
+        setPhase("done");
+      }, ENTRANCE_TIMING.tearMs);
+      return () => clearTimeout(doneTimer);
+    }
+
+    return undefined;
+  }, [phase]);
+
+  if (phase === "done") return null;
+
+  const isTearing = phase === "tear";
+  const primaryCustomLogo = !brokenIds.main
+    ? safeImageSource(settings?.logoUrl)
+    : "";
+  const orgCustomLogo = !brokenIds.org
+    ? safeImageSource(settings?.organizationLogoUrl)
+    : "";
+  const extraLogos = (logos || [])
+    .map((item) => ({
+      ...item,
+      safeUrl: !brokenIds[item.id] ? safeImageSource(item.url) : "",
+    }))
+    .filter((item) => Boolean(item.safeUrl))
+    .slice(0, 3);
+
+  const hasUploadedLogos =
+    Boolean(primaryCustomLogo) ||
+    Boolean(orgCustomLogo) ||
+    extraLogos.length > 0;
+
+  return (
+    <div
+      data-testid="liquid-glass-entrance"
+      data-phase={phase}
+      aria-hidden={isTearing}
+      className="no-print fixed inset-0 z-50 overflow-hidden pointer-events-auto"
+    >
+      {!isTearing ? (
+        /* Unbroken Seamless Liquid Glass Curtain during Logo Assembly (No Crack Visible Yet) */
+        <div
+          data-testid="entrance-solid-curtain"
+          className="liquid-entrance-curtain fixed inset-0"
+        />
+      ) : (
+        <>
+          {/* Left Translucent Liquid Glass Curtain with Crystalline Torn Seam */}
+          <div
+            data-testid="entrance-tear-left"
+            className="liquid-entrance-curtain entrance-curtain-left fixed inset-0"
+            style={{
+              clipPath: clipGeo.leftPolygon,
+              WebkitClipPath: clipGeo.leftPolygon,
+            }}
+          >
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="entrance-crack-line pointer-events-none h-full w-full"
+            >
+              <polyline
+                points={clipGeo.svgPolylinePoints}
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.94)"
+                strokeWidth="2.4"
+                vectorEffect="non-scaling-stroke"
+              />
+              <polyline
+                points={clipGeo.svgPolylinePoints}
+                fill="none"
+                stroke="rgba(56, 189, 248, 0.78)"
+                strokeWidth="5.5"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
+
+          {/* Right Translucent Liquid Glass Curtain with Complementary Torn Seam */}
+          <div
+            data-testid="entrance-tear-right"
+            className="liquid-entrance-curtain entrance-curtain-right fixed inset-0"
+            style={{
+              clipPath: clipGeo.rightPolygon,
+              WebkitClipPath: clipGeo.rightPolygon,
+            }}
+          >
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="entrance-crack-line pointer-events-none h-full w-full"
+            >
+              <polyline
+                points={clipGeo.svgPolylinePoints}
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.94)"
+                strokeWidth="2.4"
+                vectorEffect="non-scaling-stroke"
+              />
+              <polyline
+                points={clipGeo.svgPolylinePoints}
+                fill="none"
+                stroke="rgba(129, 140, 248, 0.78)"
+                strokeWidth="5.5"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
+
+          {/* Center Refractive Fracture Beam on Tear Initiation */}
+          <div
+            data-testid="entrance-seam-flare"
+            aria-hidden="true"
+            className="entrance-seam-flare pointer-events-none fixed inset-y-0 left-1/2 -translate-x-1/2 z-20 w-[3px] bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_24px_4px_rgba(125,211,252,0.88)]"
+          />
+        </>
+      )}
+
+      {/* Pure-Code Kinetic Liquid Glass & Neon Logo Animation (No Video / No Box) */}
+      <div
+        className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-6 px-6 text-center select-none"
+        style={{
+          transition:
+            "transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease",
+          transform: isTearing
+            ? "translate3d(0, 0, 0) scale(1.08)"
+            : "translate3d(0, 0, 0) scale(1)",
+          opacity: isTearing ? 0 : 1,
+        }}
+      >
+        {/* Uploaded Institute / Festival Logos (when configured in Firestore) */}
+        {hasUploadedLogos && (
+          <div className="entrance-text-reveal flex flex-wrap items-center justify-center gap-3">
+            {primaryCustomLogo && (
+              <div className="neon-logo-flicker-soft h-14 w-14 overflow-hidden rounded-2xl border border-cyan-300/65 bg-white/10 p-0.5">
+                <img
+                  src={primaryCustomLogo}
+                  alt={`${settings?.festivalTitle || "Festival"} logo`}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setBrokenIds((prev) => ({ ...prev, main: true }))
+                  }
+                  className="h-full w-full rounded-[14px] object-cover"
+                />
+              </div>
+            )}
+            {orgCustomLogo && (
+              <div className="neon-logo-flicker-soft h-14 w-14 overflow-hidden rounded-2xl border border-sky-300/65 bg-white/10 p-0.5">
+                <img
+                  src={orgCustomLogo}
+                  alt={`${settings?.instituteName || "Organization"} logo`}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setBrokenIds((prev) => ({ ...prev, org: true }))
+                  }
+                  className="h-full w-full rounded-[14px] object-cover"
+                />
+              </div>
+            )}
+            {extraLogos.map((item, idx) => (
+              <div
+                key={item.id || idx}
+                className="neon-logo-flicker-soft h-14 w-14 overflow-hidden rounded-2xl border border-emerald-300/60 bg-white/10 p-0.5"
+              >
+                <img
+                  src={item.safeUrl}
+                  alt={item.label || `Festival logo ${idx + 1}`}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setBrokenIds((prev) => ({ ...prev, [item.id]: true }))
+                  }
+                  className="h-full w-full rounded-[14px] object-cover"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Kinetic Animated FMS Neon Logo Crest (Pure Code SVG + CSS Animation) */}
+        <div
+          data-testid="entrance-kinetic-logo"
+          className="relative flex h-60 w-60 sm:h-80 sm:w-80 shrink-0 aspect-square items-center justify-center"
+        >
+          {/* Counter-Rotating Glassy Orbital Geometry */}
+          <svg
+            viewBox="0 0 360 360"
+            className="entrance-halo-spin pointer-events-none absolute inset-0 h-full w-full"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="180"
+              cy="180"
+              r="164"
+              stroke="rgba(34, 211, 238, 0.52)"
+              strokeWidth="1.4"
+              strokeDasharray="18 12"
+            />
+            <polygon
+              points="180,14 297,63 346,180 297,297 180,346 63,297 14,180 63,63"
+              stroke="rgba(255, 255, 255, 0.45)"
+              strokeWidth="1.2"
+            />
+          </svg>
+
+          <svg
+            viewBox="0 0 360 360"
+            className="entrance-halo-counter pointer-events-none absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="180"
+              cy="180"
+              r="142"
+              stroke="rgba(52, 211, 153, 0.55)"
+              strokeWidth="1.5"
+              strokeDasharray="6 10"
+            />
+            <polygon
+              points="180,36 305,108 305,252 180,324 55,252 55,108"
+              stroke="rgba(56, 189, 248, 0.42)"
+              strokeWidth="1.25"
+            />
+          </svg>
+
+          {/* Self-Drawing Crystalline Crest + Flicker Neon FMS Wordmark */}
+          <div className="neon-logo-flicker relative z-10 flex h-44 w-44 sm:h-52 sm:w-52 shrink-0 aspect-square items-center justify-center overflow-hidden rounded-full">
+            <svg
+              viewBox="0 0 240 240"
+              className="h-full w-full block"
+              fill="none"
+              role="img"
+              aria-label="FMS Animated Brand Logo"
+            >
+              <defs>
+                <linearGradient
+                  id="fms-kinetic-stroke"
+                  x1="20"
+                  y1="20"
+                  x2="220"
+                  y2="220"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#67E8F9" />
+                  <stop offset="50%" stopColor="#34D399" />
+                  <stop offset="100%" stopColor="#3B82F6" />
+                </linearGradient>
+                <linearGradient
+                  id="fms-kinetic-fill"
+                  x1="36"
+                  y1="68"
+                  x2="204"
+                  y2="172"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#ECFEFF" />
+                  <stop offset="45%" stopColor="#22D3EE" />
+                  <stop offset="100%" stopColor="#10B981" />
+                </linearGradient>
+              </defs>
+
+              {/* Self-Drawing Outer Ring */}
+              <circle
+                cx="120"
+                cy="120"
+                r="102"
+                stroke="url(#fms-kinetic-stroke)"
+                strokeWidth="3"
+                className="entrance-crest-draw"
+              />
+
+              {/* Self-Drawing Architectural Inner Frame */}
+              <path
+                d="M120 28 L198 74 L198 166 L120 212 L42 166 L42 74 Z"
+                stroke="rgba(255, 255, 255, 0.65)"
+                strokeWidth="1.75"
+                className="entrance-crest-draw"
+              />
+
+              {/* Animated Kinetic FMS Monogram (Stroke Draw + Liquid Fill) */}
+              <text
+                x="120"
+                y="134"
+                textAnchor="middle"
+                fontSize="58"
+                fontWeight="800"
+                letterSpacing="4"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif"
+                stroke="url(#fms-kinetic-stroke)"
+                strokeWidth="2.5"
+                fill="none"
+                className="entrance-fms-stroke"
+              >
+                FMS
+              </text>
+              <text
+                x="120"
+                y="134"
+                textAnchor="middle"
+                fontSize="58"
+                fontWeight="800"
+                letterSpacing="4"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif"
+                fill="url(#fms-kinetic-fill)"
+                className="entrance-fms-fill"
+              >
+                FMS
+              </text>
+
+              {/* Accent Horizon Bar */}
+              <line
+                x1="72"
+                y1="154"
+                x2="168"
+                y2="154"
+                stroke="url(#fms-kinetic-stroke)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                className="entrance-crest-draw"
+              />
+            </svg>
+
+            {/* Diagonal Specular Light Sweep Across Animated Logo */}
+            <div
+              aria-hidden="true"
+              className="entrance-specular-sweep pointer-events-none absolute inset-y-0 w-24 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+            />
+          </div>
+        </div>
+
+        {/* Kinetic Brand Typography Reveal */}
+        <div className="entrance-text-reveal space-y-1.5 max-w-md px-2">
+          <p className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-sky-950)]">
+            Fest Management Soft
+          </p>
+          <p className="text-xs font-medium text-[var(--color-ink-soft)] truncate">
+            {settings?.instituteName || "Hidayathussibiyan Madrasa"}
+          </p>
+        </div>
+
+        {/* Refractive Progress Filament (No Skip Button) */}
+        <div
+          aria-hidden="true"
+          className="h-1 w-44 overflow-hidden rounded-full bg-white/25 dark:bg-white/10"
+        >
+          <div className="entrance-progress-bar h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-500" />
+        </div>
+      </div>
+    </div>
+  );
+}

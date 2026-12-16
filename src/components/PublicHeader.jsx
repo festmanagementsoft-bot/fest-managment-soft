@@ -1,93 +1,220 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Award, Calendar, Home, Megaphone, Moon, Search, Sun } from "lucide-react";
+import {
+  CalendarDays,
+  LayoutGrid,
+  Megaphone,
+  MoonStar,
+  SunMedium,
+  Trophy,
+} from "lucide-react";
+import { PUBLIC_NAV_ROUTES } from "../lib/publicNavigation.ts";
+import { prefetchPublicRoute } from "../lib/publicRouteLoaders.js";
 import { toggleTheme, useTheme } from "../lib/themeStore.js";
 import { FESTIVAL_HOST } from "../lib/festivalExports.js";
 
-const NAV_LINKS = [
-  { to: "/", label: "Overview", icon: Home },
-  { to: "/results", label: "Results", icon: Award },
-  { to: "/schedule", label: "Schedule", icon: Calendar },
-  { to: "/announcements", label: "Notices", icon: Megaphone },
-];
+const ROUTE_ICONS = {
+  "/": LayoutGrid,
+  "/results": Trophy,
+  "/schedule": CalendarDays,
+  "/announcements": Megaphone,
+};
 
-export default function PublicHeader({
-  brandTitle = "Jashne Rabeeh",
-  onOpenSearch,
-}) {
+const NAV_LINKS = PUBLIC_NAV_ROUTES.map((route) => ({
+  ...route,
+  icon: ROUTE_ICONS[route.to] || LayoutGrid,
+}));
+
+export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
   const location = useLocation();
   const theme = useTheme();
   const isDark = theme === "dark";
 
+  const desktopNavRef = useRef(null);
+  const desktopItemRefs = useRef([]);
+  const [desktopPill, setDesktopPill] = useState({ left: 0, width: 0, animate: false });
+  const desktopMeasuredRef = useRef(false);
+
+  const mobileDockRef = useRef(null);
+  const mobileItemRefs = useRef([]);
+  const [mobilePill, setMobilePill] = useState({ left: 0, width: 0, animate: false });
+  const mobileMeasuredRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const activeIdx = NAV_LINKS.findIndex((item) => item.to === location.pathname);
+
+    const measure = () => {
+      const dContainer = desktopNavRef.current;
+      const dItem = activeIdx >= 0 ? desktopItemRefs.current[activeIdx] : null;
+      if (dContainer && dItem && dItem.offsetWidth > 0) {
+        const shouldAnimate = desktopMeasuredRef.current;
+        desktopMeasuredRef.current = true;
+        setDesktopPill({
+          left: dItem.offsetLeft,
+          width: dItem.offsetWidth,
+          animate: shouldAnimate,
+        });
+      } else {
+        setDesktopPill({ left: 0, width: 0, animate: false });
+      }
+
+      const mContainer = mobileDockRef.current;
+      const mItem = activeIdx >= 0 ? mobileItemRefs.current[activeIdx] : null;
+      if (mContainer && mItem && mItem.offsetWidth > 0) {
+        const shouldAnimate = mobileMeasuredRef.current;
+        mobileMeasuredRef.current = true;
+        setMobilePill({
+          left: mItem.offsetLeft,
+          width: mItem.offsetWidth,
+          animate: shouldAnimate,
+        });
+      } else {
+        setMobilePill({ left: 0, width: 0, animate: false });
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure);
+    if (desktopNavRef.current) ro.observe(desktopNavRef.current);
+    if (mobileDockRef.current) ro.observe(mobileDockRef.current);
+    return () => ro.disconnect();
+  }, [location.pathname, brandTitle]);
+
   return (
     <>
-      {/* 3-Zone Top Bar Contract: [Brand wordmark] — [4 clean text links] — [1 primary action] */}
-      <header className="no-print sticky top-0 z-30 w-full liquid-glass-nav">
-        <div className="mx-auto flex h-13 md:h-14 max-w-6xl items-center justify-between gap-3 md:gap-8 px-4 sm:px-6">
+      {/* Subtle scroll-edge legibility veil behind floating top navigation bar */}
+      <div
+        aria-hidden="true"
+        className="no-print pointer-events-none fixed inset-x-0 top-0 z-20 h-20 liquid-scroll-edge-top"
+      />
+      {/* 3-Zone Floating Liquid Glass Bar: [Brand wordmark] — [Gliding Liquid Glass capsule] — [Theme control] */}
+      <header className="no-print sticky top-2.5 z-30 mx-auto w-full max-w-6xl px-3 sm:px-6 pointer-events-none">
+        <div className="pointer-events-auto flex h-12 sm:h-14 items-center justify-between gap-4 md:gap-8 rounded-full px-4 sm:px-5 liquid-glass-nav">
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             to="/"
-            className="min-w-0 flex-1 md:flex-initial truncate font-display text-base sm:text-xl font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap"
+            className="min-w-0 flex-1 md:flex-initial truncate font-display text-base sm:text-lg font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap shrink-0"
           >
             {brandTitle}
           </Link>
 
-          {/* Zone 2: 4 Clean Single-Line Text Links */}
+          {/* Zone 2: Unified Liquid Glass Capsule Navigation with Gliding Morph Indicator */}
           <nav
+            ref={desktopNavRef}
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium shrink-0"
+            className="liquid-glass-group relative hidden md:flex items-center gap-1 rounded-full p-1 text-sm font-medium shrink-0"
           >
-            {NAV_LINKS.map((item) => {
+            {desktopPill.width > 0 && (
+              <span
+                aria-hidden="true"
+                className="liquid-morph-capsule top-1 bottom-1 left-0 z-0"
+                style={{
+                  width: `${desktopPill.width}px`,
+                  transform: `translate3d(${desktopPill.left}px, 0, 0)`,
+                  transition: desktopPill.animate ? undefined : "none",
+                }}
+              />
+            )}
+            {NAV_LINKS.map((item, idx) => {
+              const Icon = item.icon;
               const active = location.pathname === item.to;
               return (
                 <Link
                   key={item.to}
+                  ref={(el) => {
+                    desktopItemRefs.current[idx] = el;
+                  }}
                   to={item.to}
-                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  onMouseEnter={() => prefetchPublicRoute(item.to)}
+                  onFocus={() => prefetchPublicRoute(item.to)}
+                  onTouchStart={() => prefetchPublicRoute(item.to)}
+                  className={`relative z-10 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
                     active
-                      ? "border-[var(--color-sky-700)] text-[var(--color-sky-950)] font-semibold"
-                      : "border-transparent text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-line)]"
+                      ? desktopPill.width > 0
+                        ? "text-white dark:text-[#061224]"
+                        : "liquid-glass-pill-active"
+                      : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                   }`}
                 >
-                  {item.label}
+                  <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.15} />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: 1 Clean Surface Mode Control */}
+          <div className="hidden md:flex items-center shrink-0">
             <button
               type="button"
-              onClick={onOpenSearch}
-              className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl liquid-glass-input px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              onClick={toggleTheme}
+              aria-label={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
             >
-              <Search className="h-3.5 w-3.5 text-[var(--color-sky-700)] shrink-0" />
-              <span>Quick Search</span>
+              {isDark ? (
+                <SunMedium
+                  className="h-4 w-4 text-[var(--color-gold-500)] shrink-0"
+                  strokeWidth={2.15}
+                />
+              ) : (
+                <MoonStar
+                  className="h-4 w-4 text-[var(--color-sky-700)] shrink-0"
+                  strokeWidth={2.15}
+                />
+              )}
+              <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile Compact Thumb Dock (< 15% viewport height) */}
+      {/* Subtle scroll-edge legibility veil behind floating mobile dock */}
+      <div
+        aria-hidden="true"
+        className="no-print md:hidden pointer-events-none fixed inset-x-0 bottom-0 z-30 h-20 liquid-scroll-edge-bottom"
+      />
+      {/* Mobile Floating Clear Liquid Glass Capsule Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="no-print md:hidden fixed bottom-2.5 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2"
+        className="no-print md:hidden fixed bottom-2.5 inset-x-3 z-40 rounded-full liquid-glass-dock p-1"
       >
-        <div className="liquid-glass-dock grid grid-cols-5 items-stretch gap-1 rounded-2xl p-1">
-          {NAV_LINKS.map((item) => {
+        <div
+          ref={mobileDockRef}
+          className="relative grid grid-cols-5 items-stretch gap-1"
+        >
+          {mobilePill.width > 0 && (
+            <span
+              aria-hidden="true"
+              className="liquid-morph-capsule top-0 bottom-0 left-0 z-0"
+              style={{
+                width: `${mobilePill.width}px`,
+                transform: `translate3d(${mobilePill.left}px, 0, 0)`,
+                transition: mobilePill.animate ? undefined : "none",
+              }}
+            />
+          )}
+          {NAV_LINKS.map((item, idx) => {
             const Icon = item.icon;
             const active = location.pathname === item.to;
             return (
               <Link
                 key={item.to}
+                ref={(el) => {
+                  mobileItemRefs.current[idx] = el;
+                }}
                 to={item.to}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors min-w-0 ${
+                onTouchStart={() => prefetchPublicRoute(item.to)}
+                onFocus={() => prefetchPublicRoute(item.to)}
+                className={`relative z-10 flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] font-semibold transition-colors duration-150 min-w-0 ${
                   active
-                    ? "liquid-glass-pill-active"
+                    ? mobilePill.width > 0
+                      ? "text-white dark:text-[#061224]"
+                      : "liquid-glass-pill-active"
                     : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2.15} />
                 <span className="truncate max-w-full">{item.label}</span>
               </Link>
             );
@@ -97,12 +224,18 @@ export default function PublicHeader({
             type="button"
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
-            className="flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] min-w-0"
+            className="relative z-10 flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] transition-colors duration-150 min-w-0"
           >
             {isDark ? (
-              <Sun className="h-4 w-4 text-[var(--color-gold-500)] shrink-0" />
+              <SunMedium
+                className="h-[18px] w-[18px] text-[var(--color-gold-500)] shrink-0"
+                strokeWidth={2.15}
+              />
             ) : (
-              <Moon className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+              <MoonStar
+                className="h-[18px] w-[18px] text-[var(--color-sky-700)] shrink-0"
+                strokeWidth={2.15}
+              />
             )}
             <span className="truncate max-w-full">
               {isDark ? "Light" : "Dark"}
@@ -115,12 +248,9 @@ export default function PublicHeader({
 }
 
 export function PublicFooter({ settings }) {
-  const theme = useTheme();
-  const isDark = theme === "dark";
-
   return (
-    <footer className="no-print mt-auto border-t border-[var(--color-line)] liquid-glass rounded-none border-x-0 border-b-0 pb-20 md:pb-8">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-8 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <footer className="no-print mt-auto border-t border-[var(--color-line)] bg-[var(--color-surface)] backdrop-blur-md pb-24 md:pb-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-7 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <p className="font-display text-lg font-bold text-[var(--color-sky-950)]">
             {settings?.instituteName || "Hidayathussibiyan Madrasa"}
@@ -129,33 +259,12 @@ export function PublicFooter({ settings }) {
             {settings?.festivalTitle || "Festival Portal"}
             {settings?.academicYear ? ` · ${settings.academicYear}` : ""}
             {settings?.location ? ` · ${settings.location}` : ""}
-            {` · ${FESTIVAL_HOST}`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-[var(--color-ink-soft)]">
-          <Link to="/results" className="hover:text-[var(--color-ink)]">
-            Results
-          </Link>
-          <Link to="/schedule" className="hover:text-[var(--color-ink)]">
-            Schedule
-          </Link>
-          <Link to="/announcements" className="hover:text-[var(--color-ink)]">
-            Notices
-          </Link>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-input px-3 py-1.5 font-semibold text-[var(--color-ink)]"
-          >
-            {isDark ? (
-              <Sun className="h-3.5 w-3.5 text-[var(--color-gold-500)]" />
-            ) : (
-              <Moon className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-            )}
-            <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
-          </button>
-        </div>
+        <p className="font-mono text-xs font-semibold text-[var(--color-sky-900)]">
+          {FESTIVAL_HOST}
+        </p>
       </div>
     </footer>
   );

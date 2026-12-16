@@ -23,7 +23,7 @@ function applyThemeToDocument(theme) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute("content", isDark ? "#040A15" : "#F4F8FC");
+    meta.setAttribute("content", isDark ? "#080D18" : "#F6F7FA");
   }
 }
 

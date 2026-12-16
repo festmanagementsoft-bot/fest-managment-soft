@@ -1,15 +1,22 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { AmbientLiquidCanvas } from "./components/LiquidGlass.jsx";
+import LiquidGlassEntrance from "./components/LiquidGlassEntrance.jsx";
 import PortalGuard from "./components/PortalGuard.jsx";
+import PublicLayout from "./components/PublicLayout.jsx";
 import PublicFestivalHub from "./pages/PublicFestivalHub.jsx";
 
-const PublicResultsPage = lazy(() => import("./pages/PublicResultsPage.jsx"));
-const PublicSchedulePage = lazy(() => import("./pages/PublicSchedulePage.jsx"));
-const PublicAnnouncementsPage = lazy(() =>
-  import("./pages/PublicAnnouncementsPage.jsx"),
-);
+import {
+  loadPublicAnnouncements,
+  loadPublicResults,
+  loadPublicSchedule,
+  prefetchAllPublicRoutes,
+} from "./lib/publicRouteLoaders.js";
+
+const PublicResultsPage = lazy(loadPublicResults);
+const PublicSchedulePage = lazy(loadPublicSchedule);
+const PublicAnnouncementsPage = lazy(loadPublicAnnouncements);
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const PortalLayout = lazy(() => import("./pages/admin/PortalLayout.jsx"));
 const OverviewPage = lazy(() => import("./pages/admin/OverviewPage.jsx"));
@@ -38,6 +45,9 @@ const FinanceLedgerPage = lazy(() =>
 const CommitteeAccessPage = lazy(() =>
   import("./pages/admin/CommitteeAccessPage.jsx"),
 );
+const SecurityMonitorPage = lazy(() =>
+  import("./pages/admin/SecurityMonitorPage.jsx"),
+);
 const InstitutionSettingsPage = lazy(() =>
   import("./pages/admin/InstitutionSettingsPage.jsx"),
 );
@@ -62,45 +72,73 @@ function AdminBoundary({ children }) {
 }
 
 export default function App() {
+  const [entrancePhase, setEntrancePhase] = useState("assemble");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      prefetchAllPublicRoutes();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const appRevealStyle =
+    entrancePhase === "assemble"
+      ? {
+          opacity: 0.88,
+          transition: "opacity 680ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }
+      : entrancePhase === "tear"
+        ? {
+            opacity: 1,
+            transition: "opacity 680ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }
+        : undefined;
+
   return (
     <ErrorBoundary scope="app">
       <AmbientLiquidCanvas />
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <Routes>
-          <Route path="/" element={<PublicFestivalHub />} />
-          <Route path="/results" element={<PublicResultsPage />} />
-          <Route path="/schedule" element={<PublicSchedulePage />} />
-          <Route path="/announcements" element={<PublicAnnouncementsPage />} />
+      <LiquidGlassEntrance onPhaseChange={setEntrancePhase} />
+      <div style={appRevealStyle}>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<PublicFestivalHub />} />
+              <Route path="/results" element={<PublicResultsPage />} />
+              <Route path="/schedule" element={<PublicSchedulePage />} />
+              <Route path="/announcements" element={<PublicAnnouncementsPage />} />
+            </Route>
 
-          {/* Dedicated secret URL for Super Admin Login */}
-          <Route path="/authorized-by-me/pages/admin" element={<LoginPage />} />
+            {/* Dedicated secret URL for Super Admin Login */}
+            <Route path="/authorized-by-me/pages/admin" element={<LoginPage />} />
 
-          <Route
-            path="/admin"
-            element={
-              <PortalGuard>
-                <AdminBoundary>
-                  <PortalLayout />
-                </AdminBoundary>
-              </PortalGuard>
-            }
-          >
-            <Route index element={<OverviewPage />} />
-            <Route path="teams" element={<TeamsCategoriesPage />} />
-            <Route path="students" element={<StudentsPortalPage />} />
-            <Route path="programs" element={<ProgramsEntriesPage />} />
-            <Route path="schedule" element={<ScheduleStagesPage />} />
-            <Route path="announcements" element={<AnnouncementsAdminPage />} />
-            <Route path="mark-entry" element={<MarkEntryPage />} />
-            <Route path="results" element={<ResultsCertificatesPage />} />
-            <Route path="finance" element={<FinanceLedgerPage />} />
-            <Route path="access" element={<CommitteeAccessPage />} />
-            <Route path="settings" element={<InstitutionSettingsPage />} />
-          </Route>
+            <Route
+              path="/admin"
+              element={
+                <PortalGuard>
+                  <AdminBoundary>
+                    <PortalLayout />
+                  </AdminBoundary>
+                </PortalGuard>
+              }
+            >
+              <Route index element={<OverviewPage />} />
+              <Route path="teams" element={<TeamsCategoriesPage />} />
+              <Route path="students" element={<StudentsPortalPage />} />
+              <Route path="programs" element={<ProgramsEntriesPage />} />
+              <Route path="schedule" element={<ScheduleStagesPage />} />
+              <Route path="announcements" element={<AnnouncementsAdminPage />} />
+              <Route path="mark-entry" element={<MarkEntryPage />} />
+              <Route path="results" element={<ResultsCertificatesPage />} />
+              <Route path="finance" element={<FinanceLedgerPage />} />
+              <Route path="access" element={<CommitteeAccessPage />} />
+              <Route path="security" element={<SecurityMonitorPage />} />
+              <Route path="settings" element={<InstitutionSettingsPage />} />
+            </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </div>
     </ErrorBoundary>
   );
 }

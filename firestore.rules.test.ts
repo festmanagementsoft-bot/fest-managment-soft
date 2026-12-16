@@ -14,4 +14,6 @@ export const DIRTY_DOZEN_CASES = [
   { id: 10, name: "Finance Ledger Unauthorized Read", path: "/financeRecords", op: "list", expected: "PERMISSION_DENIED" },
   { id: 11, name: "ID Poisoning", path: "/teams/invalid!!id", op: "create", expected: "PERMISSION_DENIED" },
   { id: 12, name: "Immutable Timestamp Backdating", path: "/financeRecords/f1", op: "create", expected: "PERMISSION_DENIED" },
+  { id: 13, name: "Unauthenticated Logo Injection", path: "/logos/l1", op: "create", expected: "PERMISSION_DENIED" },
+  { id: 14, name: "SVG Script Vector in Logo", path: "/logos/l1", op: "update", expected: "PERMISSION_DENIED" },
 ];

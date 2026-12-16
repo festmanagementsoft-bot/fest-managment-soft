@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Award,
   Calendar,
   Clock,
@@ -7,19 +9,28 @@ import {
   KeyRound,
   Lock,
   MapPin,
+  Plus,
   RefreshCw,
   Save,
   Trash2,
   Unlock,
 } from "lucide-react";
+import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import { getLogoFrameClasses } from "../../components/PublicIdentityHeader.jsx";
+import { ActionFeedbackBanner, ConfirmModal } from "../../components/UiPrimitives.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
+  AWARD_SCOPE_MODES,
   FESTIVAL_EDITIONS,
   LOGO_SHAPES,
+  ZONE_TYPES,
+  deleteLogo,
+  formatAwardScopeLabel,
   getDefaultSettings,
+  saveLogo,
   saveSettings,
+  subscribeLogos,
   subscribeSettings,
 } from "../../lib/festivalService.js";
 import { safeImageSource } from "../../lib/securityFirewall.js";
@@ -63,44 +74,147 @@ function resizeLogoToDataUrl(file) {
 }
 
 export default function InstitutionSettingsPage() {
-  const { activeFestival, switchActiveFestival } = useAuth();
+  const { activeFestival, isPrimarySuperAdmin, switchActiveFestival } = useAuth();
   const [form, setForm] = useState(() => getDefaultSettings(activeFestival));
+  const [logos, setLogos] = useState([]);
+  const [extraLogoUrl, setExtraLogoUrl] = useState("");
+  const [extraLogoShape, setExtraLogoShape] = useState("circle");
+  const [extraLogoLabel, setExtraLogoLabel] = useState("");
+  const [extraLogoBusy, setExtraLogoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [logoError, setLogoError] = useState("");
+  const [orgLogoError, setOrgLogoError] = useState("");
+  const [extraLogoError, setExtraLogoError] = useState("");
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     setForm(getDefaultSettings(activeFestival));
+    setLogos([]);
+    setExtraLogoUrl("");
+    setExtraLogoLabel("");
+    setExtraLogoShape("circle");
     setSavedMsg("");
     setErrorMsg("");
     setLogoError("");
-    return subscribeSettings(activeFestival, (data) => setForm(data));
+    setOrgLogoError("");
+    setExtraLogoError("");
+    const u1 = subscribeSettings(activeFestival, (data) => setForm(data));
+    const u2 = subscribeLogos(activeFestival, setLogos, (err) => {
+      if (err?.message) setExtraLogoError(err.message);
+    });
+    return () => {
+      u1();
+      u2();
+    };
   }, [activeFestival]);
 
-  const handleLogoFileChange = async (e) => {
+  const handleLogoFileChange = async (e, targetField = "logoUrl") => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setLogoError("");
+    const setErr = targetField === "organizationLogoUrl" ? setOrgLogoError : setLogoError;
+    setErr("");
     if (file.type === "image/svg+xml" || !file.type.startsWith("image/")) {
-      setLogoError("Blocked by firewall: Please choose a PNG, JPG, or WebP raster image.");
+      setErr("Blocked by firewall: Please choose a PNG, JPG, or WebP raster image.");
       e.target.value = "";
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setLogoError("Image file must be smaller than 10 MB.");
+      setErr("Image file must be smaller than 10 MB.");
       e.target.value = "";
       return;
     }
     try {
       const dataUrl = await resizeLogoToDataUrl(file);
-      setForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+      setForm((prev) => ({ ...prev, [targetField]: dataUrl }));
     } catch (err) {
-      setLogoError(err?.message || "Failed to load logo image.");
+      setErr(err?.message || "Failed to load logo image.");
     } finally {
       e.target.value = "";
+    }
+  };
+
+  const handleExtraLogoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtraLogoError("");
+    if (file.type === "image/svg+xml" || !file.type.startsWith("image/")) {
+      setExtraLogoError("Blocked by firewall: Please choose a PNG, JPG, or WebP raster image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setExtraLogoError("Image file must be smaller than 10 MB.");
+      e.target.value = "";
+      return;
+    }
+    try {
+      const dataUrl = await resizeLogoToDataUrl(file);
+      setExtraLogoUrl(dataUrl);
+    } catch (err) {
+      setExtraLogoError(err?.message || "Failed to load logo image.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleAddExtraLogo = async () => {
+    if (logos.length >= 8) {
+      setExtraLogoError("You can add up to 8 additional logos per festival.");
+      return;
+    }
+    setExtraLogoError("");
+    setSavedMsg("");
+    setExtraLogoBusy(true);
+    try {
+      await saveLogo(
+        activeFestival,
+        "",
+        {
+          url: extraLogoUrl,
+          shape: extraLogoShape,
+          label: extraLogoLabel,
+          sortOrder: logos.length,
+        },
+        true,
+      );
+      setExtraLogoUrl("");
+      setExtraLogoLabel("");
+      setExtraLogoShape("circle");
+      setSavedMsg("Additional logo added and synced to public header.");
+    } catch (err) {
+      setExtraLogoError(err?.message || "Failed to add logo.");
+    } finally {
+      setExtraLogoBusy(false);
+    }
+  };
+
+  const handleUpdateExtraLogoShape = async (logo, newShape) => {
+    setExtraLogoError("");
+    try {
+      await saveLogo(activeFestival, logo.id, { ...logo, shape: newShape }, false);
+    } catch (err) {
+      setExtraLogoError(err?.message || "Failed to update logo frame.");
+    }
+  };
+
+  const handleMoveExtraLogo = async (index, delta) => {
+    const target = index + delta;
+    if (target < 0 || target >= logos.length) return;
+    setExtraLogoError("");
+    try {
+      const a = logos[index];
+      const b = logos[target];
+      await Promise.all([
+        saveLogo(activeFestival, a.id, { ...a, sortOrder: target }, false),
+        saveLogo(activeFestival, b.id, { ...b, sortOrder: index }, false),
+      ]);
+    } catch (err) {
+      setExtraLogoError(err?.message || "Failed to reorder logos.");
     }
   };
 
@@ -115,26 +229,40 @@ export default function InstitutionSettingsPage() {
         `Settings saved for ${FESTIVAL_EDITIONS[activeFestival]?.label || activeFestival}. Public Results Hub updated automatically.`,
       );
     } catch (err) {
-      setErrorMsg(err?.message || "Failed to save institution settings.");
+      setErrorMsg(err?.message || "Failed to save settings.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSwitchEdition = async (targetId) => {
-    if (targetId === activeFestival || switching) return;
-    setSwitching(true);
-    setSavedMsg("");
-    setErrorMsg("");
+  const runConfirmedAction = async () => {
+    if (!confirmState) return;
+    setConfirmBusy(true);
     try {
-      await switchActiveFestival(targetId);
-      setSavedMsg(
-        `Active edition switched to ${FESTIVAL_EDITIONS[targetId]?.label}. Zero data carried over; public website switched automatically.`,
-      );
+      if (confirmState.type === "switchEdition") {
+        setSwitching(true);
+        setSavedMsg("");
+        setErrorMsg("");
+        await switchActiveFestival(confirmState.targetId);
+        setSavedMsg(
+          `Active edition switched to ${FESTIVAL_EDITIONS[confirmState.targetId]?.label}. Zero data carried over; public portal updated automatically.`,
+        );
+      } else if (confirmState.type === "deleteLogo") {
+        setExtraLogoError("");
+        await deleteLogo(activeFestival, confirmState.logoId);
+        setSavedMsg("Additional logo removed.");
+      }
+      setConfirmState(null);
     } catch (err) {
-      setErrorMsg(err?.message || "Failed to switch festival edition.");
+      if (confirmState.type === "deleteLogo") {
+        setExtraLogoError(err?.message || "Failed to remove logo.");
+      } else {
+        setErrorMsg(err?.message || "Action failed.");
+      }
+      setConfirmState(null);
     } finally {
       setSwitching(false);
+      setConfirmBusy(false);
     }
   };
 
@@ -142,126 +270,141 @@ export default function InstitutionSettingsPage() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
-          Institution &amp; Scoring Settings
+          Settings &amp; Logos
         </h2>
         <p className="text-xs text-[var(--color-ink-soft)]">
-          Each festival edition maintains its own independent configuration, teams, participants, results, and ledger.
+          Each festival edition maintains its own independent configuration, logos, teams, participants, results, and ledger.
         </p>
       </div>
 
-      {savedMsg && (
-        <div className="rounded-xl border border-sky-400/50 bg-sky-100/80 dark:bg-sky-900/35 px-4 py-2.5 text-xs font-semibold text-[var(--color-sky-950)]">
-          {savedMsg}
-        </div>
-      )}
+      <AdminPageGuide
+        stepLabel="Settings · Name, Logos & Point Rules"
+        summary="Customize what visitors see on the public website and how placement points are awarded when you enter marks."
+        tips={[
+          "Update your display name, festival title, year, venue, and dates.",
+          "Upload your primary logo and add multiple partner/host logos below (Circle, Square, Rounded Square, Rectangle, or Rounded Rectangle).",
+          "Individual and Group placements default to 10 / 7 / 4 points; grades (A+ to C) are displayed for recognition with 0 bonus points.",
+        ]}
+        nextTo="/admin/teams"
+        nextLabel="1. Teams & Categories"
+      />
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--color-rose-500)]/40 bg-[var(--color-rose-100)] px-4 py-2.5 text-xs font-semibold text-[var(--color-rose-700)]"
-        >
-          {errorMsg}
-        </div>
-      )}
+      <ActionFeedbackBanner
+        status={savedMsg}
+        error={errorMsg}
+        onDismissStatus={() => setSavedMsg("")}
+        onDismissError={() => setErrorMsg("")}
+      />
 
-      {/* Secret Edition Switcher Vault */}
-      <LiquidGlassPanel as="section" className="rounded-3xl p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="h-4 w-4 text-[var(--color-sky-700)]" />
-            <div>
-              <h3 className="text-sm font-bold text-[var(--color-ink)]">
-                Secret Festival Edition Switcher
-              </h3>
-              <p className="text-xs text-[var(--color-ink-soft)]">
-                Currently broadcasting:{" "}
-                <span className="font-semibold text-[var(--color-sky-900)]">
-                  {FESTIVAL_EDITIONS[activeFestival]?.label}
-                </span>
-              </p>
+      {/* Edition Switcher Vault (Strictly Primary Super Admin Only) */}
+      {isPrimarySuperAdmin && (
+        <LiquidGlassPanel as="section" className="rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="h-4 w-4 text-[var(--color-sky-700)]" />
+              <div>
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                  Switch Active Festival (Jashne Rabeeh / Prathibothsava)
+                </h3>
+                <p className="text-xs text-[var(--color-ink-soft)]">
+                  Currently broadcasting:{" "}
+                  <span className="font-semibold text-[var(--color-sky-900)]">
+                    {FESTIVAL_EDITIONS[activeFestival]?.label}
+                  </span>
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setVaultUnlocked((v) => !v)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+            >
+              {vaultUnlocked ? (
+                <>
+                  <Unlock className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                  <span>Lock Switcher</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                  <span>Unlock Switcher</span>
+                </>
+              )}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setVaultUnlocked((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
-          >
-            {vaultUnlocked ? (
-              <>
-                <Unlock className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                <span>Lock Switcher</span>
-              </>
-            ) : (
-              <>
-                <Lock className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                <span>Unlock Switcher</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {vaultUnlocked && (
-          <div className="border-t border-[var(--color-line)] pt-4 space-y-3">
-            <p className="text-xs text-[var(--color-ink-soft)]">
-              Switching editions isolates 100% of records in separate Firestore branches. No teams, students, programs, marks, or results carry over between Jashne Rabeeh and Prathibothsava, and switching back restores the prior edition cleanly.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {Object.values(FESTIVAL_EDITIONS).map((ed) => {
-                const isCurrent = activeFestival === ed.id;
-                return (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    disabled={switching || isCurrent}
-                    onClick={() => handleSwitchEdition(ed.id)}
-                    className={`rounded-2xl p-4 text-left transition-all border ${
-                      isCurrent
-                        ? "liquid-glass-pill-active border-transparent shadow-md"
-                        : "liquid-glass-input hover:border-[var(--color-sky-700)] text-[var(--color-ink)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-lg font-bold">
-                        {ed.label}
-                      </span>
-                      <span className="font-mono text-[11px] uppercase">
-                        {isCurrent ? "Active Publicly" : switching ? "Switching..." : "Switch"}
-                      </span>
-                    </div>
-                    <p
-                      className={`mt-1 text-xs ${
+          {vaultUnlocked && (
+            <div className="border-t border-[var(--color-line)] pt-4 space-y-3">
+              <p className="text-xs text-[var(--color-ink-soft)]">
+                Switching editions isolates 100% of records in separate Firestore branches. No teams, students, programs, marks, or results carry over between Jashne Rabeeh and Prathibothsava, and switching back restores the prior edition cleanly.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {Object.values(FESTIVAL_EDITIONS).map((ed) => {
+                  const isCurrent = activeFestival === ed.id;
+                  return (
+                    <button
+                      key={ed.id}
+                      type="button"
+                      disabled={switching || isCurrent}
+                      onClick={() =>
+                        setConfirmState({
+                          type: "switchEdition",
+                          targetId: ed.id,
+                          title: `Switch to ${ed.label}?`,
+                          message: `This will switch both the Admin Workspace and Public Website to ${ed.label}. All records remain safely separated per edition.`,
+                          confirmLabel: `Switch to ${ed.label}`,
+                          variant: "primary",
+                        })
+                      }
+                      className={`rounded-xl p-4 text-left transition-all border ${
                         isCurrent
-                          ? "text-white/90 dark:text-slate-900"
-                          : "text-[var(--color-ink-soft)]"
+                          ? "liquid-glass-pill-active border-transparent shadow-sm"
+                          : "liquid-glass-input hover:border-[var(--color-sky-700)] text-[var(--color-ink)]"
                       }`}
                     >
-                      {ed.tagline}
-                    </p>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-lg font-bold">
+                          {ed.label}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold">
+                          {isCurrent ? "Active Publicly" : switching ? "Switching..." : "Switch"}
+                        </span>
+                      </div>
+                      <p
+                        className={`mt-1 text-xs ${
+                          isCurrent
+                            ? "text-white/90 dark:text-slate-900"
+                            : "text-[var(--color-ink-soft)]"
+                        }`}
+                      >
+                        {ed.tagline}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+              {switching && (
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-sky-700)]">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  <span>Updating active festival edition across public portal...</span>
+                </p>
+              )}
             </div>
-            {switching && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-sky-700)]">
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                <span>Updating active festival edition across public portal...</span>
-              </p>
-            )}
-          </div>
-        )}
-      </LiquidGlassPanel>
+          )}
+        </LiquidGlassPanel>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <LiquidGlassPanel className="rounded-3xl p-6 space-y-4">
+        <LiquidGlassPanel className="rounded-2xl p-6 space-y-4">
           <h3 className="text-sm font-bold border-b border-[var(--color-line)] pb-2">
-            Institution Identity ({FESTIVAL_EDITIONS[activeFestival]?.label})
+            Header &amp; Identity ({FESTIVAL_EDITIONS[activeFestival]?.label})
           </h3>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                Institution Name
+                Display Name
               </label>
               <input
                 required
@@ -269,7 +412,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, instituteName: e.target.value })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -282,7 +425,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, festivalTitle: e.target.value })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -295,7 +438,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, academicYear: e.target.value })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -307,7 +450,7 @@ export default function InstitutionSettingsPage() {
                 value={form.location || ""}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
                 placeholder="e.g. Yenmo, Dakshina Kannada"
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -321,7 +464,7 @@ export default function InstitutionSettingsPage() {
                   setForm({ ...form, eventDate: e.target.value })
                 }
                 placeholder="e.g. 18 – 20 October 2026"
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -335,7 +478,7 @@ export default function InstitutionSettingsPage() {
                   setForm({ ...form, eventTime: e.target.value })
                 }
                 placeholder="e.g. 09:00 AM – 09:30 PM"
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -347,26 +490,78 @@ export default function InstitutionSettingsPage() {
             <input
               value={form.tagline}
               onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-              className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+              className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm"
             />
           </div>
 
-          {/* Custom Logo & Shape Selector */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="festival-about-input"
+                  className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                >
+                  About Festival (Optional)
+                </label>
+                <span className="font-mono text-[11px] tabular-nums text-[var(--color-ink-soft)]">
+                  {(form.festivalAbout || "").length}/400
+                </span>
+              </div>
+              <textarea
+                id="festival-about-input"
+                rows={3}
+                maxLength={400}
+                value={form.festivalAbout || ""}
+                onChange={(e) =>
+                  setForm({ ...form, festivalAbout: e.target.value })
+                }
+                placeholder="Optional note about this festival edition (shown on the public Festival card when filled)"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 text-sm resize-y"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="organization-about-input"
+                  className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                >
+                  About Organization (Optional)
+                </label>
+                <span className="font-mono text-[11px] tabular-nums text-[var(--color-ink-soft)]">
+                  {(form.organizationAbout || "").length}/400
+                </span>
+              </div>
+              <textarea
+                id="organization-about-input"
+                rows={3}
+                maxLength={400}
+                value={form.organizationAbout || ""}
+                onChange={(e) =>
+                  setForm({ ...form, organizationAbout: e.target.value })
+                }
+                placeholder="Optional note about your organization (shown on the public Organization card when filled)"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 text-sm resize-y"
+              />
+            </div>
+          </div>
+
+          {/* Primary Festival Logo & Shape Selector */}
           <div className="border-t border-[var(--color-line)] pt-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-sky-900)]">
-                  Institution / Festival Logo &amp; Shape
+                <h4 className="text-xs font-semibold text-[var(--color-sky-900)]">
+                  Festival Primary Logo &amp; Framing
                 </h4>
                 <p className="text-[11px] text-[var(--color-ink-soft)]">
-                  Upload any PNG/JPG/WebP logo or paste an image URL, and pick Circle, Square, Rounded, or Rectangle framing.
+                  Upload any PNG/JPG/WebP logo or paste an image URL, and pick Circle, Square, Rounded Square, Rectangle, or Rounded Rectangle framing.
                 </p>
               </div>
               {form.logoUrl && (
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, logoUrl: "" })}
-                  className="inline-flex items-center gap-1 rounded-xl liquid-glass-input px-3 py-1.5 text-xs font-semibold text-[var(--color-rose-700)] hover:border-[var(--color-rose-500)] whitespace-nowrap"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold text-[var(--color-rose-700)] hover:border-[var(--color-rose-500)] whitespace-nowrap"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Remove Logo</span>
@@ -375,14 +570,15 @@ export default function InstitutionSettingsPage() {
             </div>
 
             {logoError && (
-              <p className="text-xs font-semibold text-[var(--color-rose-700)]">
-                {logoError}
-              </p>
+              <ActionFeedbackBanner
+                error={logoError}
+                onDismissError={() => setLogoError("")}
+              />
             )}
 
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               {/* Live Shape Preview */}
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-300/70 p-4 min-w-[160px]">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-4 min-w-[160px]">
                 <div
                   className={`liquid-glass flex items-center justify-center overflow-hidden border border-sky-400/45 ${getLogoFrameClasses(
                     form.logoShape || "circle",
@@ -392,18 +588,21 @@ export default function InstitutionSettingsPage() {
                   {safeImageSource(form.logoUrl) ? (
                     <img
                       src={safeImageSource(form.logoUrl)}
-                      alt="Logo shape preview"
+                      alt="Festival logo shape preview"
                       className="h-full w-full"
                       style={{
                         objectFit:
-                          form.logoShape === "rectangle" ? "contain" : "cover",
+                          form.logoShape === "rectangle" ||
+                          form.logoShape === "rounded_rectangle"
+                            ? "contain"
+                            : "cover",
                       }}
                     />
                   ) : (
                     <Award className="h-8 w-8 text-[var(--color-sky-700)]" />
                   )}
                 </div>
-                <span className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                <span className="mt-2 text-[11px] font-medium text-[var(--color-ink-soft)]">
                   Live Preview ({form.logoShape || "circle"})
                 </span>
               </div>
@@ -423,7 +622,7 @@ export default function InstitutionSettingsPage() {
                           onClick={() =>
                             setForm({ ...form, logoShape: shape.id })
                           }
-                          className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                          className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                             active
                               ? "liquid-glass-pill-active"
                               : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
@@ -439,15 +638,15 @@ export default function InstitutionSettingsPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
-                      Upload Logo Image
+                      Upload Festival Logo
                     </label>
-                    <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl liquid-glass-input px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)]">
+                    <label className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)]">
                       <ImagePlus className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
                       <span>Choose Image File...</span>
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={handleLogoFileChange}
+                        onChange={(e) => handleLogoFileChange(e, "logoUrl")}
                         className="sr-only"
                       />
                     </label>
@@ -455,7 +654,7 @@ export default function InstitutionSettingsPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
-                      Or Paste Logo URL
+                      Or Paste Festival Logo URL
                     </label>
                     <input
                       type="url"
@@ -465,8 +664,145 @@ export default function InstitutionSettingsPage() {
                       onChange={(e) =>
                         setForm({ ...form, logoUrl: e.target.value })
                       }
-                      placeholder="https://example.com/logo.png"
-                      className="w-full rounded-xl liquid-glass-input px-3 py-2 text-xs"
+                      placeholder="https://example.com/festival-logo.png"
+                      className="min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Dedicated Organization Logo & Shape Selector (Optional) */}
+          <div className="border-t border-[var(--color-line)] pt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-[var(--color-sky-900)]">
+                  Organization Logo &amp; Framing (Optional)
+                </h4>
+                <p className="text-[11px] text-[var(--color-ink-soft)]">
+                  Displayed inside the dedicated Organization card on the public portal.
+                </p>
+              </div>
+              {form.organizationLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, organizationLogoUrl: "" })}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold text-[var(--color-rose-700)] hover:border-[var(--color-rose-500)] whitespace-nowrap"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Remove Organization Logo</span>
+                </button>
+              )}
+            </div>
+
+            {orgLogoError && (
+              <ActionFeedbackBanner
+                error={orgLogoError}
+                onDismissError={() => setOrgLogoError("")}
+              />
+            )}
+
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-4 min-w-[160px]">
+                <div
+                  className={`liquid-glass flex items-center justify-center overflow-hidden border border-sky-400/45 ${getLogoFrameClasses(
+                    form.organizationLogoShape || "circle",
+                    "lg",
+                  )}`}
+                >
+                  {safeImageSource(form.organizationLogoUrl) ? (
+                    <img
+                      src={safeImageSource(form.organizationLogoUrl)}
+                      alt="Organization logo preview"
+                      className="h-full w-full"
+                      style={{
+                        objectFit:
+                          form.organizationLogoShape === "rectangle" ||
+                          form.organizationLogoShape === "rounded_rectangle"
+                            ? "contain"
+                            : "cover",
+                      }}
+                    />
+                  ) : (
+                    <Award className="h-8 w-8 text-[var(--color-sky-700)]" />
+                  )}
+                </div>
+                <span className="mt-2 text-[11px] font-medium text-[var(--color-ink-soft)]">
+                  Org Preview ({form.organizationLogoShape || "circle"})
+                </span>
+              </div>
+
+              <div className="flex-1 space-y-3">
+                <div>
+                  <span className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1.5">
+                    Choose Organization Logo Shape
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {LOGO_SHAPES.map((shape) => {
+                      const active =
+                        (form.organizationLogoShape || "circle") === shape.id;
+                      return (
+                        <button
+                          key={shape.id}
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              organizationLogoShape: shape.id,
+                            })
+                          }
+                          className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                            active
+                              ? "liquid-glass-pill-active"
+                              : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
+                          }`}
+                        >
+                          {shape.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                      Upload Organization Logo
+                    </label>
+                    <label className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)]">
+                      <ImagePlus className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                      <span>Choose Image File...</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) =>
+                          handleLogoFileChange(e, "organizationLogoUrl")
+                        }
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                      Or Paste Organization Logo URL
+                    </label>
+                    <input
+                      type="url"
+                      value={
+                        form.organizationLogoUrl?.startsWith("data:")
+                          ? ""
+                          : form.organizationLogoUrl || ""
+                      }
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          organizationLogoUrl: e.target.value,
+                        })
+                      }
+                      placeholder="https://example.com/organization-logo.png"
+                      className="min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-xs"
                     />
                   </div>
                 </div>
@@ -475,10 +811,15 @@ export default function InstitutionSettingsPage() {
           </div>
         </LiquidGlassPanel>
 
-        <LiquidGlassPanel className="rounded-3xl p-6 space-y-4">
-          <h3 className="text-sm font-bold border-b border-[var(--color-line)] pb-2">
-            Point Rules (Placement + Grade)
-          </h3>
+        <LiquidGlassPanel className="rounded-2xl p-6 space-y-4">
+          <div className="border-b border-[var(--color-line)] pb-2">
+            <h3 className="text-sm font-bold">
+              Point Rules (Placement Points Only · Grades = 0 Bonus)
+            </h3>
+            <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5">
+              Individual and Group events share the same placement points (default 10 / 7 / 4). Group event points are divided equally across group members for individual Star / Pen standings.
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -492,7 +833,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, firstPlacePoints: Number(e.target.value) })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
             <div>
@@ -509,7 +850,7 @@ export default function InstitutionSettingsPage() {
                     secondPlacePoints: Number(e.target.value),
                   })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
             <div>
@@ -523,7 +864,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, thirdPlacePoints: Number(e.target.value) })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
           </div>
@@ -540,7 +881,7 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, groupFirstPoints: Number(e.target.value) })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
             <div>
@@ -557,7 +898,7 @@ export default function InstitutionSettingsPage() {
                     groupSecondPoints: Number(e.target.value),
                   })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
             <div>
@@ -571,80 +912,356 @@ export default function InstitutionSettingsPage() {
                 onChange={(e) =>
                   setForm({ ...form, groupThirdPoints: Number(e.target.value) })
                 }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="border-t border-[var(--color-line)] pt-4 space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                A+ Bonus
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.gradeAPlusPoints}
-                onChange={(e) =>
-                  setForm({ ...form, gradeAPlusPoints: Number(e.target.value) })
-                }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
-              />
+              <h4 className="text-xs font-semibold text-[var(--color-sky-900)]">
+                Star &amp; Pen of the Fest Scope &amp; Edition Rule
+              </h4>
+              <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5">
+                {activeFestival === "prathibothsava"
+                  ? "Prathibothsava (Boys Only): Star of the Fest goes to highest Stage marks; Pen of the Fest goes to highest Off Stage marks."
+                  : "Jashne Rabeeh: Star of the Fest goes to top Boys performer; Pen of the Fest goes to top Girls performer."}
+              </p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                A Bonus
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.gradeAPoints}
-                onChange={(e) =>
-                  setForm({ ...form, gradeAPoints: Number(e.target.value) })
-                }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {AWARD_SCOPE_MODES.map((mode) => {
+                const active = (form.awardScopeMode || "all") === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() =>
+                      setForm({ ...form, awardScopeMode: mode.id })
+                    }
+                    className={`min-h-[38px] rounded-lg px-3 py-2 text-left text-xs font-semibold transition-all ${
+                      active
+                        ? "liquid-glass-pill-active"
+                        : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                B Bonus
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.gradeBPoints}
-                onChange={(e) =>
-                  setForm({ ...form, gradeBPoints: Number(e.target.value) })
-                }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                C Bonus
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.gradeCPoints}
-                onChange={(e) =>
-                  setForm({ ...form, gradeCPoints: Number(e.target.value) })
-                }
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
+
+            {(form.awardScopeMode === "zone" ||
+              form.awardScopeMode === "selected_zone_general") && (
+              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-3.5 space-y-2">
+                <p className="text-xs font-semibold text-[var(--color-sky-900)]">
+                  Select Zone(s) Included in Award Calculation
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {ZONE_TYPES.map((zone) => {
+                    const selected = Array.isArray(form.awardSelectedZones)
+                      ? form.awardSelectedZones
+                      : ZONE_TYPES;
+                    const checked = selected.includes(zone);
+                    return (
+                      <label
+                        key={zone}
+                        className="inline-flex items-center gap-2 text-xs font-medium text-[var(--color-ink)] cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const curr = Array.isArray(form.awardSelectedZones)
+                              ? form.awardSelectedZones
+                              : [...ZONE_TYPES];
+                            const next = e.target.checked
+                              ? Array.from(new Set([...curr, zone]))
+                              : curr.filter((item) => item !== zone);
+                            setForm({
+                              ...form,
+                              awardSelectedZones:
+                                next.length > 0 ? next : [zone],
+                            });
+                          }}
+                          className="h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
+                        />
+                        <span>{zone} Zone</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <p className="text-[11px] font-medium text-[var(--color-sky-700)]">
+              Active Award Scope:{" "}
+              <span className="font-semibold">
+                {formatAwardScopeLabel(
+                  form.awardScopeMode || "all",
+                  form.awardSelectedZones || ZONE_TYPES,
+                )}
+              </span>
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-4 py-3 text-xs text-[var(--color-ink-soft)]">
+            <span className="font-semibold text-[var(--color-ink)]">Grade Display Rule:</span>{" "}
+            Grades are computed from each program&apos;s Max Marks (A+ ≥ 90%, A ≥ 80%, B ≥ 70%, C ≥ 60%) and shown on results and certificates with <span className="font-mono font-semibold">0</span> extra bonus points.
           </div>
         </LiquidGlassPanel>
 
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl liquid-glass-pill-active px-5 py-2.5 text-sm font-semibold hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg liquid-glass-pill-active px-5 py-2.5 text-sm font-semibold hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
         >
           <Save className="h-4 w-4" />
           <span>{saving ? "Saving Settings..." : "Save Edition Settings"}</span>
         </button>
       </form>
+
+      {/* Multi-Logo Gallery (Instant Save) */}
+      <LiquidGlassPanel as="section" className="rounded-2xl p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">
+              Additional Logos ({logos.length}/8)
+            </h3>
+            <p className="text-xs text-[var(--color-ink-soft)]">
+              Add extra logos to display beside the primary logo in the public header and sign-in banner. Changes save immediately.
+            </p>
+          </div>
+        </div>
+
+        <ActionFeedbackBanner
+          error={extraLogoError}
+          onDismissError={() => setExtraLogoError("")}
+        />
+
+        <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-4 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                Upload Logo Image
+              </label>
+              <label className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)]">
+                <ImagePlus className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                <span>{extraLogoUrl.startsWith("data:") ? "Image Ready — Choose Another" : "Choose Image File..."}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleExtraLogoFileChange}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                Or Paste Logo URL
+              </label>
+              <input
+                type="url"
+                value={extraLogoUrl.startsWith("data:") ? "" : extraLogoUrl}
+                onChange={(e) => setExtraLogoUrl(e.target.value)}
+                placeholder="https://example.com/logo.png"
+                className="min-h-[44px] w-full rounded-lg liquid-glass-input px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                Caption / Alt Label (Optional)
+              </label>
+              <input
+                value={extraLogoLabel}
+                onChange={(e) => setExtraLogoLabel(e.target.value)}
+                placeholder="e.g. Host Emblem"
+                maxLength={80}
+                className="min-h-[44px] w-full rounded-lg liquid-glass-input px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
+                Logo Shape
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {LOGO_SHAPES.map((shape) => {
+                  const active = extraLogoShape === shape.id;
+                  return (
+                    <button
+                      key={shape.id}
+                      type="button"
+                      onClick={() => setExtraLogoShape(shape.id)}
+                      className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                        active
+                          ? "liquid-glass-pill-active"
+                          : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
+                      }`}
+                    >
+                      {shape.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-3">
+              {safeImageSource(extraLogoUrl) && (
+                <div
+                  className={`liquid-glass overflow-hidden border border-sky-400/45 ${getLogoFrameClasses(
+                    extraLogoShape,
+                    "sm",
+                  )}`}
+                >
+                  <img
+                    src={safeImageSource(extraLogoUrl)}
+                    alt={extraLogoLabel || "New logo preview"}
+                    className="h-full w-full"
+                    style={{
+                      objectFit:
+                        extraLogoShape === "rectangle" ||
+                        extraLogoShape === "rounded_rectangle"
+                          ? "contain"
+                          : "cover",
+                    }}
+                  />
+                </div>
+              )}
+              <span className="text-[11px] text-[var(--color-ink-soft)]">
+                {safeImageSource(extraLogoUrl)
+                  ? "Ready to add"
+                  : "Upload a PNG/JPG/WebP file or paste a URL above"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={extraLogoBusy || !safeImageSource(extraLogoUrl) || logos.length >= 8}
+              onClick={handleAddExtraLogo}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{extraLogoBusy ? "Adding Logo..." : "Add Logo"}</span>
+            </button>
+          </div>
+        </div>
+
+        {logos.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {logos.map((logo, idx) => {
+              const safeSrc = safeImageSource(logo.url);
+              return (
+                <div
+                  key={logo.id}
+                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {safeSrc && (
+                      <div
+                        className={`shrink-0 overflow-hidden border border-[var(--color-line)] bg-white/80 dark:bg-sky-950/50 ${getLogoFrameClasses(
+                          logo.shape || "circle",
+                          "sm",
+                        )}`}
+                      >
+                        <img
+                          src={safeSrc}
+                          alt={logo.label || `Logo ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full"
+                          style={{
+                            objectFit:
+                              logo.shape === "rectangle" ||
+                              logo.shape === "rounded_rectangle"
+                                ? "contain"
+                                : "cover",
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-[var(--color-ink)]">
+                        {logo.label || `Logo ${idx + 1}`}
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {LOGO_SHAPES.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => handleUpdateExtraLogoShape(logo, s.id)}
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                              (logo.shape || "circle") === s.id
+                                ? "liquid-glass-pill-active"
+                                : "liquid-glass-input text-[var(--color-ink-soft)]"
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveExtraLogo(idx, -1)}
+                      aria-label="Move logo earlier"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-35"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === logos.length - 1}
+                      onClick={() => handleMoveExtraLogo(idx, 1)}
+                      aria-label="Move logo later"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-35"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmState({
+                          type: "deleteLogo",
+                          logoId: logo.id,
+                          title: `Remove "${logo.label || `Logo ${idx + 1}`}"?`,
+                          message: "This additional logo will be removed from the public header and sign-in card immediately.",
+                          confirmLabel: "Remove Logo",
+                          variant: "danger",
+                        })
+                      }
+                      aria-label={`Remove ${logo.label || `Logo ${idx + 1}`}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </LiquidGlassPanel>
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ""}
+        message={confirmState?.message || ""}
+        confirmLabel={confirmState?.confirmLabel || "Confirm"}
+        variant={confirmState?.variant || "danger"}
+        busy={confirmBusy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={runConfirmedAction}
+      />
     </div>
   );
 }

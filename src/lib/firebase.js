@@ -10,30 +10,51 @@ import firebaseConfig from "../../firebase-applet-config.json";
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
+function hasValidFirebaseConfig(cfg) {
+  return Boolean(
+    cfg &&
+      typeof cfg.projectId === "string" &&
+      cfg.projectId.trim() &&
+      cfg.projectId !== "remixed-project-id" &&
+      typeof cfg.apiKey === "string" &&
+      cfg.apiKey.trim() &&
+      typeof cfg.firestoreDatabaseId === "string" &&
+      cfg.firestoreDatabaseId.trim(),
+  );
+}
+
 function initDb() {
+  const dbId = firebaseConfig.firestoreDatabaseId;
   if (typeof window === "undefined") {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(app, dbId);
   }
   try {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 20 },
+        experimentalAutoDetectLongPolling: true,
       },
-      firebaseConfig.firestoreDatabaseId,
+      dbId,
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(app, dbId);
   }
 }
 
 export const db = initDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope("email");
+googleProvider.addScope("profile");
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-export const PRIMARY_ADMIN_EMAIL = "festmanagementsoft@gmail.com";
+export {
+  PRIMARY_SUPER_ADMIN_EMAIL as PRIMARY_ADMIN_EMAIL,
+  isGoogleSignInUser,
+  isPrimarySuperAdminEmail,
+  isPrimarySuperAdminUser,
+} from "./accessControl.ts";
+
 export const BOOTSTRAP_ADMIN_EMAILS = [
   "festmanagementsoft@gmail.com",
   "hidayathussibiyanmadarasayenmo@gmail.com",
@@ -71,7 +92,56 @@ export function handleFirestoreError(error, operationType, path) {
   throw new Error(JSON.stringify(errInfo));
 }
 
+async function verifyFirestoreRestReachability() {
+  if (!hasValidFirebaseConfig(firebaseConfig) || typeof fetch !== "function") {
+    return { reachable: false, configInvalid: true };
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId,
+  )}/databases/${encodeURIComponent(
+    firebaseConfig.firestoreDatabaseId || "(default)",
+  )}/documents/config/activeFestival?key=${encodeURIComponent(
+    firebaseConfig.apiKey,
+  )}`;
+  try {
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => controller.abort(), 8000)
+      : null;
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        signal: controller?.signal,
+      });
+      if (resp.status === 200) {
+        return { reachable: true, configInvalid: false };
+      }
+      if (resp.status === 400 || resp.status === 403 || resp.status === 404) {
+        const text = await resp.text().catch(() => "");
+        if (
+          resp.status === 400 ||
+          text.includes("API_KEY_INVALID") ||
+          text.includes("does not exist")
+        ) {
+          return { reachable: false, configInvalid: true };
+        }
+        return { reachable: true, configInvalid: false };
+      }
+      return { reachable: false, configInvalid: false };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    return { reachable: false, configInvalid: false };
+  }
+}
+
 export async function testConnection() {
+  if (!hasValidFirebaseConfig(firebaseConfig)) {
+    console.error("Please check your Firebase configuration.");
+    return;
+  }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return;
   }
@@ -82,13 +152,23 @@ export async function testConnection() {
       error instanceof Error &&
       error.message.includes("the client is offline")
     ) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+      const restCheck = await verifyFirestoreRestReachability();
+      if (restCheck.configInvalid) {
+        console.error("Please check your Firebase configuration.");
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       try {
         await getDocFromServer(doc(db, "test", "connection"));
       } catch (retryError) {
         if (
           retryError instanceof Error &&
-          retryError.message.includes("the client is offline")
+          retryError.message.includes("the client is offline") &&
+          !restCheck.reachable &&
+          (typeof navigator === "undefined" || navigator.onLine !== false)
         ) {
           console.error("Please check your Firebase configuration.");
         }
@@ -97,7 +177,24 @@ export async function testConnection() {
   }
 }
 
-testConnection();
+if (typeof window !== "undefined") {
+  const runCheck = () => {
+    void testConnection();
+  };
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    const onVisible = () => {
+      if (document.visibilityState !== "hidden") {
+        document.removeEventListener("visibilitychange", onVisible);
+        runCheck();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+  } else {
+    setTimeout(runCheck, 150);
+  }
+} else {
+  void testConnection();
+}
 
 export function sanitizeId(raw) {
   return String(raw || "")

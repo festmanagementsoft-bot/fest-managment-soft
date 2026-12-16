@@ -44,7 +44,7 @@ export default class ErrorBoundary extends Component {
         aria-live="assertive"
         className="flex min-h-[50vh] w-full items-center justify-center px-4 py-16"
       >
-        <div className="liquid-glass w-full max-w-md rounded-3xl p-8 text-center shadow-2xl">
+        <div className="liquid-glass w-full max-w-md rounded-2xl p-8 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15">
             <svg
               viewBox="0 0 20 20"
@@ -71,7 +71,7 @@ export default class ErrorBoundary extends Component {
           </p>
 
           {import.meta.env.DEV && this.state.error && (
-            <pre className="mt-4 max-h-32 overflow-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3 text-left font-mono text-[11px] text-[var(--color-rose-700)]">
+            <pre className="mt-4 max-h-32 overflow-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)] p-3 text-left font-mono text-[11px] text-[var(--color-rose-700)]">
               {String(this.state.error?.message ?? this.state.error)}
             </pre>
           )}
@@ -80,14 +80,14 @@ export default class ErrorBoundary extends Component {
             <button
               type="button"
               onClick={this.handleTryAgain}
-              className="rounded-xl liquid-glass-input px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-sky-700)] focus-visible:outline-2 focus-visible:outline-[var(--color-sky-700)]"
+              className="min-h-[40px] rounded-lg liquid-glass-input px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-sky-700)] focus-visible:outline-2 focus-visible:outline-[var(--color-sky-700)]"
             >
               Try again
             </button>
             <button
               type="button"
               onClick={this.handleReload}
-              className="rounded-xl liquid-glass-pill-active px-4 py-2 text-sm font-semibold transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-[var(--color-sky-700)]"
+              className="min-h-[40px] rounded-lg liquid-glass-pill-active px-4 py-2 text-sm font-semibold transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-[var(--color-sky-700)]"
             >
               Reload page
             </button>

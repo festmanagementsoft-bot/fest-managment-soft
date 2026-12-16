@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Megaphone, Pin, Search } from "lucide-react";
-import CommandPalette from "../components/CommandPalette.jsx";
-import { LiquidGlassPanel } from "../components/LiquidGlass.jsx";
-import PublicHeader, { PublicFooter } from "../components/PublicHeader.jsx";
+import { GlassIcon, LiquidGlassPanel } from "../components/LiquidGlass.jsx";
 import PublicIdentityHeader from "../components/PublicIdentityHeader.jsx";
+import { ActionFeedbackBanner, EmptyState } from "../components/UiPrimitives.jsx";
 import { useAuth } from "../lib/authContext.jsx";
 import {
   ANNOUNCEMENT_CATEGORIES,
-  getDefaultSettings,
+  getCachedLogos,
+  getCachedPublishedAnnouncements,
+  getCachedSettings,
+  subscribeLogos,
   subscribePublishedAnnouncements,
   subscribeSettings,
 } from "../lib/festivalService.js";
@@ -27,31 +29,27 @@ function formatAnnouncementTime(item) {
 export default function PublicAnnouncementsPage() {
   const { activeFestival } = useAuth();
   const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
+    getCachedSettings(activeFestival),
   );
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [logos, setLogos] = useState(() => getCachedLogos(activeFestival));
+  const [announcements, setAnnouncements] = useState(
+    () => getCachedPublishedAnnouncements(activeFestival, 100).items,
+  );
+  const [loading, setLoading] = useState(
+    () => !getCachedPublishedAnnouncements(activeFestival, 100).hasCached,
+  );
   const [loadError, setLoadError] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
-    const onKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
+    const cachedAnn = getCachedPublishedAnnouncements(activeFestival, 100);
+    setLoading(!cachedAnn.hasCached);
     setLoadError("");
-    setSettings(getDefaultSettings(activeFestival));
-    setAnnouncements([]);
+    setSettings(getCachedSettings(activeFestival));
+    setLogos(getCachedLogos(activeFestival));
+    setAnnouncements(cachedAnn.items);
     setCategoryFilter("all");
 
     const onSubError = () => {
@@ -60,6 +58,7 @@ export default function PublicAnnouncementsPage() {
     };
 
     const u1 = subscribeSettings(activeFestival, setSettings, onSubError);
+    const uLogos = subscribeLogos(activeFestival, setLogos, onSubError);
     const u2 = subscribePublishedAnnouncements(
       activeFestival,
       (rows) => {
@@ -73,9 +72,10 @@ export default function PublicAnnouncementsPage() {
     return () => {
       clearTimeout(timer);
       u1();
+      uLogos();
       u2();
     };
-  }, [activeFestival]);
+  }, [activeFestival, retryToken]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -101,27 +101,24 @@ export default function PublicAnnouncementsPage() {
     [filtered],
   );
 
-  return (
-    <div className="min-h-screen flex flex-col text-[var(--color-ink)] overflow-x-clip">
-      <PublicHeader
-        brandTitle={settings.festivalTitle}
-        onOpenSearch={() => setPaletteOpen(true)}
-      />
+  const hasFilters = categoryFilter !== "all" || searchQuery.trim() !== "";
 
+  return (
+    <>
       <PublicIdentityHeader
         settings={settings}
+        logos={logos}
         subtitle="Official Public Announcements & Circulars"
         compact
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-16 space-y-8">
-        {/* Search & Category Controls */}
         <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--color-line)] pb-5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCategoryFilter("all")}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 categoryFilter === "all"
                   ? "liquid-glass-pill-active"
                   : "liquid-glass-input text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
@@ -134,7 +131,7 @@ export default function PublicAnnouncementsPage() {
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   categoryFilter === cat
                     ? "liquid-glass-pill-active"
                     : "liquid-glass-input text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
@@ -146,58 +143,70 @@ export default function PublicAnnouncementsPage() {
           </div>
 
           <div className="relative w-full sm:w-72 shrink-0">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[var(--color-sky-700)]" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search notices..."
               aria-label="Search announcements"
-              className="w-full rounded-xl liquid-glass-input py-2 pl-10 pr-4 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-soft)]"
+              className="min-h-[42px] w-full rounded-xl liquid-glass-input py-2 pl-10 pr-4 text-xs font-medium text-[var(--color-ink)] placeholder:text-slate-600 dark:placeholder:text-slate-300"
             />
           </div>
         </section>
 
-        {loadError && (
-          <div className="rounded-2xl border border-[var(--color-rose-500)]/40 bg-[var(--color-rose-100)] px-4 py-2.5 text-xs font-semibold text-[var(--color-rose-700)]">
-            {loadError}
-          </div>
-        )}
+        <ActionFeedbackBanner
+          error={loadError}
+          onDismissError={() => setLoadError("")}
+          onRetry={() => setRetryToken((t) => t + 1)}
+        />
 
         {loading && announcements.length === 0 ? (
           <div className="space-y-4">
             {[1, 2, 3].map((idx) => (
               <div
                 key={idx}
-                className="liquid-glass h-28 rounded-3xl opacity-70"
+                className="liquid-glass h-28 rounded-2xl opacity-70"
               />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <LiquidGlassPanel className="rounded-3xl p-12 text-center">
-            <Megaphone className="mx-auto h-6 w-6 text-[var(--color-sky-700)]" />
-            <h2 className="mt-3 font-display text-2xl font-bold text-[var(--color-sky-950)]">
-              No announcements available.
-            </h2>
-            <p className="mt-1 text-xs text-[var(--color-ink-soft)]">
-              {announcements.length > 0
-                ? "Try clearing the search term or switching category."
-                : "Official updates, stage changes, and circulars published by the festival committee appear here automatically."}
-            </p>
+          <LiquidGlassPanel className="rounded-2xl">
+            <EmptyState
+              icon={Megaphone}
+              title="No announcements available."
+              description={
+                announcements.length > 0
+                  ? "Try clearing the search term or switching category."
+                  : "Official updates, stage changes, and circulars published by the festival committee appear here automatically."
+              }
+              actionLabel={hasFilters ? "Clear filters" : ""}
+              onAction={
+                hasFilters
+                  ? () => {
+                      setCategoryFilter("all");
+                      setSearchQuery("");
+                    }
+                  : undefined
+              }
+            />
           </LiquidGlassPanel>
         ) : (
           <div className="space-y-8">
             {pinnedItems.length > 0 && (
               <section aria-label="Pinned circulars" className="space-y-4">
-                <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
-                  Pinned Notices
-                </h2>
+                <div className="flex items-center gap-3">
+                  <GlassIcon icon={Pin} tone="sky" size="sm" />
+                  <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
+                    Pinned Notices
+                  </h2>
+                </div>
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   {pinnedItems.map((item) => (
                     <LiquidGlassPanel
                       as="article"
                       key={item.id}
-                      className="rounded-3xl p-6 flex flex-col justify-between gap-4 min-w-0"
+                      className="rounded-[24px] p-6 flex flex-col justify-between gap-4 min-w-0"
                     >
                       <div className="space-y-2.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-soft)]">
@@ -252,7 +261,7 @@ export default function PublicAnnouncementsPage() {
                     Recent Updates
                   </h2>
                 )}
-                <LiquidGlassPanel className="divide-y divide-[var(--color-line)] rounded-3xl overflow-hidden">
+                <LiquidGlassPanel className="divide-y divide-[var(--color-line)] rounded-[24px] overflow-hidden">
                   {regularItems.map((item) => (
                     <article
                       key={item.id}
@@ -287,7 +296,7 @@ export default function PublicAnnouncementsPage() {
                           href={safeExternalUrl(item.attachmentUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-input px-4 py-2 text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0 self-start"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-4 py-2 text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0 self-start"
                         >
                           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                           <span>{item.attachmentLabel || "Open Document"}</span>
@@ -301,14 +310,6 @@ export default function PublicAnnouncementsPage() {
           </div>
         )}
       </main>
-
-      <PublicFooter settings={settings} />
-
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        mode="public"
-      />
-    </div>
+    </>
   );
 }

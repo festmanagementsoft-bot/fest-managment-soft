@@ -1,0 +1,230 @@
+import { ZONE_TYPES } from "./scoringEngine.js";
+
+export function getCategoryZoneCode(zoneType = "Zero") {
+  switch (zoneType) {
+    case "Zero":
+      return "ZERO";
+    case "Ground":
+      return "GRND";
+    case "Mid":
+      return "MID";
+    case "High":
+      return "HIGH";
+    default:
+      return "CAT";
+  }
+}
+
+export function sortCategoriesZoneFirst(categories = []) {
+  const zoneRank = (zt) => {
+    if (zt === "Zero" || zt === "Zero Ground Zone") return 0;
+    if (zt === "Ground") return 1;
+    if (zt === "Mid" || zt === "Age Group") return 2;
+    if (zt === "High" || zt === "General") return 3;
+    return 4;
+  };
+  return [...categories].sort((a, b) => {
+    const zr = zoneRank(a?.zoneType) - zoneRank(b?.zoneType);
+    if (zr !== 0) return zr;
+    const so = (a?.sortOrder ?? 999) - (b?.sortOrder ?? 999);
+    if (so !== 0) return so;
+    return String(a?.name || "").localeCompare(String(b?.name || ""));
+  });
+}
+
+export function compareClassNames(classA = "", classB = "") {
+  const a = String(classA || "").trim();
+  const b = String(classB || "").trim();
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+
+  const parseClassNumber = (val) => {
+    const match = val.match(/\d+/);
+    if (!match) return Number.MAX_SAFE_INTEGER;
+    return parseInt(match[0], 10);
+  };
+
+  const na = parseClassNumber(a);
+  const nb = parseClassNumber(b);
+  if (na !== nb) return na - nb;
+
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
+export function getZoneSeriesBaseFromZoneType(zoneType = "") {
+  if (zoneType === "Zero" || zoneType === "Zero Ground Zone") return 100;
+  if (zoneType === "Ground") return 200;
+  if (zoneType === "Mid" || zoneType === "Age Group") return 300;
+  if (zoneType === "High" || zoneType === "General") return 400;
+  return null;
+}
+
+export function getZoneSeriesBaseFromCategory(category) {
+  return getZoneSeriesBaseFromZoneType(category?.zoneType || "");
+}
+
+export function getCategorySeriesBase(categoryId, categories = []) {
+  const cat = categories.find((c) => c.id === categoryId);
+  const direct = getZoneSeriesBaseFromZoneType(cat?.zoneType);
+  if (direct) return direct;
+  const ordered = sortCategoriesZoneFirst(categories);
+  const idx = ordered.findIndex((c) => c.id === categoryId);
+  if (idx >= 0) {
+    return (idx + 1) * 100;
+  }
+  return 100;
+}
+
+export function computeAlignedChestNumber({
+  categoryId,
+  students = [],
+  categories = [],
+  excludeStudentId = "",
+}) {
+  const base = getCategorySeriesBase(categoryId, categories);
+  const occupied = new Set(
+    students
+      .filter((s) => s.id !== excludeStudentId)
+      .map((s) => String(s.chestNo || "").trim())
+      .filter(Boolean),
+  );
+
+  const inSeries = students.filter((s) => {
+    if (s.id === excludeStudentId || s.categoryId !== categoryId) return false;
+    const n = parseInt(String(s.chestNo || "").replace(/\D/g, ""), 10);
+    return !Number.isNaN(n) && n >= base && n < base + 100;
+  });
+
+  const maxInSeries = inSeries.reduce((max, s) => {
+    const n = parseInt(String(s.chestNo || "").replace(/\D/g, ""), 10);
+    return !Number.isNaN(n) && n > max ? n : max;
+  }, base);
+
+  let candidate = maxInSeries + 1;
+  while (occupied.has(String(candidate))) {
+    candidate += 1;
+  }
+  return String(candidate);
+}
+
+export function sortStudentsZoneClassOrder(students = [], categories = []) {
+  const orderedCats = sortCategoriesZoneFirst(categories);
+  const catRank = (cid) => {
+    const idx = orderedCats.findIndex((c) => c.id === cid);
+    return idx >= 0 ? idx : 999;
+  };
+  const getCreatedMs = (s) => {
+    if (typeof s.createdAt?.toMillis === "function") return s.createdAt.toMillis();
+    if (typeof s.createdAt?.seconds === "number") return s.createdAt.seconds * 1000;
+    return Number.MAX_SAFE_INTEGER;
+  };
+
+  const indexed = students.map((s, idx) => ({ s, idx }));
+  indexed.sort((a, b) => {
+    const cd = catRank(a.s.categoryId) - catRank(b.s.categoryId);
+    if (cd !== 0) return cd;
+
+    const cld = compareClassNames(a.s.className, b.s.className);
+    if (cld !== 0) return cld;
+
+    const sa = Number(a.s.sortOrder);
+    const sb = Number(b.s.sortOrder);
+    const hasSa = !Number.isNaN(sa) && sa > 0;
+    const hasSb = !Number.isNaN(sb) && sb > 0;
+    if (hasSa && hasSb && sa !== sb) return sa - sb;
+    if (hasSa !== hasSb) return hasSa ? -1 : 1;
+
+    const td = getCreatedMs(a.s) - getCreatedMs(b.s);
+    if (td !== 0) return td;
+
+    const chA = parseInt(String(a.s.chestNo || "").replace(/\D/g, ""), 10);
+    const chB = parseInt(String(b.s.chestNo || "").replace(/\D/g, ""), 10);
+    if (!Number.isNaN(chA) && !Number.isNaN(chB) && chA !== chB) {
+      return chA - chB;
+    }
+
+    return a.idx - b.idx;
+  });
+
+  return indexed.map((item) => item.s);
+}
+
+export function buildAutoAlignedChestUpdates(students = [], categories = []) {
+  const orderedCats = sortCategoriesZoneFirst(categories);
+  const sorted = sortStudentsZoneClassOrder(students, orderedCats);
+
+  const usedNumbers = new Set();
+  const seriesCounters = new Map();
+  const classSortCounters = new Map();
+  const updates = [];
+
+  for (const s of sorted) {
+    const base = getCategorySeriesBase(s.categoryId, orderedCats);
+    let nextNum = seriesCounters.get(base) ?? base + 1;
+    while (usedNumbers.has(String(nextNum))) {
+      nextNum += 1;
+    }
+    const nextChestNo = String(nextNum);
+    usedNumbers.add(nextChestNo);
+    seriesCounters.set(base, nextNum + 1);
+
+    const groupKey = `${s.categoryId || ""}__${String(s.className || "").trim().toLowerCase()}`;
+    const nextOrder = (classSortCounters.get(groupKey) || 0) + 1;
+    classSortCounters.set(groupKey, nextOrder);
+
+    const chestChanged = String(s.chestNo || "").trim() !== nextChestNo;
+    const orderChanged = Number(s.sortOrder || 0) !== nextOrder;
+    if (chestChanged || orderChanged) {
+      updates.push({ id: s.id, chestNo: nextChestNo, sortOrder: nextOrder });
+    }
+  }
+
+  return updates;
+}
+
+export function buildSameClassReorderPlan(
+  students = [],
+  categories = [],
+  studentId,
+  direction = "up",
+) {
+  const target = students.find((s) => s.id === studentId);
+  if (!target) return null;
+
+  const sortedAll = sortStudentsZoneClassOrder(students, categories);
+  const sameClassPeers = sortedAll.filter(
+    (s) =>
+      s.categoryId === target.categoryId &&
+      compareClassNames(s.className || "", target.className || "") === 0,
+  );
+  const scIdx = sameClassPeers.findIndex((s) => s.id === studentId);
+  const scSwapIdx = direction === "up" ? scIdx - 1 : scIdx + 1;
+  if (scIdx < 0 || scSwapIdx < 0 || scSwapIdx >= sameClassPeers.length) {
+    return null;
+  }
+
+  const reorderedClassPeers = [...sameClassPeers];
+  const [moved] = reorderedClassPeers.splice(scIdx, 1);
+  reorderedClassPeers.splice(scSwapIdx, 0, moved);
+
+  const orderMap = new Map();
+  reorderedClassPeers.forEach((s, idx) => {
+    orderMap.set(s.id, idx + 1);
+  });
+
+  const normalizedStudents = students.map((s) =>
+    orderMap.has(s.id) ? { ...s, sortOrder: orderMap.get(s.id) } : s,
+  );
+
+  return {
+    reorderedClassPeers,
+    normalizedStudents,
+    orderMap,
+  };
+}
+
+export function getZoneOrderIndex(zoneType = "") {
+  const idx = ZONE_TYPES.indexOf(zoneType);
+  return idx === -1 ? 99 : idx;
+}

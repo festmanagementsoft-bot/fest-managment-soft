@@ -18,6 +18,9 @@ import {
   clampStr,
   db,
   handleFirestoreError,
+  isGoogleSignInUser,
+  isPrimarySuperAdminEmail,
+  isPrimarySuperAdminUser,
   OperationType,
   sanitizeId,
 } from "./firebase.js";
@@ -28,63 +31,93 @@ import {
   safeImageSource,
   sanitizeText,
 } from "./securityFirewall.js";
+import {
+  ANNOUNCEMENT_CATEGORIES,
+  AWARD_SCOPE_MODES,
+  CLASS_OPTIONS,
+  DEFAULT_SETTINGS,
+  FESTIVAL_EDITIONS,
+  LOGO_SHAPES,
+  PROGRAM_TYPES,
+  STAGE_ZONES,
+  ZONE_TYPES,
+  computeDenseRanksAndPoints,
+  computeGradeFromScore,
+  computeStarAndPenAwards,
+  computeTeamLeaderboard,
+  computeTopScorers,
+  formatAwardScopeLabel,
+  formatOrdinal,
+  formatPoints,
+  getDefaultSettings,
+  getGradeBonusPoints,
+  getPlacementPoints,
+  roundTwoDecimals,
+} from "./scoringEngine.js";
+import {
+  EDITION_REGISTRATION_POLICIES,
+  generateShuffledCodeLetters,
+  getEditionRegistrationPolicy,
+  getEligibleStudentsForProgram,
+  getNextAvailableCodeLetter,
+  indexToCodeLetter,
+  normalizeProgramMaxParticipantsPerTeam,
+  resolveTeamEntryCap,
+  validateTeamRegistration,
+} from "./registrationRules.js";
+import {
+  buildAutoAlignedChestUpdates,
+  buildSameClassReorderPlan,
+  compareClassNames,
+  computeAlignedChestNumber,
+  getCategorySeriesBase,
+  getCategoryZoneCode,
+  getZoneSeriesBaseFromCategory,
+  getZoneSeriesBaseFromZoneType,
+  sortCategoriesZoneFirst,
+  sortStudentsZoneClassOrder,
+} from "./chestEngine.js";
 
-export const ZONE_TYPES = ["Zero Ground Zone", "Age Group", "General"];
-export const STAGE_ZONES = ["Stage", "Off Stage"];
-export const PROGRAM_TYPES = ["individual", "group", "general"];
-export const ANNOUNCEMENT_CATEGORIES = ["General", "Schedule", "Results", "Urgent"];
-
-export const FESTIVAL_EDITIONS = {
-  jashne_rabeeh: {
-    id: "jashne_rabeeh",
-    label: "Jashne Rabeeh",
-    festivalTitle: "Jashne Rabeeh — Milad-un-Nabi Festival",
-    tagline: "Annual Qira'at, Na'at, Speech & Literary Fest",
-  },
-  prathibothsava: {
-    id: "prathibothsava",
-    label: "Prathibothsava",
-    festivalTitle: "Prathibothsava — Arts & Cultural Festival",
-    tagline: "Annual Literary, Stage & Creative Competitions",
-  },
+export {
+  ANNOUNCEMENT_CATEGORIES,
+  AWARD_SCOPE_MODES,
+  CLASS_OPTIONS,
+  DEFAULT_SETTINGS,
+  EDITION_REGISTRATION_POLICIES,
+  FESTIVAL_EDITIONS,
+  LOGO_SHAPES,
+  PROGRAM_TYPES,
+  STAGE_ZONES,
+  ZONE_TYPES,
+  compareClassNames,
+  computeAlignedChestNumber,
+  computeDenseRanksAndPoints,
+  computeGradeFromScore,
+  computeStarAndPenAwards,
+  computeTeamLeaderboard,
+  computeTopScorers,
+  formatAwardScopeLabel,
+  formatOrdinal,
+  formatPoints,
+  generateShuffledCodeLetters,
+  getCategorySeriesBase,
+  getCategoryZoneCode,
+  getDefaultSettings,
+  getEditionRegistrationPolicy,
+  getEligibleStudentsForProgram,
+  getGradeBonusPoints,
+  getNextAvailableCodeLetter,
+  getPlacementPoints,
+  getZoneSeriesBaseFromCategory,
+  getZoneSeriesBaseFromZoneType,
+  indexToCodeLetter,
+  normalizeProgramMaxParticipantsPerTeam,
+  resolveTeamEntryCap,
+  roundTwoDecimals,
+  sortCategoriesZoneFirst,
+  sortStudentsZoneClassOrder,
+  validateTeamRegistration,
 };
-
-export const LOGO_SHAPES = [
-  { id: "circle", label: "Circle" },
-  { id: "square", label: "Square" },
-  { id: "rounded", label: "Rounded Square" },
-  { id: "rectangle", label: "Rectangle" },
-];
-
-export function getDefaultSettings(festivalId = "jashne_rabeeh") {
-  const edition =
-    FESTIVAL_EDITIONS[festivalId] || FESTIVAL_EDITIONS.jashne_rabeeh;
-  return {
-    instituteName: "Hidayathussibiyan Madrasa",
-    festivalTitle: edition.festivalTitle,
-    academicYear: "1448 AH / 2026",
-    tagline: edition.tagline,
-    location: "Yenmo",
-    eventDate: "",
-    eventTime: "",
-    logoUrl: "",
-    logoShape: "circle",
-    firstPlacePoints: 5,
-    secondPlacePoints: 3,
-    thirdPlacePoints: 1,
-    groupFirstPoints: 10,
-    groupSecondPoints: 6,
-    groupThirdPoints: 3,
-    gradeAPlusPoints: 5,
-    gradeAPoints: 3,
-    gradeBPoints: 2,
-    gradeCPoints: 1,
-    allowPublicResults: true,
-    allowPublicSchedule: true,
-  };
-}
-
-export const DEFAULT_SETTINGS = getDefaultSettings("jashne_rabeeh");
 
 export function makeId(prefix = "id") {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -100,210 +133,111 @@ function festDoc(festivalId, colName, docId) {
   return doc(db, "festivals", festivalId, colName, docId);
 }
 
-// =====================================================
-// SCORING & RANKING ENGINE
-// =====================================================
-export function computeGradeFromScore(score) {
-  const num = Number(score);
-  if (Number.isNaN(num) || num < 60) return "None";
-  if (num >= 90) return "A+";
-  if (num >= 80) return "A";
-  if (num >= 70) return "B";
-  return "C";
+function assertAuthed(message = "Authentication required") {
+  const user = auth.currentUser;
+  if (!user?.uid || !isGoogleSignInUser(user)) {
+    throw new Error(message || "Verified Google Sign-In is required.");
+  }
+  return user.uid;
 }
 
-export function getGradeBonusPoints(grade, settings = DEFAULT_SETTINGS) {
-  switch (grade) {
-    case "A+":
-      return Number(settings.gradeAPlusPoints ?? 5);
-    case "A":
-      return Number(settings.gradeAPoints ?? 3);
-    case "B":
-      return Number(settings.gradeBPoints ?? 2);
-    case "C":
-      return Number(settings.gradeCPoints ?? 1);
-    default:
-      return 0;
-  }
-}
-
-export function getPlacementPoints(rank, programType, settings = DEFAULT_SETTINGS) {
-  const isGroup = programType === "group";
-  if (rank === 1) {
-    return Number(
-      isGroup
-        ? (settings.groupFirstPoints ?? 10)
-        : (settings.firstPlacePoints ?? 5),
-    );
-  }
-  if (rank === 2) {
-    return Number(
-      isGroup
-        ? (settings.groupSecondPoints ?? 6)
-        : (settings.secondPlacePoints ?? 3),
-    );
-  }
-  if (rank === 3) {
-    return Number(
-      isGroup
-        ? (settings.groupThirdPoints ?? 3)
-        : (settings.thirdPlacePoints ?? 1),
-    );
-  }
-  return 0;
-}
-
-export function computeDenseRanksAndPoints(
-  entries,
-  programType = "individual",
-  settings = DEFAULT_SETTINGS,
+function assertPrimarySuperAdmin(
+  message = "Only the Primary Super Admin can add, update, or remove administrators.",
 ) {
-  const scored = [...entries].map((entry) => ({
-    ...entry,
-    score: Number(entry.score ?? 0),
-  }));
-
-  scored.sort((a, b) => b.score - a.score);
-
-  let currentRank = 0;
-  let lastScore = null;
-
-  return scored.map((entry) => {
-    if (entry.score <= 0) {
-      return {
-        ...entry,
-        rank: 0,
-        grade: entry.manualGrade || "None",
-        points: 0,
-      };
-    }
-
-    if (lastScore === null || entry.score < lastScore) {
-      currentRank += 1;
-      lastScore = entry.score;
-    }
-
-    const grade = entry.manualGrade || computeGradeFromScore(entry.score);
-    const rank = currentRank <= 3 ? currentRank : 0;
-    const placementPts = getPlacementPoints(rank, programType, settings);
-    const gradePts = getGradeBonusPoints(grade, settings);
-
-    return {
-      ...entry,
-      rank,
-      grade,
-      points: placementPts + gradePts,
-    };
-  });
-}
-
-export function computeTeamLeaderboard(teams, publishedResults) {
-  const map = new Map();
-  teams.forEach((team) => {
-    const bonus = Number(team.bonusPoints || 0);
-    const deduction = Number(team.deductionPoints || 0);
-    map.set(team.id, {
-      ...team,
-      programPoints: 0,
-      bonusPoints: bonus,
-      deductionPoints: deduction,
-      totalPoints: bonus - deduction,
-      firstCount: 0,
-      secondCount: 0,
-      thirdCount: 0,
-      winnerCount: 0,
-    });
-  });
-
-  publishedResults.forEach((res) => {
-    const winners = Array.isArray(res.winners) ? res.winners : [];
-    winners.forEach((w) => {
-      const target = map.get(w.teamId);
-      if (!target) return;
-      const pts = Number(w.points || 0);
-      target.programPoints += pts;
-      target.totalPoints += pts;
-      if (w.rank === 1) target.firstCount += 1;
-      else if (w.rank === 2) target.secondCount += 1;
-      else if (w.rank === 3) target.thirdCount += 1;
-      if (w.rank >= 1 && w.rank <= 3) target.winnerCount += 1;
-    });
-  });
-
-  return Array.from(map.values()).sort((a, b) => {
-    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
-    if (b.firstCount !== a.firstCount) return b.firstCount - a.firstCount;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-export function computeTopScorers(publishedResults) {
-  const map = new Map();
-
-  publishedResults.forEach((res) => {
-    if (res.programType === "group") return;
-    const winners = Array.isArray(res.winners) ? res.winners : [];
-    winners.forEach((w) => {
-      const key = w.chestNo || w.participantName;
-      if (!key) return;
-      const existing = map.get(key) || {
-        key,
-        name: w.participantName,
-        chestNo: w.chestNo || "—",
-        teamId: w.teamId,
-        teamName: w.teamName,
-        teamColor: w.teamColor,
-        categoryId: res.categoryId,
-        categoryName: res.categoryName || "General",
-        zoneType: res.zoneType || "Age Group",
-        gender: w.gender || res.gender || "Mixed",
-        totalPoints: 0,
-        wins: 0,
-        firsts: 0,
-        programs: [],
-      };
-      if (
-        existing.gender === "Mixed" &&
-        (w.gender || (res.gender && res.gender !== "Mixed"))
-      ) {
-        existing.gender = w.gender || res.gender;
-      }
-      existing.totalPoints += Number(w.points || 0);
-      if (w.rank >= 1 && w.rank <= 3) existing.wins += 1;
-      if (w.rank === 1) existing.firsts += 1;
-      existing.programs.push({
-        programName: res.programName,
-        programCode: res.programCode || "",
-        categoryName: res.categoryName || "General",
-        rank: w.rank,
-        grade: w.grade,
-        points: w.points,
-      });
-      map.set(key, existing);
-    });
-  });
-
-  return Array.from(map.values()).sort((a, b) => {
-    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
-    if (b.firsts !== a.firsts) return b.firsts - a.firsts;
-    return a.name.localeCompare(b.name);
-  });
+  if (!isPrimarySuperAdminUser(auth.currentUser)) {
+    throw new Error(message);
+  }
+  return auth.currentUser.uid;
 }
 
 // =====================================================
 // SETTINGS (ISOLATED PER FESTIVAL EDITION)
 // =====================================================
+function normalizeLegacySettings(defaults, rawData) {
+  const merged = { ...defaults, ...rawData };
+  const isLegacyIndiv =
+    Number(merged.firstPlacePoints) === 5 &&
+    Number(merged.secondPlacePoints) === 3 &&
+    Number(merged.thirdPlacePoints) === 1;
+  const isLegacyGroup =
+    Number(merged.groupFirstPoints) === 10 &&
+    Number(merged.groupSecondPoints) === 6 &&
+    Number(merged.groupThirdPoints) === 3;
+  const validZones = Array.isArray(merged.awardSelectedZones)
+    ? Array.from(
+        new Set(merged.awardSelectedZones.filter((z) => ZONE_TYPES.includes(z))),
+      ).slice(0, 4)
+    : [];
+
+  return {
+    ...merged,
+    firstPlacePoints: isLegacyIndiv ? 10 : Number(merged.firstPlacePoints ?? 10),
+    secondPlacePoints: isLegacyIndiv ? 7 : Number(merged.secondPlacePoints ?? 7),
+    thirdPlacePoints: isLegacyIndiv ? 4 : Number(merged.thirdPlacePoints ?? 4),
+    groupFirstPoints: isLegacyGroup ? 10 : Number(merged.groupFirstPoints ?? 10),
+    groupSecondPoints: isLegacyGroup ? 7 : Number(merged.groupSecondPoints ?? 7),
+    groupThirdPoints: isLegacyGroup ? 4 : Number(merged.groupThirdPoints ?? 4),
+    gradeAPlusPoints: 0,
+    gradeAPoints: 0,
+    gradeBPoints: 0,
+    gradeCPoints: 0,
+    awardScopeMode: AWARD_SCOPE_MODES.some((m) => m.id === merged.awardScopeMode)
+      ? merged.awardScopeMode
+      : "all",
+    awardSelectedZones:
+      validZones.length > 0 ? validZones : [...ZONE_TYPES],
+  };
+}
+
+const publicSnapshotCache = new Map();
+
+export function getCachedSettings(festivalId) {
+  return publicSnapshotCache.get(`settings:${festivalId}`) || getDefaultSettings(festivalId);
+}
+
+export function getCachedLogos(festivalId, maxItems = 12) {
+  return publicSnapshotCache.get(`logos:${festivalId}:${maxItems}`) || [];
+}
+
+export function getCachedPublicCollection(festivalId, colName, maxItems = 200) {
+  return publicSnapshotCache.get(`pub:${festivalId}:${colName}:${maxItems}`) || [];
+}
+
+export function hasCachedPublicCollection(festivalId, colName, maxItems = 200) {
+  return publicSnapshotCache.has(`pub:${festivalId}:${colName}:${maxItems}`);
+}
+
+export function getCachedPublishedResults(festivalId, maxItems = 250) {
+  const key = `results:${festivalId}:${maxItems}`;
+  return {
+    hasCached: publicSnapshotCache.has(key),
+    items: publicSnapshotCache.get(key) || [],
+  };
+}
+
+export function getCachedPublishedAnnouncements(festivalId, maxItems = 50) {
+  const key = `ann:${festivalId}:${maxItems}`;
+  return {
+    hasCached: publicSnapshotCache.has(key),
+    items: publicSnapshotCache.get(key) || [],
+  };
+}
+
 export function subscribeSettings(festivalId, onData, onError) {
   const path = `festivals/${festivalId}/settings/institution`;
+  const cacheKey = `settings:${festivalId}`;
   const defaults = getDefaultSettings(festivalId);
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
   return onSnapshot(
     festDoc(festivalId, "settings", "institution"),
     (snap) => {
-      if (!snap.exists()) {
-        onData(defaults);
-      } else {
-        onData({ ...defaults, ...snap.data() });
-      }
+      const value = !snap.exists()
+        ? defaults
+        : normalizeLegacySettings(defaults, snap.data());
+      publicSnapshotCache.set(cacheKey, value);
+      onData(value);
     },
     (err) => {
       if (onError) onError(err);
@@ -315,8 +249,21 @@ export function subscribeSettings(festivalId, onData, onError) {
 export async function saveSettings(festivalId, input) {
   const path = `festivals/${festivalId}/settings/institution`;
   const defaults = getDefaultSettings(festivalId);
+  const validAwardScopeMode = AWARD_SCOPE_MODES.some(
+    (m) => m.id === input.awardScopeMode,
+  )
+    ? input.awardScopeMode
+    : "all";
+  const validAwardZones = Array.isArray(input.awardSelectedZones)
+    ? Array.from(
+        new Set(input.awardSelectedZones.filter((z) => ZONE_TYPES.includes(z))),
+      ).slice(0, 4)
+    : [...ZONE_TYPES];
+
   const payload = guardPayloadObject({
     instituteName: clampStr(input.instituteName || defaults.instituteName, 120),
+    organizationAbout: clampStr(sanitizeText(input.organizationAbout || "", 400, true), 400),
+    festivalAbout: clampStr(sanitizeText(input.festivalAbout || "", 400, true), 400),
     festivalTitle: clampStr(input.festivalTitle || defaults.festivalTitle, 120),
     academicYear: clampStr(input.academicYear || defaults.academicYear, 40),
     tagline: clampStr(input.tagline || "", 200),
@@ -324,21 +271,28 @@ export async function saveSettings(festivalId, input) {
     eventDate: clampStr(input.eventDate || "", 80),
     eventTime: clampStr(input.eventTime || "", 80),
     logoUrl: safeImageSource(input.logoUrl || "", 145000),
-    logoShape: ["circle", "square", "rectangle", "rounded"].includes(input.logoShape)
+    logoShape: LOGO_SHAPES.some((s) => s.id === input.logoShape)
       ? input.logoShape
       : "circle",
-    firstPlacePoints: Number(input.firstPlacePoints ?? 5),
-    secondPlacePoints: Number(input.secondPlacePoints ?? 3),
-    thirdPlacePoints: Number(input.thirdPlacePoints ?? 1),
-    groupFirstPoints: Number(input.groupFirstPoints ?? 10),
-    groupSecondPoints: Number(input.groupSecondPoints ?? 6),
-    groupThirdPoints: Number(input.groupThirdPoints ?? 3),
-    gradeAPlusPoints: Number(input.gradeAPlusPoints ?? 5),
-    gradeAPoints: Number(input.gradeAPoints ?? 3),
-    gradeBPoints: Number(input.gradeBPoints ?? 2),
-    gradeCPoints: Number(input.gradeCPoints ?? 1),
+    organizationLogoUrl: safeImageSource(input.organizationLogoUrl || "", 145000),
+    organizationLogoShape: LOGO_SHAPES.some((s) => s.id === input.organizationLogoShape)
+      ? input.organizationLogoShape
+      : "circle",
+    firstPlacePoints: Math.max(0, Math.min(100, Number(input.firstPlacePoints ?? 10))),
+    secondPlacePoints: Math.max(0, Math.min(100, Number(input.secondPlacePoints ?? 7))),
+    thirdPlacePoints: Math.max(0, Math.min(100, Number(input.thirdPlacePoints ?? 4))),
+    groupFirstPoints: Math.max(0, Math.min(100, Number(input.groupFirstPoints ?? 10))),
+    groupSecondPoints: Math.max(0, Math.min(100, Number(input.groupSecondPoints ?? 7))),
+    groupThirdPoints: Math.max(0, Math.min(100, Number(input.groupThirdPoints ?? 4))),
+    gradeAPlusPoints: 0,
+    gradeAPoints: 0,
+    gradeBPoints: 0,
+    gradeCPoints: 0,
     allowPublicResults: Boolean(input.allowPublicResults ?? true),
     allowPublicSchedule: Boolean(input.allowPublicSchedule ?? true),
+    awardScopeMode: validAwardScopeMode,
+    awardSelectedZones:
+      validAwardZones.length > 0 ? validAwardZones : [...ZONE_TYPES],
     updatedAt: serverTimestamp(),
   });
 
@@ -346,6 +300,89 @@ export async function saveSettings(festivalId, input) {
     await setDoc(festDoc(festivalId, "settings", "institution"), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// =====================================================
+// ADDITIONAL LOGOS CRUD (ISOLATED PER FESTIVAL EDITION)
+// =====================================================
+export function subscribeLogos(festivalId, onData, onError, maxItems = 12) {
+  const path = `festivals/${festivalId}/logos`;
+  const cacheKey = `logos:${festivalId}:${maxItems}`;
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
+  const q = query(festCollection(festivalId, "logos"), limit(maxItems));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      rows.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      publicSnapshotCache.set(cacheKey, rows);
+      onData(rows);
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, path);
+    },
+  );
+}
+
+export async function saveLogo(festivalId, logoId, input, isNew = false) {
+  enforceClientActionQuota(`saveLogo:${festivalId}`, 15, 30000);
+  const id = sanitizeId(logoId || makeId("logo"));
+  const path = `festivals/${festivalId}/logos/${id}`;
+  const cleanUrl = safeImageSource(input.url || "", 145000);
+  if (!cleanUrl) {
+    throw new Error(
+      "Please choose a valid PNG, JPG, or WebP image or paste an HTTPS image URL.",
+    );
+  }
+  const shape = LOGO_SHAPES.some((s) => s.id === input.shape)
+    ? input.shape
+    : "circle";
+  const label = clampStr(sanitizeText(input.label || "", 80), 80);
+  const sortOrder = Math.max(0, Math.min(100, Number(input.sortOrder ?? 0)));
+
+  try {
+    if (isNew) {
+      await setDoc(festDoc(festivalId, "logos", id), {
+        url: cleanUrl,
+        shape,
+        label,
+        sortOrder,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(festDoc(festivalId, "logos", id), {
+        url: cleanUrl,
+        shape,
+        label,
+        sortOrder,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path,
+    );
+  }
+}
+
+export async function deleteLogo(festivalId, logoId) {
+  const id = sanitizeId(logoId);
+  try {
+    await deleteDoc(festDoc(festivalId, "logos", id));
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.DELETE,
+      `festivals/${festivalId}/logos/${id}`,
+    );
   }
 }
 
@@ -360,11 +397,17 @@ export function subscribePublicCollection(
   onError,
 ) {
   const path = `festivals/${festivalId}/${colName}`;
+  const cacheKey = `pub:${festivalId}:${colName}:${maxItems}`;
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
   const q = query(festCollection(festivalId, colName), limit(maxItems));
   return onSnapshot(
     q,
     (snap) => {
-      onData(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      publicSnapshotCache.set(cacheKey, rows);
+      onData(rows);
     },
     (err) => {
       if (onError) onError(err);
@@ -380,6 +423,10 @@ export function subscribePublishedResults(
   onError,
 ) {
   const path = `festivals/${festivalId}/results`;
+  const cacheKey = `results:${festivalId}:${maxItems}`;
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
   const q = query(
     festCollection(festivalId, "results"),
     where("published", "==", true),
@@ -394,6 +441,7 @@ export function subscribePublishedResults(
         const tb = b.updatedAt?.toMillis?.() ?? 0;
         return tb - ta;
       });
+      publicSnapshotCache.set(cacheKey, items);
       onData(items);
     },
     (err) => {
@@ -429,28 +477,30 @@ export async function listCollectionOnce(
 export async function saveTeam(festivalId, teamId, input, isNew = false) {
   const id = sanitizeId(teamId || makeId("team"));
   const path = `festivals/${festivalId}/teams/${id}`;
+  const isPrathibothsava = festivalId === "prathibothsava";
+  const payload = guardPayloadObject({
+    name: clampStr(input.name, 100),
+    code: clampStr(input.code || "", 20),
+    color: clampStr(input.color || "#0284C7", 20),
+    boysLeader: clampStr(input.boysLeader || "", 100),
+    girlsLeader: isPrathibothsava ? "" : clampStr(input.girlsLeader || "", 100),
+    boysAsstLeader: clampStr(input.boysAsstLeader || "", 100),
+    girlsAsstLeader: isPrathibothsava
+      ? ""
+      : clampStr(input.girlsAsstLeader || "", 100),
+    bonusPoints: Math.max(0, Math.min(500, Number(input.bonusPoints ?? 0))),
+    deductionPoints: Math.max(0, Math.min(500, Number(input.deductionPoints ?? 0))),
+    updatedAt: serverTimestamp(),
+  });
+
   try {
     if (isNew) {
       await setDoc(festDoc(festivalId, "teams", id), {
-        name: clampStr(input.name, 100),
-        code: clampStr(input.code, 20),
-        color: clampStr(input.color || "#0284C7", 20),
-        leaderName: clampStr(input.leaderName || "", 100),
-        bonusPoints: Number(input.bonusPoints ?? 0),
-        deductionPoints: Number(input.deductionPoints ?? 0),
+        ...payload,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "teams", id), {
-        name: clampStr(input.name, 100),
-        code: clampStr(input.code, 20),
-        color: clampStr(input.color || "#0284C7", 20),
-        leaderName: clampStr(input.leaderName || "", 100),
-        bonusPoints: Number(input.bonusPoints ?? 0),
-        deductionPoints: Number(input.deductionPoints ?? 0),
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(festDoc(festivalId, "teams", id), payload);
     }
     return id;
   } catch (err) {
@@ -481,33 +531,35 @@ export async function deleteTeam(festivalId, teamId) {
 export async function saveCategory(festivalId, categoryId, input, isNew = false) {
   const id = sanitizeId(categoryId || makeId("cat"));
   const path = `festivals/${festivalId}/categories/${id}`;
-  const zoneType = ZONE_TYPES.includes(input.zoneType)
-    ? input.zoneType
-    : "Age Group";
+  const zoneType = ZONE_TYPES.includes(input.zoneType) ? input.zoneType : "Zero";
+  const categoryName = clampStr(zoneType, 80);
+  const categoryCode = clampStr(getCategoryZoneCode(zoneType), 20);
+  const defaultOrder = Math.max(0, ZONE_TYPES.indexOf(zoneType));
+  const payload = guardPayloadObject({
+    name: categoryName,
+    code: categoryCode,
+    zoneType,
+    classes: clampStr(input.classes || "", 120),
+    maxIndividualPrograms: Math.max(
+      1,
+      Math.min(50, Number(input.maxIndividualPrograms ?? 3)),
+    ),
+    maxGroupPrograms: Math.max(
+      1,
+      Math.min(50, Number(input.maxGroupPrograms ?? 2)),
+    ),
+    sortOrder: Math.max(0, Math.min(100, Number(input.sortOrder ?? defaultOrder))),
+    updatedAt: serverTimestamp(),
+  });
+
   try {
     if (isNew) {
       await setDoc(festDoc(festivalId, "categories", id), {
-        name: clampStr(input.name, 80),
-        code: clampStr(input.code, 20),
-        zoneType,
-        classes: clampStr(input.classes || "", 120),
-        maxIndividualPrograms: Number(input.maxIndividualPrograms ?? 3),
-        maxGroupPrograms: Number(input.maxGroupPrograms ?? 2),
-        sortOrder: Number(input.sortOrder ?? 1),
+        ...payload,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "categories", id), {
-        name: clampStr(input.name, 80),
-        code: clampStr(input.code, 20),
-        zoneType,
-        classes: clampStr(input.classes || "", 120),
-        maxIndividualPrograms: Number(input.maxIndividualPrograms ?? 3),
-        maxGroupPrograms: Number(input.maxGroupPrograms ?? 2),
-        sortOrder: Number(input.sortOrder ?? 1),
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(festDoc(festivalId, "categories", id), payload);
     }
     return id;
   } catch (err) {
@@ -533,144 +585,20 @@ export async function deleteCategory(festivalId, categoryId) {
 }
 
 // =====================================================
-// MELAD ZONE-ALIGNED CHEST NUMBER ENGINE
+// ZONE-ALIGNED CHEST NUMBER ENGINE PERSISTENCE
 // =====================================================
-export function sortCategoriesZoneFirst(categories = []) {
-  const zoneRank = (zt) => {
-    if (zt === "Zero Ground Zone") return 0;
-    if (zt === "General") return 2;
-    return 1;
-  };
-  return [...categories].sort((a, b) => {
-    const zr = zoneRank(a?.zoneType) - zoneRank(b?.zoneType);
-    if (zr !== 0) return zr;
-    const so = (a?.sortOrder ?? 999) - (b?.sortOrder ?? 999);
-    if (so !== 0) return so;
-    return String(a?.name || "").localeCompare(String(b?.name || ""));
-  });
-}
-
-export function compareClassNames(classA = "", classB = "") {
-  const a = String(classA || "").trim();
-  const b = String(classB || "").trim();
-  if (!a && !b) return 0;
-  if (!a) return 1;
-  if (!b) return -1;
-
-  const isPrePrimary = (val) =>
-    /\b(kg|lkg|ukg|nursery|pre|zero)\b/i.test(val);
-  const pa = isPrePrimary(a) ? 0 : 1;
-  const pb = isPrePrimary(b) ? 0 : 1;
-  if (pa !== pb) return pa - pb;
-
-  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-}
-
-export function getCategorySeriesBase(categoryId, categories = []) {
-  const ordered = sortCategoriesZoneFirst(categories);
-  const idx = ordered.findIndex((c) => c.id === categoryId);
-  if (idx >= 0) {
-    return (idx + 1) * 100;
-  }
-  return 100;
-}
-
-export function computeAlignedChestNumber({
-  categoryId,
-  students = [],
-  categories = [],
-  excludeStudentId = "",
-}) {
-  const base = getCategorySeriesBase(categoryId, categories);
-  const occupied = new Set(
-    students
-      .filter((s) => s.id !== excludeStudentId)
-      .map((s) => String(s.chestNo || "").trim())
-      .filter(Boolean),
-  );
-
-  // Follow entry order sequentially within the zone/category block (no Boys-first split)
-  const inSeries = students.filter((s) => {
-    if (s.id === excludeStudentId || s.categoryId !== categoryId) return false;
-    const n = parseInt(String(s.chestNo || "").replace(/\D/g, ""), 10);
-    return !Number.isNaN(n) && n >= base && n < base + 100;
-  });
-
-  const maxInSeries = inSeries.reduce((max, s) => {
-    const n = parseInt(String(s.chestNo || "").replace(/\D/g, ""), 10);
-    return !Number.isNaN(n) && n > max ? n : max;
-  }, base);
-
-  let candidate = maxInSeries + 1;
-  while (occupied.has(String(candidate))) {
-    candidate += 1;
-  }
-  return String(candidate);
-}
-
 export async function autoAlignStudentsChestNumbers(
   festivalId,
   students = [],
   categories = [],
 ) {
-  const orderedCats = sortCategoriesZoneFirst(categories);
-  const catRank = (cid) => {
-    const idx = orderedCats.findIndex((c) => c.id === cid);
-    return idx >= 0 ? idx : 999;
-  };
-  const getCreatedMs = (s) => {
-    if (typeof s.createdAt?.toMillis === "function") return s.createdAt.toMillis();
-    if (typeof s.createdAt?.seconds === "number") return s.createdAt.seconds * 1000;
-    return Number.MAX_SAFE_INTEGER;
-  };
-
-  // Preserve original array index as final tie-breaker for entry order
-  const indexed = students.map((s, idx) => ({ s, idx }));
-  indexed.sort((a, b) => {
-    // 1. Zone First (Zero Ground Zone first -> Age Groups -> General)
-    const cd = catRank(a.s.categoryId) - catRank(b.s.categoryId);
-    if (cd !== 0) return cd;
-
-    // 2. Class-wise grouping within the zone so classes don't mix up
-    const cld = compareClassNames(a.s.className, b.s.className);
-    if (cld !== 0) return cld;
-
-    // 3. Entry order (how participants were entered; no Boys-first or name-mix shuffle)
-    const td = getCreatedMs(a.s) - getCreatedMs(b.s);
-    if (td !== 0) return td;
-
-    const chA = parseInt(String(a.s.chestNo || "").replace(/\D/g, ""), 10);
-    const chB = parseInt(String(b.s.chestNo || "").replace(/\D/g, ""), 10);
-    if (!Number.isNaN(chA) && !Number.isNaN(chB) && chA !== chB) {
-      return chA - chB;
-    }
-
-    return a.idx - b.idx;
-  });
-
-  const usedNumbers = new Set();
-  const seriesCounters = new Map();
-  const updates = [];
-
-  for (const { s } of indexed) {
-    const base = getCategorySeriesBase(s.categoryId, orderedCats);
-    let nextNum = seriesCounters.get(base) ?? base + 1;
-    while (usedNumbers.has(String(nextNum))) {
-      nextNum += 1;
-    }
-    const nextChestNo = String(nextNum);
-    usedNumbers.add(nextChestNo);
-    seriesCounters.set(base, nextNum + 1);
-    if (String(s.chestNo || "").trim() !== nextChestNo) {
-      updates.push({ id: s.id, chestNo: nextChestNo });
-    }
-  }
-
+  const updates = buildAutoAlignedChestUpdates(students, categories);
   for (let i = 0; i < updates.length; i += 200) {
     const batch = writeBatch(db);
     updates.slice(i, i + 200).forEach((u) => {
       batch.update(festDoc(festivalId, "students", u.id), {
         chestNo: u.chestNo,
+        sortOrder: u.sortOrder,
         updatedAt: serverTimestamp(),
       });
     });
@@ -684,8 +612,47 @@ export async function autoAlignStudentsChestNumbers(
       );
     }
   }
-
   return updates.length;
+}
+
+export async function reorderStudentInGroup(
+  festivalId,
+  students = [],
+  categories = [],
+  studentId,
+  direction = "up",
+) {
+  const plan = buildSameClassReorderPlan(
+    students,
+    categories,
+    studentId,
+    direction,
+  );
+  if (!plan) return false;
+
+  const batch = writeBatch(db);
+  plan.reorderedClassPeers.forEach((s, orderIdx) => {
+    batch.update(festDoc(festivalId, "students", s.id), {
+      sortOrder: orderIdx + 1,
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  try {
+    await batch.commit();
+    await autoAlignStudentsChestNumbers(
+      festivalId,
+      plan.normalizedStudents,
+      categories,
+    );
+    return true;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.WRITE,
+      `festivals/${festivalId}/students`,
+    );
+  }
 }
 
 // =====================================================
@@ -694,6 +661,7 @@ export async function autoAlignStudentsChestNumbers(
 export async function saveStudent(festivalId, studentId, input, isNew = false) {
   const id = sanitizeId(studentId || makeId("stu"));
   const path = `festivals/${festivalId}/students/${id}`;
+  const isPrathibothsava = festivalId === "prathibothsava";
   const cleanChestNo = clampStr(input.chestNo, 30);
   if (!cleanChestNo) {
     throw new Error("Chest number is required.");
@@ -713,32 +681,32 @@ export async function saveStudent(festivalId, studentId, input, isNew = false) {
     );
   }
 
+  const cleanGender = isPrathibothsava
+    ? "Boys"
+    : ["Boys", "Girls", "Other"].includes(input.gender)
+      ? input.gender
+      : "Boys";
+  const sortOrder = Math.max(0, Math.min(5000, Number(input.sortOrder ?? 0)));
+
+  const payload = guardPayloadObject({
+    name: clampStr(input.name, 120),
+    chestNo: cleanChestNo,
+    teamId: sanitizeId(input.teamId),
+    categoryId: sanitizeId(input.categoryId),
+    className: clampStr(input.className || "Class 1", 60),
+    gender: cleanGender,
+    sortOrder,
+    updatedAt: serverTimestamp(),
+  });
+
   try {
     if (isNew) {
       await setDoc(festDoc(festivalId, "students", id), {
-        name: clampStr(input.name, 120),
-        chestNo: cleanChestNo,
-        teamId: sanitizeId(input.teamId),
-        categoryId: sanitizeId(input.categoryId),
-        className: clampStr(input.className || "", 60),
-        gender: ["Boys", "Girls", "Other"].includes(input.gender)
-          ? input.gender
-          : "Boys",
+        ...payload,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "students", id), {
-        name: clampStr(input.name, 120),
-        chestNo: cleanChestNo,
-        teamId: sanitizeId(input.teamId),
-        categoryId: sanitizeId(input.categoryId),
-        className: clampStr(input.className || "", 60),
-        gender: ["Boys", "Girls", "Other"].includes(input.gender)
-          ? input.gender
-          : "Boys",
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(festDoc(festivalId, "students", id), payload);
     }
     return id;
   } catch (err) {
@@ -751,22 +719,30 @@ export async function saveStudent(festivalId, studentId, input, isNew = false) {
 }
 
 export async function bulkCreateStudents(festivalId, rows) {
+  const isPrathibothsava = festivalId === "prathibothsava";
   const batch = writeBatch(db);
   const limited = rows.slice(0, 100);
-  limited.forEach((row) => {
+  limited.forEach((row, idx) => {
     const id = makeId("stu");
-    batch.set(festDoc(festivalId, "students", id), {
-      name: clampStr(row.name, 120),
-      chestNo: clampStr(row.chestNo, 30),
-      teamId: sanitizeId(row.teamId),
-      categoryId: sanitizeId(row.categoryId),
-      className: clampStr(row.className || "", 60),
-      gender: ["Boys", "Girls", "Other"].includes(row.gender)
+    const cleanGender = isPrathibothsava
+      ? "Boys"
+      : ["Boys", "Girls", "Other"].includes(row.gender)
         ? row.gender
-        : "Boys",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+        : "Boys";
+    batch.set(
+      festDoc(festivalId, "students", id),
+      guardPayloadObject({
+        name: clampStr(row.name, 120),
+        chestNo: clampStr(row.chestNo, 30),
+        teamId: sanitizeId(row.teamId),
+        categoryId: sanitizeId(row.categoryId),
+        className: clampStr(row.className || "Class 1", 60),
+        gender: cleanGender,
+        sortOrder: Math.max(0, Math.min(5000, Number(row.sortOrder ?? idx + 1))),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
   });
   try {
     await batch.commit();
@@ -799,6 +775,7 @@ export async function deleteStudent(festivalId, studentId) {
 export async function saveProgram(festivalId, programId, input, isNew = false) {
   const id = sanitizeId(programId || makeId("prog"));
   const path = `festivals/${festivalId}/programs/${id}`;
+  const isPrathibothsava = festivalId === "prathibothsava";
   const programType = PROGRAM_TYPES.includes(input.type)
     ? input.type
     : "individual";
@@ -807,12 +784,37 @@ export async function saveProgram(festivalId, programId, input, isNew = false) {
     : input.isStageItem === false
       ? "Off Stage"
       : "Stage";
-  const zoneType = ZONE_TYPES.includes(input.zoneType)
+  const ALLOWED_ZONE_VALUES = [
+    ...ZONE_TYPES,
+    "Zero Ground Zone",
+    "Age Group",
+    "General",
+  ];
+  const zoneType = ALLOWED_ZONE_VALUES.includes(input.zoneType)
     ? input.zoneType
     : programType === "general" || input.categoryId === "general"
       ? "General"
-      : "Age Group";
-  const basePayload = {
+      : "Ground";
+  const maxMarks = Math.max(1, Math.min(100, Number(input.maxMarks ?? 100)));
+  const rawEligibleZones = Array.isArray(input.eligibleZones)
+    ? input.eligibleZones.filter((z) => ZONE_TYPES.includes(z))
+    : [];
+  const eligibleZones =
+    programType === "general" || input.categoryId === "general"
+      ? rawEligibleZones.length > 0
+        ? Array.from(new Set(rawEligibleZones))
+        : [...ZONE_TYPES]
+      : [];
+
+  const cleanGender = isPrathibothsava
+    ? input.gender === "Mixed"
+      ? "Mixed"
+      : "Boys"
+    : ["Boys", "Girls", "Mixed"].includes(input.gender)
+      ? input.gender
+      : "Mixed";
+
+  const basePayload = guardPayloadObject({
     name: clampStr(input.name, 140),
     code: clampStr(input.code, 30),
     type: programType,
@@ -820,14 +822,14 @@ export async function saveProgram(festivalId, programId, input, isNew = false) {
     categoryName: clampStr(input.categoryName || "", 80),
     zoneType,
     stageZone,
-    gender: ["Boys", "Girls", "Mixed"].includes(input.gender)
-      ? input.gender
-      : "Mixed",
+    gender: cleanGender,
     stageName: clampStr(input.stageName || "", 80),
     scheduledTime: clampStr(input.scheduledTime || "", 80),
-    maxParticipantsPerTeam: Math.max(
-      1,
-      Math.min(50, Number(input.maxParticipantsPerTeam ?? 2)),
+    maxMarks,
+    eligibleZones,
+    maxParticipantsPerTeam: normalizeProgramMaxParticipantsPerTeam(
+      input.maxParticipantsPerTeam,
+      festivalId,
     ),
     groupSize: Math.max(1, Math.min(30, Number(input.groupSize ?? 1))),
     isStageItem: stageZone === "Stage",
@@ -837,7 +839,7 @@ export async function saveProgram(festivalId, programId, input, isNew = false) {
       ? input.status
       : "upcoming",
     updatedAt: serverTimestamp(),
-  };
+  });
 
   try {
     if (isNew) {
@@ -881,8 +883,7 @@ export async function saveRegistration(
   isNew = false,
 ) {
   const id = sanitizeId(registrationId || makeId("reg"));
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Authentication required");
+  const uid = assertAuthed();
   const path = `festivals/${festivalId}/registrations/${id}`;
 
   const studentIds = (input.studentIds || [])
@@ -897,28 +898,34 @@ export async function saveRegistration(
 
   try {
     if (isNew) {
-      await setDoc(festDoc(festivalId, "registrations", id), {
-        programId: sanitizeId(input.programId),
-        teamId: sanitizeId(input.teamId),
-        categoryId: clampStr(input.categoryId, 128),
-        studentIds,
-        studentNames,
-        chestNumbers,
-        entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
-        codeLetter: clampStr(input.codeLetter || "", 16),
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(
+        festDoc(festivalId, "registrations", id),
+        guardPayloadObject({
+          programId: sanitizeId(input.programId),
+          teamId: sanitizeId(input.teamId),
+          categoryId: clampStr(input.categoryId, 128),
+          studentIds,
+          studentNames,
+          chestNumbers,
+          entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
+          codeLetter: clampStr(input.codeLetter || "", 16),
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      );
     } else {
-      await updateDoc(festDoc(festivalId, "registrations", id), {
-        studentIds,
-        studentNames,
-        chestNumbers,
-        entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
-        codeLetter: clampStr(input.codeLetter || "", 16),
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(
+        festDoc(festivalId, "registrations", id),
+        guardPayloadObject({
+          studentIds,
+          studentNames,
+          chestNumbers,
+          entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
+          codeLetter: clampStr(input.codeLetter || "", 16),
+          updatedAt: serverTimestamp(),
+        }),
+      );
     }
     return id;
   } catch (err) {
@@ -946,48 +953,79 @@ export async function deleteRegistration(festivalId, registrationId) {
 // =====================================================
 // MARK ENTRIES & RESULT PUBLISHING
 // =====================================================
+function normalizeMarkEntryPayload(uid, entry, safeMax) {
+  const cleanScore = Math.max(0, Math.min(safeMax, Number(entry.score ?? 0)));
+  return guardPayloadObject({
+    programId: sanitizeId(entry.programId),
+    registrationId: sanitizeId(entry.registrationId),
+    teamId: sanitizeId(entry.teamId),
+    codeLetter: clampStr(entry.codeLetter || "", 16),
+    score: cleanScore,
+    maxMarks: safeMax,
+    grade: ["A+", "A", "B", "C", "None"].includes(entry.grade)
+      ? entry.grade
+      : "None",
+    rank: Math.max(0, Math.min(500, Number(entry.rank ?? 0))),
+    points: Math.max(0, Math.min(500, Number(entry.points ?? 0))),
+    judgeNote: clampStr(entry.judgeNote || "", 240),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function saveMarkEntry(festivalId, entry) {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Authentication required");
+  const uid = assertAuthed();
   const id = sanitizeId(`${entry.programId}_${entry.registrationId}`);
   const path = `festivals/${festivalId}/markEntries/${id}`;
+  const safeMax = Math.max(1, Math.min(100, Number(entry.maxMarks ?? 100)));
+  const payload = normalizeMarkEntryPayload(uid, entry, safeMax);
 
   try {
-    const existing = await getDoc(festDoc(festivalId, "markEntries", id));
-    if (existing.exists()) {
-      await updateDoc(festDoc(festivalId, "markEntries", id), {
-        codeLetter: clampStr(entry.codeLetter || "", 16),
-        score: Math.max(0, Math.min(100, Number(entry.score ?? 0))),
-        grade: ["A+", "A", "B", "C", "None"].includes(entry.grade)
-          ? entry.grade
-          : "None",
-        rank: Math.max(0, Math.min(500, Number(entry.rank ?? 0))),
-        points: Math.max(0, Math.min(500, Number(entry.points ?? 0))),
-        judgeNote: clampStr(entry.judgeNote || "", 240),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(festDoc(festivalId, "markEntries", id), {
-        programId: sanitizeId(entry.programId),
-        registrationId: sanitizeId(entry.registrationId),
-        teamId: sanitizeId(entry.teamId),
-        codeLetter: clampStr(entry.codeLetter || "", 16),
-        score: Math.max(0, Math.min(100, Number(entry.score ?? 0))),
-        grade: ["A+", "A", "B", "C", "None"].includes(entry.grade)
-          ? entry.grade
-          : "None",
-        rank: Math.max(0, Math.min(500, Number(entry.rank ?? 0))),
-        points: Math.max(0, Math.min(500, Number(entry.points ?? 0))),
-        judgeNote: clampStr(entry.judgeNote || "", 240),
-        updatedBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    await setDoc(
+      festDoc(festivalId, "markEntries", id),
+      { ...payload, createdAt: serverTimestamp() },
+      { merge: true },
+    );
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveProgramMarksBatch(
+  festivalId,
+  programId,
+  entries = [],
+  maxMarks = 100,
+) {
+  const uid = assertAuthed();
+  const safeMax = Math.max(1, Math.min(100, Number(maxMarks ?? 100)));
+  const cleanProgramId = sanitizeId(programId);
+
+  for (let i = 0; i < entries.length; i += 200) {
+    const batch = writeBatch(db);
+    entries.slice(i, i + 200).forEach((entry) => {
+      const id = sanitizeId(`${cleanProgramId}_${entry.registrationId}`);
+      const payload = normalizeMarkEntryPayload(
+        uid,
+        { ...entry, programId: cleanProgramId },
+        safeMax,
+      );
+      batch.set(
+        festDoc(festivalId, "markEntries", id),
+        { ...payload, createdAt: serverTimestamp() },
+        { merge: true },
+      );
+    });
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.WRITE,
+        `festivals/${festivalId}/markEntries`,
+      );
+    }
   }
 }
 
@@ -1008,85 +1046,115 @@ export async function publishProgramResult(
   festivalId,
   { program, winners, published = true },
 ) {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Authentication required");
+  const uid = assertAuthed();
   const progId = sanitizeId(program.id);
   const path = `festivals/${festivalId}/results/${progId}`;
-
-  const cleanWinners = winners.slice(0, 20).map((w) => ({
-    rank: Number(w.rank ?? 0),
-    placeLabel:
-      w.rank === 1
-        ? "First"
-        : w.rank === 2
-          ? "Second"
-          : w.rank === 3
-            ? "Third"
-            : "Grade",
-    grade: clampStr(w.grade || "None", 10),
-    registrationId: clampStr(w.registrationId || "", 128),
-    teamId: clampStr(w.teamId || "", 128),
-    teamName: clampStr(w.teamName || "", 100),
-    teamColor: clampStr(w.teamColor || "#0284C7", 20),
-    participantName: clampStr(w.participantName || "", 140),
-    chestNo: clampStr(w.chestNo || "", 30),
-    score: Number(w.score ?? 0),
-    points: Number(w.points ?? 0),
-  }));
+  const isPrathibothsava = festivalId === "prathibothsava";
 
   const programType = PROGRAM_TYPES.includes(program.type)
     ? program.type
     : "individual";
+  const maxMarks = Math.max(1, Math.min(100, Number(program.maxMarks ?? 100)));
+
+  const cleanWinners = winners.slice(0, 20).map((w) => {
+    const cleanMembers = Array.isArray(w.members)
+      ? w.members.slice(0, 20).map((m) => ({
+          id: clampStr(m.id || "", 128),
+          name: clampStr(m.name || "", 140),
+          chestNo: clampStr(m.chestNo || "", 30),
+          gender: isPrathibothsava
+            ? "Boys"
+            : ["Boys", "Girls", "Other", "Mixed"].includes(m.gender)
+              ? m.gender
+              : "Mixed",
+        }))
+      : [];
+    const participantCount = Math.max(
+      1,
+      Number(w.participantCount ?? (cleanMembers.length || 1)),
+    );
+    const totalPts = Number(w.points ?? 0);
+    const individualPoints =
+      programType === "group"
+        ? roundTwoDecimals(totalPts / participantCount)
+        : roundTwoDecimals(totalPts);
+    const rawScore = Number(w.rawScore ?? w.score ?? 0);
+
+    return {
+      rank: Number(w.rank ?? 0),
+      placeLabel:
+        w.rank === 1
+          ? "First"
+          : w.rank === 2
+            ? "Second"
+            : w.rank === 3
+              ? "Third"
+              : "Grade",
+      grade: clampStr(w.grade || "None", 10),
+      registrationId: clampStr(w.registrationId || "", 128),
+      teamId: clampStr(w.teamId || "", 128),
+      teamName: clampStr(w.teamName || "", 100),
+      teamColor: clampStr(w.teamColor || "#0284C7", 20),
+      participantName: clampStr(w.participantName || "", 140),
+      chestNo: clampStr(w.chestNo || "", 30),
+      gender: isPrathibothsava
+        ? "Boys"
+        : ["Boys", "Girls", "Other", "Mixed"].includes(w.gender)
+          ? w.gender
+          : program.gender || "Mixed",
+      members: cleanMembers,
+      participantCount,
+      individualPoints,
+      rawScore,
+      score: Number(w.score ?? 0),
+      points: totalPts,
+    };
+  });
+
   const stageZone = STAGE_ZONES.includes(program.stageZone)
     ? program.stageZone
     : program.isStageItem === false
       ? "Off Stage"
       : "Stage";
-  const zoneType = ZONE_TYPES.includes(program.zoneType)
+  const ALLOWED_ZONE_VALUES = [
+    ...ZONE_TYPES,
+    "Zero Ground Zone",
+    "Age Group",
+    "General",
+  ];
+  const zoneType = ALLOWED_ZONE_VALUES.includes(program.zoneType)
     ? program.zoneType
     : programType === "general" || program.categoryId === "general"
       ? "General"
-      : "Age Group";
+      : "Ground";
+
+  const docData = guardPayloadObject({
+    programId: progId,
+    programName: clampStr(program.name, 140),
+    programCode: clampStr(program.code, 30),
+    programType,
+    categoryId: clampStr(program.categoryId, 128),
+    categoryName: clampStr(program.categoryName || "", 80),
+    zoneType,
+    stageZone,
+    maxMarks,
+    gender: isPrathibothsava
+      ? "Boys"
+      : ["Boys", "Girls", "Mixed"].includes(program.gender)
+        ? program.gender
+        : "Mixed",
+    published: Boolean(published),
+    winners: cleanWinners,
+    publishedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
 
   try {
-    const existing = await getDoc(festDoc(festivalId, "results", progId));
-    if (existing.exists()) {
-      await updateDoc(festDoc(festivalId, "results", progId), {
-        programName: clampStr(program.name, 140),
-        programCode: clampStr(program.code, 30),
-        programType,
-        categoryId: clampStr(program.categoryId, 128),
-        categoryName: clampStr(program.categoryName || "", 80),
-        zoneType,
-        stageZone,
-        gender: ["Boys", "Girls", "Mixed"].includes(program.gender)
-          ? program.gender
-          : "Mixed",
-        published: Boolean(published),
-        winners: cleanWinners,
-        publishedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(festDoc(festivalId, "results", progId), {
-        programId: progId,
-        programName: clampStr(program.name, 140),
-        programCode: clampStr(program.code, 30),
-        programType,
-        categoryId: clampStr(program.categoryId, 128),
-        categoryName: clampStr(program.categoryName || "", 80),
-        zoneType,
-        stageZone,
-        gender: ["Boys", "Girls", "Mixed"].includes(program.gender)
-          ? program.gender
-          : "Mixed",
-        published: Boolean(published),
-        winners: cleanWinners,
-        publishedBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    await setDoc(
+      festDoc(festivalId, "results", progId),
+      { ...docData, createdAt: serverTimestamp() },
+      { merge: true },
+    );
 
     await updateDoc(festDoc(festivalId, "programs", progId), {
       status: published ? "published" : "completed",
@@ -1121,20 +1189,32 @@ export async function saveScheduleItem(
 ) {
   const id = sanitizeId(scheduleId || makeId("sch"));
   const path = `festivals/${festivalId}/schedules/${id}`;
-  const payload = {
+  const stageZone = STAGE_ZONES.includes(input.stageZone)
+    ? input.stageZone
+    : "Stage";
+  const orderNum = Math.max(
+    0,
+    Math.min(500, Number(input.orderNumber ?? input.sortOrder ?? 1)),
+  );
+  const payload = guardPayloadObject({
     programId: clampStr(input.programId || "custom", 128),
     programName: clampStr(input.programName, 140),
     categoryName: clampStr(input.categoryName || "", 80),
-    stageName: clampStr(input.stageName, 80),
-    dayLabel: clampStr(input.dayLabel, 60),
-    startTime: clampStr(input.startTime, 30),
+    zoneType: clampStr(input.zoneType || "", 40),
+    stageZone,
+    stageName: clampStr(input.stageName || "Main Stage", 80),
+    eventDate: clampStr(input.eventDate || "", 20),
+    dayLabel: clampStr(input.dayLabel || input.eventDate || "00/00/0000", 60),
+    startTime: clampStr(input.startTime || "", 30),
     endTime: clampStr(input.endTime || "", 30),
+    orderNumber: orderNum,
+    isBreak: Boolean(input.isBreak),
     status: ["scheduled", "live", "completed"].includes(input.status)
       ? input.status
       : "scheduled",
-    sortOrder: Number(input.sortOrder ?? 1),
+    sortOrder: Number(input.sortOrder ?? orderNum),
     updatedAt: serverTimestamp(),
-  };
+  });
   try {
     if (isNew) {
       await setDoc(festDoc(festivalId, "schedules", id), {
@@ -1177,33 +1257,27 @@ export async function saveFinanceRecord(
   isNew = false,
 ) {
   const id = sanitizeId(recordId || makeId("fin"));
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Authentication required");
+  const uid = assertAuthed();
   const path = `festivals/${festivalId}/financeRecords/${id}`;
+  const payload = guardPayloadObject({
+    type: input.type === "income" ? "income" : "expense",
+    title: clampStr(input.title, 140),
+    category: clampStr(input.category, 60),
+    amount: Math.max(0, Number(input.amount ?? 0)),
+    date: clampStr(input.date, 30),
+    notes: clampStr(input.notes || "", 300),
+    updatedAt: serverTimestamp(),
+  });
 
   try {
     if (isNew) {
       await setDoc(festDoc(festivalId, "financeRecords", id), {
-        type: input.type === "income" ? "income" : "expense",
-        title: clampStr(input.title, 140),
-        category: clampStr(input.category, 60),
-        amount: Math.max(0, Number(input.amount ?? 0)),
-        date: clampStr(input.date, 30),
-        notes: clampStr(input.notes || "", 300),
+        ...payload,
         createdBy: uid,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "financeRecords", id), {
-        type: input.type === "income" ? "income" : "expense",
-        title: clampStr(input.title, 140),
-        category: clampStr(input.category, 60),
-        amount: Math.max(0, Number(input.amount ?? 0)),
-        date: clampStr(input.date, 30),
-        notes: clampStr(input.notes || "", 300),
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(festDoc(festivalId, "financeRecords", id), payload);
     }
     return id;
   } catch (err) {
@@ -1238,6 +1312,10 @@ export function subscribePublishedAnnouncements(
   onError,
 ) {
   const path = `festivals/${festivalId}/announcements`;
+  const cacheKey = `ann:${festivalId}:${maxItems}`;
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
   const q = query(
     festCollection(festivalId, "announcements"),
     where("published", "==", true),
@@ -1255,6 +1333,7 @@ export function subscribePublishedAnnouncements(
         const tb = b.updatedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
         return tb - ta;
       });
+      publicSnapshotCache.set(cacheKey, items);
       onData(items);
     },
     (err) => {
@@ -1271,45 +1350,44 @@ export async function saveAnnouncement(
   isNew = false,
 ) {
   const id = sanitizeId(announcementId || makeId("ann"));
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Super Admin authentication required");
+  const uid = assertAuthed("Super Admin authentication required");
   const path = `festivals/${festivalId}/announcements/${id}`;
   const category = ANNOUNCEMENT_CATEGORIES.includes(input.category)
     ? input.category
     : "General";
 
   const safeAttachmentUrl = safeExternalUrl(input.attachmentUrl || "", 500);
-  if (input.attachmentUrl && String(input.attachmentUrl).trim() && !safeAttachmentUrl) {
-    throw new Error("Blocked by firewall: Attachment URL must be a valid public http(s) address.");
+  if (
+    input.attachmentUrl &&
+    String(input.attachmentUrl).trim() &&
+    !safeAttachmentUrl
+  ) {
+    throw new Error(
+      "Blocked by firewall: Attachment URL must be a valid public http(s) address.",
+    );
   }
+
+  const payload = guardPayloadObject({
+    title: sanitizeText(input.title, 160),
+    body: sanitizeText(input.body, 2000, true),
+    category,
+    dateLabel: sanitizeText(input.dateLabel || "", 60),
+    attachmentUrl: safeAttachmentUrl,
+    attachmentLabel: sanitizeText(input.attachmentLabel || "", 80),
+    pinned: Boolean(input.pinned),
+    published: Boolean(input.published ?? true),
+    updatedAt: serverTimestamp(),
+  });
 
   try {
     if (isNew) {
-      await setDoc(festDoc(festivalId, "announcements", id), guardPayloadObject({
-        title: sanitizeText(input.title, 160),
-        body: sanitizeText(input.body, 2000, true),
-        category,
-        dateLabel: sanitizeText(input.dateLabel || "", 60),
-        attachmentUrl: safeAttachmentUrl,
-        attachmentLabel: sanitizeText(input.attachmentLabel || "", 80),
-        pinned: Boolean(input.pinned),
-        published: Boolean(input.published ?? true),
+      await setDoc(festDoc(festivalId, "announcements", id), {
+        ...payload,
         createdBy: uid,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }));
+      });
     } else {
-      await updateDoc(festDoc(festivalId, "announcements", id), guardPayloadObject({
-        title: sanitizeText(input.title, 160),
-        body: sanitizeText(input.body, 2000, true),
-        category,
-        dateLabel: sanitizeText(input.dateLabel || "", 60),
-        attachmentUrl: safeAttachmentUrl,
-        attachmentLabel: sanitizeText(input.attachmentLabel || "", 80),
-        pinned: Boolean(input.pinned),
-        published: Boolean(input.published ?? true),
-        updatedAt: serverTimestamp(),
-      }));
+      await updateDoc(festDoc(festivalId, "announcements", id), payload);
     }
     return id;
   } catch (err) {
@@ -1357,15 +1435,18 @@ export async function saveAdmin({
   role = "admin",
 }) {
   const cleanUid = sanitizeId(uid);
-  const currentUid = auth.currentUser?.uid;
-  if (!currentUid) throw new Error("Super Admin authentication required");
+  const currentUid = assertPrimarySuperAdmin();
   if (!cleanUid) throw new Error("Valid Firebase User UID is required");
+  const cleanEmail = clampStr(email, 160).toLowerCase();
+  if (isPrimarySuperAdminEmail(cleanEmail)) {
+    throw new Error("The Primary Super Admin account cannot be overwritten.");
+  }
   const safeRole = role === "super_admin" ? "super_admin" : "admin";
 
   try {
     await setDoc(doc(db, "admins", cleanUid), {
       uid: cleanUid,
-      email: clampStr(email, 160).toLowerCase(),
+      email: cleanEmail,
       displayName: clampStr(displayName, 120),
       role: safeRole,
       createdBy: currentUid,
@@ -1379,8 +1460,16 @@ export async function saveAdmin({
 
 export async function updateAdminRole(uid, nextRole, displayName = undefined) {
   const id = sanitizeId(uid);
+  const currentUid = assertPrimarySuperAdmin();
+  if (id === currentUid) {
+    throw new Error("Primary Super Admin role cannot be modified.");
+  }
   const safeRole = nextRole === "super_admin" ? "super_admin" : "admin";
   try {
+    const existingSnap = await getDoc(doc(db, "admins", id));
+    if (existingSnap.exists() && isPrimarySuperAdminEmail(existingSnap.data()?.email)) {
+      throw new Error("Primary Super Admin is permanently protected.");
+    }
     const payload = { role: safeRole };
     if (typeof displayName === "string") {
       payload.displayName = clampStr(displayName, 120);
@@ -1393,7 +1482,15 @@ export async function updateAdminRole(uid, nextRole, displayName = undefined) {
 
 export async function deleteAdmin(uid) {
   const id = sanitizeId(uid);
+  const currentUid = assertPrimarySuperAdmin();
+  if (id === currentUid) {
+    throw new Error("Primary Super Admin cannot be deleted.");
+  }
   try {
+    const existingSnap = await getDoc(doc(db, "admins", id));
+    if (existingSnap.exists() && isPrimarySuperAdminEmail(existingSnap.data()?.email)) {
+      throw new Error("Primary Super Admin is permanently protected and cannot be removed.");
+    }
     await deleteDoc(doc(db, "admins", id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `admins/${id}`);
@@ -1413,8 +1510,8 @@ export async function getMyAdminRequest(uid) {
 
 export async function submitAdminRequest({ message = "" } = {}) {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) {
-    throw new Error("Please sign in with a verified Google account first.");
+  if (!isGoogleSignInUser(user)) {
+    throw new Error("Strict policy: Please sign in with a verified Google account first.");
   }
   enforceClientActionQuota("admin_request_submit", 4, 60000);
   const uid = sanitizeId(user.uid);
@@ -1451,7 +1548,36 @@ export async function submitAdminRequest({ message = "" } = {}) {
   }
 }
 
-export function subscribeAdminRequests(onData, maxItems = 50) {
+export async function notifyPrimaryAdminByEmail({
+  message = "",
+  festivalTitle = "",
+  instituteName = "",
+} = {}) {
+  const user = auth.currentUser;
+  if (!isGoogleSignInUser(user)) {
+    throw new Error("Strict policy: Please sign in with a verified Google account first.");
+  }
+  const idToken = await user.getIdToken();
+  const resp = await fetch("/api/admin-requests/notify", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      message: clampStr(sanitizeText(message, 500, true), 500),
+      festivalTitle: clampStr(sanitizeText(festivalTitle, 120), 120),
+      instituteName: clampStr(sanitizeText(instituteName, 120), 120),
+    }),
+  });
+  const payload = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(payload?.error || "Could not dispatch admin request email.");
+  }
+  return payload;
+}
+
+export function subscribeAdminRequests(onData, maxItems = 50, onError) {
   const path = "adminRequests";
   const q = query(collection(db, "adminRequests"), limit(maxItems));
   return onSnapshot(
@@ -1469,14 +1595,14 @@ export function subscribeAdminRequests(onData, maxItems = 50) {
       onData(rows);
     },
     (err) => {
-      handleFirestoreError(err, OperationType.LIST, path);
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, path);
     },
   );
 }
 
 export async function approveAdminRequest(requestDoc, role = "admin") {
-  const currentUid = auth.currentUser?.uid;
-  if (!currentUid) throw new Error("Super Admin authentication required");
+  const currentUid = assertPrimarySuperAdmin();
   const targetUid = sanitizeId(requestDoc?.uid || requestDoc?.id);
   if (!targetUid) throw new Error("Invalid applicant UID");
   const safeRole = role === "super_admin" ? "super_admin" : "admin";
@@ -1485,6 +1611,9 @@ export async function approveAdminRequest(requestDoc, role = "admin") {
     const batch = writeBatch(db);
     const existingAdmin = await getDoc(doc(db, "admins", targetUid));
     if (existingAdmin.exists()) {
+      if (isPrimarySuperAdminEmail(existingAdmin.data()?.email)) {
+        throw new Error("Primary Super Admin cannot be modified.");
+      }
       batch.update(doc(db, "admins", targetUid), {
         role: safeRole,
         displayName: clampStr(requestDoc.displayName || "", 120),
@@ -1519,8 +1648,7 @@ export async function approveAdminRequest(requestDoc, role = "admin") {
 }
 
 export async function rejectAdminRequest(requestDoc) {
-  const currentUid = auth.currentUser?.uid;
-  if (!currentUid) throw new Error("Super Admin authentication required");
+  const currentUid = assertPrimarySuperAdmin();
   const targetUid = sanitizeId(requestDoc?.uid || requestDoc?.id);
   if (!targetUid) throw new Error("Invalid applicant UID");
 
@@ -1543,6 +1671,9 @@ export async function rejectAdminRequest(requestDoc) {
 
 export async function deleteAdminRequest(uid) {
   const id = sanitizeId(uid);
+  if (auth.currentUser?.uid !== id) {
+    assertPrimarySuperAdmin();
+  }
   try {
     await deleteDoc(doc(db, "adminRequests", id));
   } catch (err) {
@@ -1554,9 +1685,7 @@ export async function deleteAdminRequest(uid) {
 // ISOLATED SAMPLE SEEDER PER FESTIVAL EDITION
 // =====================================================
 export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Super Admin authentication required");
-
+  const uid = assertAuthed("Super Admin authentication required");
   const batch = writeBatch(db);
   const now = serverTimestamp();
   const defaults = getDefaultSettings(festivalId);
@@ -1566,13 +1695,18 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
     updatedAt: now,
   });
 
+  const isPrathibothsava = festivalId === "prathibothsava";
+
   const teams = [
     {
       id: "team_ansar",
       name: "Al-Ansar",
       code: "ANS",
       color: "#0284C7",
-      leaderName: "Ustad Rashid",
+      boysLeader: "Muhammed Rayyan",
+      girlsLeader: isPrathibothsava ? "" : "Fathima Zahra",
+      boysAsstLeader: "Zayd Abdulla",
+      girlsAsstLeader: isPrathibothsava ? "" : "Mariyam Safa",
       bonusPoints: 0,
       deductionPoints: 0,
     },
@@ -1581,7 +1715,10 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
       name: "Badr Wing",
       code: "BDR",
       color: "#0EA5E9",
-      leaderName: "Ustad Salman",
+      boysLeader: "Sinan Ahmed",
+      girlsLeader: isPrathibothsava ? "" : "Ayisha Fathima",
+      boysAsstLeader: "Adil Hameed",
+      girlsAsstLeader: isPrathibothsava ? "" : "Hiba Nasreen",
       bonusPoints: 0,
       deductionPoints: 0,
     },
@@ -1590,7 +1727,10 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
       name: "Uhud House",
       code: "UHD",
       color: "#2563EB",
-      leaderName: "Ustad Fayiz",
+      boysLeader: "Ibrahim Sadiq",
+      girlsLeader: isPrathibothsava ? "" : "Nafeesa Raniya",
+      boysAsstLeader: "Riyan Kareem",
+      girlsAsstLeader: isPrathibothsava ? "" : "Amina Shifa",
       bonusPoints: 0,
       deductionPoints: 0,
     },
@@ -1600,7 +1740,10 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
       name: t.name,
       code: t.code,
       color: t.color,
-      leaderName: t.leaderName,
+      boysLeader: t.boysLeader,
+      girlsLeader: t.girlsLeader,
+      boysAsstLeader: t.boysAsstLeader,
+      girlsAsstLeader: t.girlsAsstLeader,
       bonusPoints: t.bonusPoints,
       deductionPoints: t.deductionPoints,
       createdAt: now,
@@ -1611,53 +1754,43 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
   const categories = [
     {
       id: "cat_zeroground",
-      name: "Zero Ground Zone",
-      code: "ZG",
-      zoneType: "Zero Ground Zone",
-      classes: "KG & Pre-Primary",
+      name: "Zero",
+      code: "ZERO",
+      zoneType: "Zero",
+      classes: "Classes 1 – 2",
       maxIndividualPrograms: 2,
       maxGroupPrograms: 1,
       sortOrder: 0,
     },
     {
       id: "cat_subjunior",
-      name: "Sub Junior",
-      code: "SJ",
-      zoneType: "Age Group",
-      classes: "Classes 1 – 3",
+      name: "Ground",
+      code: "GRND",
+      zoneType: "Ground",
+      classes: "Classes 3 – 5",
       maxIndividualPrograms: 3,
       maxGroupPrograms: 2,
       sortOrder: 1,
     },
     {
       id: "cat_junior",
-      name: "Junior",
-      code: "JR",
-      zoneType: "Age Group",
-      classes: "Classes 4 – 6",
+      name: "Mid",
+      code: "MID",
+      zoneType: "Mid",
+      classes: "Classes 6 – 8",
       maxIndividualPrograms: 4,
       maxGroupPrograms: 2,
       sortOrder: 2,
     },
     {
       id: "cat_senior",
-      name: "Senior",
-      code: "SR",
-      zoneType: "Age Group",
-      classes: "Classes 7 – 10",
+      name: "High",
+      code: "HIGH",
+      zoneType: "High",
+      classes: "Classes 9 – 12",
       maxIndividualPrograms: 4,
       maxGroupPrograms: 3,
       sortOrder: 3,
-    },
-    {
-      id: "cat_general",
-      name: "General",
-      code: "GEN",
-      zoneType: "General",
-      classes: "All Classes (Open)",
-      maxIndividualPrograms: 3,
-      maxGroupPrograms: 2,
-      sortOrder: 4,
     },
   ];
   categories.forEach((c) => {
@@ -1674,13 +1807,21 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
     });
   });
 
-  const students = [
-    { id: "stu_100", name: "Zayd Abdulla", chestNo: "100", teamId: "team_ansar", categoryId: "cat_zeroground", className: "KG Prep", gender: "Boys" },
-    { id: "stu_101", name: "Muhammed Rayyan", chestNo: "101", teamId: "team_ansar", categoryId: "cat_subjunior", className: "Class 3", gender: "Boys" },
-    { id: "stu_102", name: "Ayisha Fathima", chestNo: "102", teamId: "team_badr", categoryId: "cat_senior", className: "Class 8", gender: "Girls" },
-    { id: "stu_103", name: "Ibrahim Sadiq", chestNo: "103", teamId: "team_uhud", categoryId: "cat_junior", className: "Class 5", gender: "Boys" },
-    { id: "stu_104", name: "Fathima Zahra", chestNo: "104", teamId: "team_ansar", categoryId: "cat_senior", className: "Class 9", gender: "Girls" },
-  ];
+  const students = isPrathibothsava
+    ? [
+        { id: "stu_101", name: "Zayd Abdulla", chestNo: "101", teamId: "team_ansar", categoryId: "cat_zeroground", className: "Class 1", gender: "Boys", sortOrder: 1 },
+        { id: "stu_201", name: "Muhammed Rayyan", chestNo: "201", teamId: "team_ansar", categoryId: "cat_subjunior", className: "Class 3", gender: "Boys", sortOrder: 1 },
+        { id: "stu_301", name: "Ibrahim Sadiq", chestNo: "301", teamId: "team_uhud", categoryId: "cat_junior", className: "Class 6", gender: "Boys", sortOrder: 1 },
+        { id: "stu_401", name: "Salman Faris", chestNo: "401", teamId: "team_badr", categoryId: "cat_senior", className: "Class 9", gender: "Boys", sortOrder: 1 },
+        { id: "stu_402", name: "Hisham Ali", chestNo: "402", teamId: "team_ansar", categoryId: "cat_senior", className: "Class 10", gender: "Boys", sortOrder: 2 },
+      ]
+    : [
+        { id: "stu_101", name: "Zayd Abdulla", chestNo: "101", teamId: "team_ansar", categoryId: "cat_zeroground", className: "Class 1", gender: "Boys", sortOrder: 1 },
+        { id: "stu_201", name: "Muhammed Rayyan", chestNo: "201", teamId: "team_ansar", categoryId: "cat_subjunior", className: "Class 3", gender: "Boys", sortOrder: 1 },
+        { id: "stu_301", name: "Ibrahim Sadiq", chestNo: "301", teamId: "team_uhud", categoryId: "cat_junior", className: "Class 6", gender: "Boys", sortOrder: 1 },
+        { id: "stu_401", name: "Ayisha Fathima", chestNo: "401", teamId: "team_badr", categoryId: "cat_senior", className: "Class 9", gender: "Girls", sortOrder: 1 },
+        { id: "stu_402", name: "Fathima Zahra", chestNo: "402", teamId: "team_ansar", categoryId: "cat_senior", className: "Class 10", gender: "Girls", sortOrder: 2 },
+      ];
   students.forEach((s) => {
     batch.set(festDoc(festivalId, "students", s.id), {
       name: s.name,
@@ -1689,12 +1830,12 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
       categoryId: s.categoryId,
       className: s.className,
       gender: s.gender,
+      sortOrder: s.sortOrder,
       createdAt: now,
       updatedAt: now,
     });
   });
 
-  const isPrathibothsava = festivalId === "prathibothsava";
   const programs = isPrathibothsava
     ? [
         {
@@ -1703,13 +1844,15 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           code: "PR-01",
           type: "individual",
           categoryId: "cat_senior",
-          categoryName: "Senior",
-          zoneType: "Age Group",
+          categoryName: "High",
+          zoneType: "High",
           stageZone: "Stage",
-          gender: "Mixed",
-          stageName: "Stage 1 — Auditorium",
+          gender: "Boys",
+          stageName: "Stage 1",
           scheduledTime: "09:30 AM",
-          maxParticipantsPerTeam: 2,
+          maxMarks: 100,
+          eligibleZones: [],
+          maxParticipantsPerTeam: 1,
           groupSize: 1,
           isStageItem: true,
           status: "published",
@@ -1720,16 +1863,18 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           code: "PR-02",
           type: "individual",
           categoryId: "cat_junior",
-          categoryName: "Junior",
-          zoneType: "Age Group",
+          categoryName: "Mid",
+          zoneType: "Mid",
           stageZone: "Off Stage",
-          gender: "Mixed",
-          stageName: "Hall B",
+          gender: "Boys",
+          stageName: "Stage 3 — Hall B",
           scheduledTime: "11:00 AM",
-          maxParticipantsPerTeam: 2,
+          maxMarks: 100,
+          eligibleZones: [],
+          maxParticipantsPerTeam: 1,
           groupSize: 1,
           isStageItem: false,
-          status: "upcoming",
+          status: "published",
         },
         {
           id: "prog_story_zg",
@@ -1737,13 +1882,15 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           code: "PR-03",
           type: "individual",
           categoryId: "cat_zeroground",
-          categoryName: "Zero Ground Zone",
-          zoneType: "Zero Ground Zone",
+          categoryName: "Zero",
+          zoneType: "Zero",
           stageZone: "Stage",
-          gender: "Mixed",
-          stageName: "Stage 2 — Mini Hall",
+          gender: "Boys",
+          stageName: "Stage 2",
           scheduledTime: "12:15 PM",
-          maxParticipantsPerTeam: 2,
+          maxMarks: 50,
+          eligibleZones: [],
+          maxParticipantsPerTeam: 1,
           groupSize: 1,
           isStageItem: true,
           status: "upcoming",
@@ -1756,13 +1903,15 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           code: "JR-01",
           type: "individual",
           categoryId: "cat_senior",
-          categoryName: "Senior",
-          zoneType: "Age Group",
+          categoryName: "High",
+          zoneType: "High",
           stageZone: "Stage",
           gender: "Mixed",
-          stageName: "Stage 1 — Courtyard",
-          scheduledTime: "09:30 AM",
-          maxParticipantsPerTeam: 2,
+          stageName: "Main Stage",
+          scheduledTime: "",
+          maxMarks: 100,
+          eligibleZones: [],
+          maxParticipantsPerTeam: 0,
           groupSize: 1,
           isStageItem: true,
           status: "published",
@@ -1773,13 +1922,15 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           code: "JR-02",
           type: "group",
           categoryId: "cat_junior",
-          categoryName: "Junior",
-          zoneType: "Age Group",
+          categoryName: "Mid",
+          zoneType: "Mid",
           stageZone: "Stage",
           gender: "Mixed",
-          stageName: "Stage 1 — Courtyard",
-          scheduledTime: "11:30 AM",
-          maxParticipantsPerTeam: 1,
+          stageName: "Main Stage",
+          scheduledTime: "",
+          maxMarks: 100,
+          eligibleZones: [],
+          maxParticipantsPerTeam: 0,
           groupSize: 5,
           isStageItem: true,
           status: "ongoing",
@@ -1789,14 +1940,16 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
           name: "Seerat-un-Nabi Open Quiz",
           code: "JR-03",
           type: "general",
-          categoryId: "cat_general",
+          categoryId: "general",
           categoryName: "General",
           zoneType: "General",
           stageZone: "Off Stage",
           gender: "Mixed",
-          stageName: "Hall A — Reading Room",
-          scheduledTime: "02:00 PM",
-          maxParticipantsPerTeam: 2,
+          stageName: "Classroom Wing",
+          scheduledTime: "",
+          maxMarks: 50,
+          eligibleZones: ["Mid", "High"],
+          maxParticipantsPerTeam: 0,
           groupSize: 1,
           isStageItem: false,
           status: "upcoming",
@@ -1816,35 +1969,188 @@ export async function seedSampleFestivalData(festivalId = "jashne_rabeeh") {
     programId: firstProg.id,
     programName: firstProg.name,
     categoryName: firstProg.categoryName,
+    zoneType: firstProg.zoneType,
+    stageZone: firstProg.stageZone,
     stageName: firstProg.stageName,
-    dayLabel: "Day 1",
-    startTime: "09:30 AM",
-    endTime: "10:30 AM",
+    eventDate: "15/09/2026",
+    dayLabel: "15/09/2026",
+    startTime: isPrathibothsava ? "09:30 AM" : "",
+    endTime: isPrathibothsava ? "10:30 AM" : "",
+    orderNumber: 1,
+    isBreak: false,
     status: "completed",
     sortOrder: 1,
     createdAt: now,
     updatedAt: now,
   });
 
-  batch.set(festDoc(festivalId, "results", firstProg.id), {
-    programId: firstProg.id,
-    programName: firstProg.name,
-    programCode: firstProg.code,
-    programType: firstProg.type,
-    categoryId: firstProg.categoryId,
-    categoryName: firstProg.categoryName,
-    zoneType: firstProg.zoneType,
-    stageZone: firstProg.stageZone,
-    gender: "Mixed",
-    published: true,
-    publishedBy: uid,
-    winners: [
-      { rank: 1, placeLabel: "First", grade: "A+", registrationId: "seed_1", teamId: "team_badr", teamName: "Badr Wing", teamColor: "#0EA5E9", participantName: "Ayisha Fathima", chestNo: "102", score: 94, points: 10 },
-      { rank: 2, placeLabel: "Second", grade: "A", registrationId: "seed_2", teamId: "team_ansar", teamName: "Al-Ansar", teamColor: "#0284C7", participantName: "Fathima Zahra", chestNo: "104", score: 88, points: 6 },
-    ],
-    createdAt: now,
-    updatedAt: now,
-  });
+  if (isPrathibothsava) {
+    batch.set(festDoc(festivalId, "results", firstProg.id), {
+      programId: firstProg.id,
+      programName: firstProg.name,
+      programCode: firstProg.code,
+      programType: firstProg.type,
+      categoryId: firstProg.categoryId,
+      categoryName: firstProg.categoryName,
+      zoneType: firstProg.zoneType,
+      stageZone: firstProg.stageZone,
+      maxMarks: firstProg.maxMarks,
+      gender: "Boys",
+      published: true,
+      publishedBy: uid,
+      winners: [
+        {
+          rank: 1,
+          placeLabel: "First",
+          grade: "A+",
+          registrationId: "seed_1",
+          teamId: "team_badr",
+          teamName: "Badr Wing",
+          teamColor: "#0EA5E9",
+          participantName: "Salman Faris",
+          chestNo: "401",
+          gender: "Boys",
+          members: [{ id: "stu_401", name: "Salman Faris", chestNo: "401", gender: "Boys" }],
+          participantCount: 1,
+          individualPoints: 10,
+          rawScore: 94,
+          score: 94,
+          points: 10,
+        },
+        {
+          rank: 2,
+          placeLabel: "Second",
+          grade: "A",
+          registrationId: "seed_2",
+          teamId: "team_ansar",
+          teamName: "Al-Ansar",
+          teamColor: "#0284C7",
+          participantName: "Hisham Ali",
+          chestNo: "402",
+          gender: "Boys",
+          members: [{ id: "stu_402", name: "Hisham Ali", chestNo: "402", gender: "Boys" }],
+          participantCount: 1,
+          individualPoints: 7,
+          rawScore: 88,
+          score: 88,
+          points: 7,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const offStageProg = programs[1];
+    batch.set(festDoc(festivalId, "results", offStageProg.id), {
+      programId: offStageProg.id,
+      programName: offStageProg.name,
+      programCode: offStageProg.code,
+      programType: offStageProg.type,
+      categoryId: offStageProg.categoryId,
+      categoryName: offStageProg.categoryName,
+      zoneType: offStageProg.zoneType,
+      stageZone: offStageProg.stageZone,
+      maxMarks: offStageProg.maxMarks,
+      gender: "Boys",
+      published: true,
+      publishedBy: uid,
+      winners: [
+        {
+          rank: 1,
+          placeLabel: "First",
+          grade: "A+",
+          registrationId: "seed_3",
+          teamId: "team_uhud",
+          teamName: "Uhud House",
+          teamColor: "#2563EB",
+          participantName: "Ibrahim Sadiq",
+          chestNo: "301",
+          gender: "Boys",
+          members: [{ id: "stu_301", name: "Ibrahim Sadiq", chestNo: "301", gender: "Boys" }],
+          participantCount: 1,
+          individualPoints: 10,
+          rawScore: 92,
+          score: 92,
+          points: 10,
+        },
+        {
+          rank: 2,
+          placeLabel: "Second",
+          grade: "A",
+          registrationId: "seed_4",
+          teamId: "team_ansar",
+          teamName: "Al-Ansar",
+          teamColor: "#0284C7",
+          participantName: "Muhammed Rayyan",
+          chestNo: "201",
+          gender: "Boys",
+          members: [{ id: "stu_201", name: "Muhammed Rayyan", chestNo: "201", gender: "Boys" }],
+          participantCount: 1,
+          individualPoints: 7,
+          rawScore: 85,
+          score: 85,
+          points: 7,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    });
+  } else {
+    batch.set(festDoc(festivalId, "results", firstProg.id), {
+      programId: firstProg.id,
+      programName: firstProg.name,
+      programCode: firstProg.code,
+      programType: firstProg.type,
+      categoryId: firstProg.categoryId,
+      categoryName: firstProg.categoryName,
+      zoneType: firstProg.zoneType,
+      stageZone: firstProg.stageZone,
+      maxMarks: firstProg.maxMarks,
+      gender: "Mixed",
+      published: true,
+      publishedBy: uid,
+      winners: [
+        {
+          rank: 1,
+          placeLabel: "First",
+          grade: "A+",
+          registrationId: "seed_1",
+          teamId: "team_badr",
+          teamName: "Badr Wing",
+          teamColor: "#0EA5E9",
+          participantName: "Ayisha Fathima",
+          chestNo: "401",
+          gender: "Girls",
+          members: [{ id: "stu_401", name: "Ayisha Fathima", chestNo: "401", gender: "Girls" }],
+          participantCount: 1,
+          individualPoints: 10,
+          rawScore: 94,
+          score: 94,
+          points: 10,
+        },
+        {
+          rank: 2,
+          placeLabel: "Second",
+          grade: "A",
+          registrationId: "seed_2",
+          teamId: "team_ansar",
+          teamName: "Al-Ansar",
+          teamColor: "#0284C7",
+          participantName: "Fathima Zahra",
+          chestNo: "402",
+          gender: "Girls",
+          members: [{ id: "stu_402", name: "Fathima Zahra", chestNo: "402", gender: "Girls" }],
+          participantCount: 1,
+          individualPoints: 7,
+          rawScore: 88,
+          score: 88,
+          points: 7,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   batch.set(festDoc(festivalId, "announcements", "ann_welcome"), {
     title: `${defaults.festivalTitle} Official Portal Open`,

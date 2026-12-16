@@ -12,7 +12,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
+import {
+  ActionFeedbackBanner,
+  ConfirmModal,
+  EmptyState,
+  StatusTag,
+} from "../../components/UiPrimitives.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
   ANNOUNCEMENT_CATEGORIES,
@@ -43,11 +50,14 @@ export default function AnnouncementsAdminPage() {
   const [editing, setEditing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [catFilter, setCatFilter] = useState("all");
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   const loadAnnouncements = useCallback(async () => {
     setLoading(true);
+    setErrorMsg("");
     try {
       const rows = await listCollectionOnce(
         activeFestival,
@@ -76,6 +86,7 @@ export default function AnnouncementsAdminPage() {
     setEditing(false);
     setSearchQuery("");
     setCatFilter("all");
+    setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
     loadAnnouncements();
@@ -144,24 +155,30 @@ export default function AnnouncementsAdminPage() {
     }
   };
 
-  const handleDelete = async (item) => {
+  const handleConfirmDelete = async () => {
+    if (!confirmTarget) return;
+    setDeleting(true);
     setStatusMsg("");
     setErrorMsg("");
     try {
-      await deleteAnnouncement(activeFestival, item.id);
-      if (editing && form.id === item.id) {
+      await deleteAnnouncement(activeFestival, confirmTarget.id);
+      if (editing && form.id === confirmTarget.id) {
         setForm(EMPTY_ANNOUNCEMENT);
         setEditing(false);
       }
-      setStatusMsg("Announcement deleted.");
+      setStatusMsg(`Deleted announcement "${confirmTarget.title}".`);
+      setConfirmTarget(null);
       await loadAnnouncements();
     } catch (err) {
       setErrorMsg(err?.message || "Could not delete announcement.");
+    } finally {
+      setDeleting(false);
     }
   };
 
   const publishedCount = announcements.filter((a) => a.published).length;
   const pinnedCount = announcements.filter((a) => a.pinned).length;
+  const hasFilters = Boolean(searchQuery.trim() || catFilter !== "all");
 
   return (
     <div className="space-y-6">
@@ -177,34 +194,37 @@ export default function AnnouncementsAdminPage() {
 
         <Link
           to="/announcements"
-          className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
         >
           <ExternalLink className="h-3.5 w-3.5" />
           <span>View Public Board</span>
         </Link>
       </div>
 
-      {statusMsg && (
-        <div className="rounded-xl border border-sky-400/50 bg-sky-100/80 dark:bg-sky-900/35 px-4 py-2.5 text-xs font-semibold text-[var(--color-sky-950)]">
-          {statusMsg}
-        </div>
-      )}
+      <AdminPageGuide
+        stepLabel="Step 5 · Public Notices (Optional)"
+        summary="Post announcements, stage reporting calls, or urgent updates straight to the public Notices page."
+        tips={[
+          "Write a headline and clear details, and optionally pin urgent notices to the top.",
+          "Keep Publish Live checked to show it publicly, or uncheck to save as a private draft.",
+        ]}
+        nextTo="/admin/mark-entry"
+        nextLabel="6. Enter Marks"
+      />
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--color-rose-500)]/40 bg-[var(--color-rose-100)] px-4 py-2.5 text-xs font-semibold text-[var(--color-rose-700)]"
-        >
-          {errorMsg}
-        </div>
-      )}
+      <ActionFeedbackBanner
+        status={statusMsg}
+        error={errorMsg}
+        onDismissStatus={() => setStatusMsg("")}
+        onDismissError={() => setErrorMsg("")}
+        onRetry={errorMsg ? loadAnnouncements : undefined}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Form */}
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-3xl p-5 space-y-4 self-start"
+          className="lg:col-span-5 rounded-2xl p-5 space-y-4 self-start"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold flex items-center gap-2">
@@ -226,7 +246,7 @@ export default function AnnouncementsAdminPage() {
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder="e.g. Reporting time updated for Stage 2"
-              className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
             />
           </div>
 
@@ -238,7 +258,7 @@ export default function AnnouncementsAdminPage() {
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="mt-1 w-full rounded-xl liquid-glass-input px-2.5 py-2 text-xs font-semibold"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-semibold"
               >
                 {ANNOUNCEMENT_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -258,7 +278,7 @@ export default function AnnouncementsAdminPage() {
                   setForm({ ...form, dateLabel: e.target.value })
                 }
                 placeholder="e.g. Day 1 · 10:30 AM"
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
               />
             </div>
           </div>
@@ -273,8 +293,8 @@ export default function AnnouncementsAdminPage() {
               maxLength={2000}
               value={form.body}
               onChange={(e) => setForm({ ...form, body: e.target.value })}
-              placeholder="Write clear instructions for participants, house captains, or visitors..."
-              className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm leading-relaxed"
+              placeholder="Write clear instructions for participants, team leaders, or visitors..."
+              className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 text-sm leading-relaxed"
             />
           </div>
 
@@ -290,7 +310,7 @@ export default function AnnouncementsAdminPage() {
                   setForm({ ...form, attachmentLabel: e.target.value })
                 }
                 placeholder="Circular PDF / Rules"
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
               />
             </div>
             <div>
@@ -305,7 +325,7 @@ export default function AnnouncementsAdminPage() {
                   setForm({ ...form, attachmentUrl: e.target.value })
                 }
                 placeholder="https://..."
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
               />
             </div>
           </div>
@@ -338,7 +358,7 @@ export default function AnnouncementsAdminPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl liquid-glass-pill-active px-4 py-2.5 text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4" />
               <span>
@@ -356,7 +376,7 @@ export default function AnnouncementsAdminPage() {
                   setForm(EMPTY_ANNOUNCEMENT);
                   setEditing(false);
                 }}
-                className="rounded-xl liquid-glass-input px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
+                className="rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -364,8 +384,7 @@ export default function AnnouncementsAdminPage() {
           </div>
         </LiquidGlassPanel>
 
-        {/* List */}
-        <LiquidGlassPanel className="lg:col-span-7 rounded-3xl overflow-hidden self-start">
+        <LiquidGlassPanel className="lg:col-span-7 rounded-2xl overflow-hidden self-start">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] px-5 py-3.5">
             <div className="relative w-full sm:w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
@@ -374,14 +393,15 @@ export default function AnnouncementsAdminPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notices..."
-                className="w-full rounded-xl liquid-glass-input py-1.5 pl-8 pr-3 text-xs"
+                className="w-full rounded-lg liquid-glass-input py-1.5 pl-8 pr-3 min-h-[36px] text-xs"
               />
             </div>
 
             <select
               value={catFilter}
               onChange={(e) => setCatFilter(e.target.value)}
-              className="rounded-xl liquid-glass-input px-2.5 py-1.5 text-xs font-medium"
+              aria-label="Filter notices by category"
+              className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] text-xs font-medium"
             >
               <option value="all">All Categories</option>
               {ANNOUNCEMENT_CATEGORIES.map((cat) => (
@@ -398,19 +418,38 @@ export default function AnnouncementsAdminPage() {
                 Loading announcements...
               </div>
             ) : filtered.length === 0 ? (
-              <div className="px-5 py-10 text-center text-xs text-[var(--color-ink-soft)]">
-                No announcements found. Post an announcement using the form.
-              </div>
+              <EmptyState
+                icon={Megaphone}
+                title={
+                  hasFilters
+                    ? "No notices match your filter"
+                    : "No announcements posted yet"
+                }
+                description={
+                  hasFilters
+                    ? "Clear search or category filters to view all notices."
+                    : "Post an announcement on the left to notify participants and visitors."
+                }
+                actionLabel={hasFilters ? "Clear Filters" : ""}
+                onAction={
+                  hasFilters
+                    ? () => {
+                        setSearchQuery("");
+                        setCatFilter("all");
+                      }
+                    : undefined
+                }
+              />
             ) : (
               filtered.map((item) => (
                 <div
                   key={item.id}
-                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
+                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 hover:bg-[var(--color-surface-muted)]/50 transition-colors"
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
                       <span
-                        className={`font-bold uppercase tracking-wider ${
+                        className={`font-semibold ${
                           item.category === "Urgent"
                             ? "text-[var(--color-rose-700)]"
                             : "text-[var(--color-sky-700)]"
@@ -435,15 +474,7 @@ export default function AnnouncementsAdminPage() {
                         </>
                       )}
                       <span className="text-[var(--color-ink-soft)]">·</span>
-                      <span
-                        className={`font-semibold ${
-                          item.published
-                            ? "text-[#15803D] dark:text-[#4ADE80]"
-                            : "text-[var(--color-ink-soft)]"
-                        }`}
-                      >
-                        {item.published ? "Live" : "Draft"}
-                      </span>
+                      <StatusTag status={item.published ? "published" : "draft"} />
                     </div>
 
                     <h4 className="font-display text-lg font-bold text-[var(--color-sky-950)] leading-snug">
@@ -472,8 +503,10 @@ export default function AnnouncementsAdminPage() {
                       type="button"
                       onClick={() => handleQuickToggle(item, "pinned")}
                       title={item.pinned ? "Unpin" : "Pin to top"}
-                      aria-label={item.pinned ? "Unpin announcement" : "Pin announcement"}
-                      className="rounded-lg p-1.5 text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+                      aria-label={
+                        item.pinned ? "Unpin announcement" : "Pin announcement"
+                      }
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
                     >
                       {item.pinned ? (
                         <PinOff className="h-3.5 w-3.5 text-[var(--color-gold-700)]" />
@@ -486,9 +519,11 @@ export default function AnnouncementsAdminPage() {
                       onClick={() => handleQuickToggle(item, "published")}
                       title={item.published ? "Unpublish" : "Publish live"}
                       aria-label={
-                        item.published ? "Unpublish announcement" : "Publish announcement"
+                        item.published
+                          ? "Unpublish announcement"
+                          : "Publish announcement"
                       }
-                      className="rounded-lg p-1.5 text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
                     >
                       {item.published ? (
                         <Eye className="h-3.5 w-3.5 text-[#15803D] dark:text-[#4ADE80]" />
@@ -515,15 +550,15 @@ export default function AnnouncementsAdminPage() {
                         setErrorMsg("");
                       }}
                       aria-label={`Edit ${item.title}`}
-                      className="rounded-lg p-1.5 text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(item)}
+                      onClick={() => setConfirmTarget(item)}
                       aria-label={`Delete ${item.title}`}
-                      className="rounded-lg p-1.5 text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -534,6 +569,20 @@ export default function AnnouncementsAdminPage() {
           </div>
         </LiquidGlassPanel>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmTarget)}
+        title="Delete Announcement"
+        message={
+          confirmTarget
+            ? `Permanently delete announcement "${confirmTarget.title}"?`
+            : ""
+        }
+        confirmLabel="Delete Notice"
+        busy={deleting}
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

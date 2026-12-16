@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
+import {
+  ActionFeedbackBanner,
+  ConfirmModal,
+  EmptyState,
+} from "../../components/UiPrimitives.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
   deleteFinanceRecord,
@@ -32,10 +38,15 @@ export default function FinanceLedgerPage() {
   const [records, setRecords] = useState([]);
   const [form, setForm] = useState(EMPTY_RECORD);
   const [editing, setEditing] = useState(false);
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [saving, setSaving] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   const loadRecords = useCallback(async () => {
+    setErrorMsg("");
     try {
       const rows = await listCollectionOnce(
         activeFestival,
@@ -57,9 +68,15 @@ export default function FinanceLedgerPage() {
     setRecords([]);
     setForm(EMPTY_RECORD);
     setEditing(false);
+    setTypeFilter("all");
+    setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
-    const unsub = subscribeSettings(activeFestival, setSettings);
+
+    const onSubErr = (err) => {
+      if (err?.message) setErrorMsg(err.message);
+    };
+    const unsub = subscribeSettings(activeFestival, setSettings, onSubErr);
     loadRecords();
     return () => unsub();
   }, [activeFestival, loadRecords]);
@@ -75,10 +92,16 @@ export default function FinanceLedgerPage() {
     return { income, expense, balance: income - expense };
   }, [records]);
 
+  const filteredRecords = useMemo(() => {
+    if (typeFilter === "all") return records;
+    return records.filter((r) => r.type === typeFilter);
+  }, [records, typeFilter]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setStatusMsg("");
     setErrorMsg("");
+    setSaving(true);
     try {
       await saveFinanceRecord(
         activeFestival,
@@ -92,6 +115,29 @@ export default function FinanceLedgerPage() {
       await loadRecords();
     } catch (err) {
       setErrorMsg(err?.message || "Could not save finance entry.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmTarget) return;
+    setDeleting(true);
+    setStatusMsg("");
+    setErrorMsg("");
+    try {
+      await deleteFinanceRecord(activeFestival, confirmTarget.id);
+      if (editing && form.id === confirmTarget.id) {
+        setForm(EMPTY_RECORD);
+        setEditing(false);
+      }
+      setStatusMsg(`Deleted finance entry "${confirmTarget.title}".`);
+      setConfirmTarget(null);
+      await loadRecords();
+    } catch (err) {
+      setErrorMsg(err?.message || "Could not delete finance entry.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -126,6 +172,7 @@ export default function FinanceLedgerPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={records.length === 0}
             onClick={async () => {
               setErrorMsg("");
               try {
@@ -136,15 +183,16 @@ export default function FinanceLedgerPage() {
                 );
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-pill-active px-4 py-2 text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Finance Statement PDF</span>
           </button>
           <button
             type="button"
+            disabled={records.length === 0}
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-input px-4 py-2 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-4 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export Excel</span>
@@ -152,54 +200,58 @@ export default function FinanceLedgerPage() {
         </div>
       </div>
 
-      {statusMsg && (
-        <div className="rounded-xl border border-sky-400/50 bg-sky-100/80 dark:bg-sky-900/35 px-4 py-2.5 text-xs font-semibold text-[var(--color-sky-950)]">
-          {statusMsg}
-        </div>
-      )}
+      <AdminPageGuide
+        stepLabel="Management · Festival Finance Ledger"
+        summary="Private income and expense tracker for committee treasurers (never shown on the public website)."
+        tips={[
+          "Choose Income (sponsorships, donations) or Expense (stage, prizes, food) and enter the amount.",
+          "Tap Finance Statement PDF or Export Excel anytime for an instant committee balance sheet.",
+        ]}
+      />
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--color-rose-500)]/40 bg-[var(--color-rose-100)] px-4 py-2.5 text-xs font-semibold text-[var(--color-rose-700)]"
-        >
-          {errorMsg}
-        </div>
-      )}
+      <ActionFeedbackBanner
+        status={statusMsg}
+        error={errorMsg}
+        onDismissStatus={() => setStatusMsg("")}
+        onDismissError={() => setErrorMsg("")}
+        onRetry={errorMsg ? loadRecords : undefined}
+      />
 
-      {/* KPI Summary */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <LiquidGlassPanel interactive className="rounded-3xl p-5">
-          <p className="text-xs font-medium text-[var(--color-ink-soft)]">
-            Total Income
-          </p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#16A34A]">
-            {summary.income.toLocaleString()}
-          </p>
-        </LiquidGlassPanel>
-        <LiquidGlassPanel interactive className="rounded-3xl p-5">
-          <p className="text-xs font-medium text-[var(--color-ink-soft)]">
-            Total Expenses
-          </p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--color-rose-700)]">
-            {summary.expense.toLocaleString()}
-          </p>
-        </LiquidGlassPanel>
-        <LiquidGlassPanel interactive className="rounded-3xl p-5">
-          <p className="text-xs font-medium text-[var(--color-ink-soft)]">
-            Net Balance
-          </p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">
-            {summary.balance.toLocaleString()}
-          </p>
-        </LiquidGlassPanel>
-      </div>
+      {/* Unified Financial Telemetry Strip */}
+      <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-line)]">
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--color-ink-soft)]">
+              Total Income
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#16A34A]">
+              {summary.income.toLocaleString()}
+            </p>
+          </div>
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--color-ink-soft)]">
+              Total Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-rose-700)]">
+              {summary.expense.toLocaleString()}
+            </p>
+          </div>
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--color-ink-soft)]">
+              Net Balance
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums">
+              {summary.balance.toLocaleString()}
+            </p>
+          </div>
+        </div>
+      </LiquidGlassPanel>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-4 rounded-3xl p-5 space-y-3.5 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start"
         >
           <h3 className="text-sm font-bold">
             {editing ? "Edit Entry" : "Record Transaction"}
@@ -213,7 +265,7 @@ export default function FinanceLedgerPage() {
               <select
                 value={form.type}
                 onChange={(e) => setForm({ ...form, type: e.target.value })}
-                className="mt-1 w-full rounded-xl liquid-glass-input px-2.5 py-2 text-xs font-medium"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-medium"
               >
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
@@ -228,7 +280,7 @@ export default function FinanceLedgerPage() {
                 required
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="mt-1 w-full rounded-xl liquid-glass-input px-2.5 py-2 text-xs font-mono"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-mono"
               />
             </div>
           </div>
@@ -242,7 +294,7 @@ export default function FinanceLedgerPage() {
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder="Stage audio & lighting"
-              className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
             />
           </div>
 
@@ -255,7 +307,7 @@ export default function FinanceLedgerPage() {
                 required
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-xs"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs"
               />
             </div>
             <div>
@@ -268,7 +320,7 @@ export default function FinanceLedgerPage() {
                 required
                 value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
               />
             </div>
           </div>
@@ -280,17 +332,20 @@ export default function FinanceLedgerPage() {
             <input
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              className="mt-1 w-full rounded-xl liquid-glass-input px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs"
             />
           </div>
 
           <div className="flex items-center gap-2 pt-1">
             <button
               type="submit"
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl liquid-glass-pill-active px-4 py-2.5 text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
+              disabled={saving}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4" />
-              <span>{editing ? "Update" : "Add Entry"}</span>
+              <span>
+                {saving ? "Saving..." : editing ? "Update" : "Add Entry"}
+              </span>
             </button>
             {editing && (
               <button
@@ -299,7 +354,7 @@ export default function FinanceLedgerPage() {
                   setForm(EMPTY_RECORD);
                   setEditing(false);
                 }}
-                className="rounded-xl liquid-glass-input px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
+                className="rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -307,97 +362,138 @@ export default function FinanceLedgerPage() {
           </div>
         </LiquidGlassPanel>
 
-        <LiquidGlassPanel className="lg:col-span-8 rounded-3xl overflow-hidden self-start">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
-                <tr>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-line)]">
-                {records.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
-                      {r.date}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{r.title}</p>
-                      {r.notes && (
-                        <p className="text-xs text-[var(--color-ink-soft)]">
-                          {r.notes}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
-                      {r.category}
-                    </td>
-                    <td
-                      className={`px-4 py-3 text-right font-mono font-bold tabular-nums ${
-                        r.type === "income"
-                          ? "text-[#16A34A]"
-                          : "text-[var(--color-rose-700)]"
-                      }`}
-                    >
-                      {r.type === "income" ? "+" : "-"}
-                      {Number(r.amount || 0).toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForm(r);
-                            setEditing(true);
-                          }}
-                          aria-label={`Edit ${r.title}`}
-                          className="rounded-lg p-1.5 text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setStatusMsg("");
-                            setErrorMsg("");
-                            try {
-                              await deleteFinanceRecord(activeFestival, r.id);
-                              setStatusMsg("Finance entry deleted.");
-                              await loadRecords();
-                            } catch (err) {
-                              setErrorMsg(
-                                err?.message || "Could not delete finance entry.",
-                              );
-                            }
-                          }}
-                          aria-label={`Delete ${r.title}`}
-                          className="rounded-lg p-1.5 text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {records.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-4 py-8 text-center text-xs text-[var(--color-ink-soft)]"
-                    >
-                      No financial entries logged yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        <LiquidGlassPanel className="lg:col-span-8 rounded-2xl overflow-hidden self-start">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3.5">
+            <h3 className="text-sm font-bold">
+              Transactions ({filteredRecords.length})
+            </h3>
+            <div className="flex items-center gap-1">
+              {[
+                { id: "all", label: "All" },
+                { id: "income", label: "Income" },
+                { id: "expense", label: "Expenses" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    typeFilter === tab.id
+                      ? "liquid-glass-pill-active"
+                      : "liquid-glass-input text-[var(--color-ink-soft)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {filteredRecords.length === 0 ? (
+            <EmptyState
+              icon={Wallet}
+              title={
+                records.length === 0
+                  ? "No financial entries logged yet"
+                  : `No ${typeFilter} transactions logged`
+              }
+              description={
+                records.length === 0
+                  ? "Record an income or expense entry on the left to start tracking the festival budget."
+                  : "Switch back to All transactions to see the complete ledger."
+              }
+              actionLabel={typeFilter !== "all" ? "Show All Transactions" : ""}
+              onAction={
+                typeFilter !== "all" ? () => setTypeFilter("all") : undefined
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Description</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-line)]">
+                  {filteredRecords.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
+                        {r.date}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium">{r.title}</p>
+                        {r.notes && (
+                          <p className="text-xs text-[var(--color-ink-soft)]">
+                            {r.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
+                        {r.category}
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-mono font-bold tabular-nums ${
+                          r.type === "income"
+                            ? "text-[#16A34A]"
+                            : "text-[var(--color-rose-700)]"
+                        }`}
+                      >
+                        {r.type === "income" ? "+" : "-"}
+                        {Number(r.amount || 0).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForm(r);
+                              setEditing(true);
+                            }}
+                            aria-label={`Edit ${r.title}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmTarget(r)}
+                            aria-label={`Delete ${r.title}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </LiquidGlassPanel>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmTarget)}
+        title="Delete Finance Entry"
+        message={
+          confirmTarget
+            ? `Permanently delete "${confirmTarget.title}" (${Number(confirmTarget.amount || 0).toLocaleString()}) from the finance ledger?`
+            : ""
+        }
+        confirmLabel="Delete Entry"
+        busy={deleting}
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

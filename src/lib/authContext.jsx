@@ -23,6 +23,8 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isGoogleSignInUser,
+  isPrimarySuperAdminUser,
   OperationType,
 } from "./firebase.js";
 
@@ -59,7 +61,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const resolveSuperAdmin = useCallback(async (firebaseUser) => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!isGoogleSignInUser(firebaseUser)) {
+      if (firebaseUser) {
+        await firebaseSignOut(auth).catch(() => {});
+        setUser(null);
+      }
       setIsAdmin(false);
       setIsSuperAdmin(false);
       setAdminRole(null);
@@ -103,6 +109,15 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser && !isGoogleSignInUser(firebaseUser)) {
+        await firebaseSignOut(auth).catch(() => {});
+        setUser(null);
+        setAuthReady(true);
+        setIsAdmin(false);
+        setIsSuperAdmin(false);
+        setAdminRole(null);
+        return;
+      }
       setUser(firebaseUser);
       setAuthReady(true);
       await resolveSuperAdmin(firebaseUser);
@@ -112,6 +127,12 @@ export function AuthProvider({ children }) {
 
   const signInWithGoogle = useCallback(async () => {
     const result = await signInWithPopup(auth, googleProvider);
+    if (!isGoogleSignInUser(result.user)) {
+      await firebaseSignOut(auth).catch(() => {});
+      throw new Error(
+        "Only verified Google accounts are allowed to sign in here.",
+      );
+    }
     await resolveSuperAdmin(result.user);
     return result.user;
   }, [resolveSuperAdmin]);
@@ -136,8 +157,13 @@ export function AuthProvider({ children }) {
     ) {
       return;
     }
+    if (!isPrimarySuperAdminUser(auth.currentUser)) {
+      throw new Error(
+        "Only the Primary Super Admin can view or change the active festival edition.",
+      );
+    }
     const uid = auth.currentUser?.uid;
-    if (!uid) throw new Error("Admin authentication required");
+    if (!uid) throw new Error("Primary Super Admin authentication required");
 
     try {
       await setDoc(doc(db, "config", "activeFestival"), {
@@ -151,9 +177,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const isPrimarySuperAdmin =
-    Boolean(user?.emailVerified) &&
-    BOOTSTRAP_ADMIN_EMAILS.includes((user?.email || "").toLowerCase());
+  const isPrimarySuperAdmin = isPrimarySuperAdminUser(user);
 
   return (
     <AuthContext.Provider

@@ -6,8 +6,10 @@ export default function PortalGuard({ children }) {
 
   if (!authReady || roleLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-[var(--color-ink-soft)]">
-        Verifying Super Admin session...
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className="liquid-glass rounded-xl px-5 py-3 text-xs font-semibold text-[var(--color-ink-soft)]">
+          Verifying Super Admin session...
+        </div>
       </div>
     );
   }

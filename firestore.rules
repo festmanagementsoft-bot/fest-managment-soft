@@ -28,7 +28,13 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isPrimarySuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'festmanagementsoft@gmail.com';
     }
 
     function isBootstrappedAdmin() {
@@ -68,14 +74,17 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'instituteName', 'festivalTitle', 'academicYear', 'tagline', 'location',
-          'eventDate', 'eventTime', 'logoUrl', 'logoShape',
+          'instituteName', 'organizationAbout', 'festivalAbout', 'festivalTitle', 'academicYear', 'tagline', 'location',
+          'eventDate', 'eventTime', 'logoUrl', 'logoShape', 'organizationLogoUrl', 'organizationLogoShape',
           'firstPlacePoints', 'secondPlacePoints', 'thirdPlacePoints',
           'groupFirstPoints', 'groupSecondPoints', 'groupThirdPoints',
           'gradeAPlusPoints', 'gradeAPoints', 'gradeBPoints', 'gradeCPoints',
-          'allowPublicResults', 'allowPublicSchedule', 'updatedAt'
+          'allowPublicResults', 'allowPublicSchedule',
+          'awardScopeMode', 'awardSelectedZones', 'updatedAt'
         ])
         && data.instituteName is string && data.instituteName.size() >= 2 && data.instituteName.size() <= 120
+        && (!('organizationAbout' in data) || (data.organizationAbout is string && data.organizationAbout.size() <= 400))
+        && (!('festivalAbout' in data) || (data.festivalAbout is string && data.festivalAbout.size() <= 400))
         && data.festivalTitle is string && data.festivalTitle.size() >= 2 && data.festivalTitle.size() <= 120
         && data.academicYear is string && data.academicYear.size() >= 2 && data.academicYear.size() <= 40
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
@@ -83,7 +92,9 @@ service cloud.firestore {
         && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 80))
         && (!('eventTime' in data) || (data.eventTime is string && data.eventTime.size() <= 80))
         && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 150000 && (data.logoUrl == '' || data.logoUrl.matches('^https?://.*') || data.logoUrl.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*'))))
-        && (!('logoShape' in data) || data.logoShape in ['circle', 'square', 'rectangle', 'rounded'])
+        && (!('logoShape' in data) || data.logoShape in ['circle', 'square', 'rectangle', 'rounded', 'rounded_rectangle'])
+        && (!('organizationLogoUrl' in data) || (data.organizationLogoUrl is string && data.organizationLogoUrl.size() <= 150000 && (data.organizationLogoUrl == '' || data.organizationLogoUrl.matches('^https?://.*') || data.organizationLogoUrl.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*'))))
+        && (!('organizationLogoShape' in data) || data.organizationLogoShape in ['circle', 'square', 'rectangle', 'rounded', 'rounded_rectangle'])
         && data.firstPlacePoints is number && data.firstPlacePoints >= 0 && data.firstPlacePoints <= 100
         && data.secondPlacePoints is number && data.secondPlacePoints >= 0 && data.secondPlacePoints <= 100
         && data.thirdPlacePoints is number && data.thirdPlacePoints >= 0 && data.thirdPlacePoints <= 100
@@ -96,6 +107,23 @@ service cloud.firestore {
         && (!('gradeCPoints' in data) || (data.gradeCPoints is number && data.gradeCPoints >= 0 && data.gradeCPoints <= 100))
         && (!('allowPublicResults' in data) || data.allowPublicResults is bool)
         && (!('allowPublicSchedule' in data) || data.allowPublicSchedule is bool)
+        && (!('awardScopeMode' in data) || data.awardScopeMode in ['all', 'zone', 'general', 'selected_zone_general'])
+        && (!('awardSelectedZones' in data) || (data.awardSelectedZones is list && data.awardSelectedZones.size() <= 4 && (data.awardSelectedZones.size() == 0 || (data.awardSelectedZones[0] is string && data.awardSelectedZones.hasOnly(['Zero', 'Ground', 'Mid', 'High'])))))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogo(data) {
+      return data.keys().hasAll(['url', 'shape', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['url', 'shape', 'label', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 150000
+        && (
+          data.url.matches('^https?://.*')
+          || data.url.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$')
+        )
+        && data.shape in ['circle', 'square', 'rectangle', 'rounded', 'rounded_rectangle']
+        && (!('label' in data) || (data.label is string && data.label.size() <= 80))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -131,12 +159,20 @@ service cloud.firestore {
     }
 
     function isValidTeam(data) {
-      return data.keys().hasAll(['name', 'code', 'color', 'bonusPoints', 'deductionPoints', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'code', 'color', 'leaderName', 'bonusPoints', 'deductionPoints', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['name', 'color', 'bonusPoints', 'deductionPoints', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'code', 'color', 'leaderName',
+          'boysLeader', 'girlsLeader', 'boysAsstLeader', 'girlsAsstLeader',
+          'bonusPoints', 'deductionPoints', 'createdAt', 'updatedAt'
+        ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
-        && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
+        && (!('code' in data) || (data.code is string && data.code.size() <= 20))
         && data.color is string && data.color.size() >= 4 && data.color.size() <= 20
         && (!('leaderName' in data) || (data.leaderName is string && data.leaderName.size() <= 100))
+        && (!('boysLeader' in data) || (data.boysLeader is string && data.boysLeader.size() <= 100))
+        && (!('girlsLeader' in data) || (data.girlsLeader is string && data.girlsLeader.size() <= 100))
+        && (!('boysAsstLeader' in data) || (data.boysAsstLeader is string && data.boysAsstLeader.size() <= 100))
+        && (!('girlsAsstLeader' in data) || (data.girlsAsstLeader is string && data.girlsAsstLeader.size() <= 100))
         && data.bonusPoints is number && data.bonusPoints >= 0 && data.bonusPoints <= 5000
         && data.deductionPoints is number && data.deductionPoints >= 0 && data.deductionPoints <= 5000
         && data.createdAt is timestamp
@@ -148,7 +184,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['name', 'code', 'zoneType', 'classes', 'maxIndividualPrograms', 'maxGroupPrograms', 'sortOrder', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
-        && (!('zoneType' in data) || data.zoneType in ['Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
         && (!('classes' in data) || (data.classes is string && data.classes.size() <= 120))
         && data.maxIndividualPrograms is number && data.maxIndividualPrograms >= 0 && data.maxIndividualPrograms <= 50
         && data.maxGroupPrograms is number && data.maxGroupPrograms >= 0 && data.maxGroupPrograms <= 50
@@ -159,13 +195,14 @@ service cloud.firestore {
 
     function isValidStudent(data) {
       return data.keys().hasAll(['name', 'chestNo', 'teamId', 'categoryId', 'gender', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'chestNo', 'teamId', 'categoryId', 'className', 'gender', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'chestNo', 'teamId', 'categoryId', 'className', 'gender', 'sortOrder', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.chestNo is string && data.chestNo.size() >= 1 && data.chestNo.size() <= 30
         && isValidId(data.teamId)
         && isValidId(data.categoryId)
         && (!('className' in data) || (data.className is string && data.className.size() <= 60))
         && data.gender in ['Boys', 'Girls', 'Other']
+        && (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -175,20 +212,22 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'name', 'code', 'type', 'categoryId', 'categoryName', 'zoneType', 'stageZone', 'gender',
           'stageName', 'scheduledTime', 'maxParticipantsPerTeam', 'groupSize',
-          'isStageItem', 'status', 'createdAt', 'updatedAt'
+          'maxMarks', 'eligibleZones', 'isStageItem', 'status', 'createdAt', 'updatedAt'
         ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 30
         && data.type in ['individual', 'group', 'general']
         && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
         && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80))
-        && (!('zoneType' in data) || data.zoneType in ['Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
         && (!('stageZone' in data) || data.stageZone in ['Stage', 'Off Stage'])
         && data.gender in ['Boys', 'Girls', 'Mixed']
         && (!('stageName' in data) || (data.stageName is string && data.stageName.size() <= 80))
         && (!('scheduledTime' in data) || (data.scheduledTime is string && data.scheduledTime.size() <= 80))
         && data.maxParticipantsPerTeam is number && data.maxParticipantsPerTeam >= 1 && data.maxParticipantsPerTeam <= 50
         && (!('groupSize' in data) || (data.groupSize is number && data.groupSize >= 1 && data.groupSize <= 30))
+        && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
+        && (!('eligibleZones' in data) || (data.eligibleZones is list && data.eligibleZones.size() <= 4))
         && (!('isStageItem' in data) || data.isStageItem is bool)
         && data.status in ['upcoming', 'ongoing', 'completed', 'published']
         && data.createdAt is timestamp
@@ -213,12 +252,13 @@ service cloud.firestore {
 
     function isValidMarkEntry(data) {
       return data.keys().hasAll(['programId', 'registrationId', 'teamId', 'score', 'grade', 'rank', 'points', 'updatedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['programId', 'registrationId', 'teamId', 'codeLetter', 'score', 'grade', 'rank', 'points', 'judgeNote', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['programId', 'registrationId', 'teamId', 'codeLetter', 'score', 'maxMarks', 'grade', 'rank', 'points', 'judgeNote', 'updatedBy', 'createdAt', 'updatedAt'])
         && isValidId(data.programId)
         && isValidId(data.registrationId)
         && isValidId(data.teamId)
         && (!('codeLetter' in data) || (data.codeLetter is string && data.codeLetter.size() <= 16))
         && data.score is number && data.score >= 0 && data.score <= 100
+        && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
         && data.grade in ['A+', 'A', 'B', 'C', 'None']
         && data.rank is number && data.rank >= 0 && data.rank <= 500
         && data.points is number && data.points >= 0 && data.points <= 500
@@ -230,16 +270,17 @@ service cloud.firestore {
 
     function isValidResult(data) {
       return data.keys().hasAll(['programId', 'programName', 'programCode', 'programType', 'categoryId', 'published', 'winners', 'publishedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['programId', 'programName', 'programCode', 'programType', 'categoryId', 'categoryName', 'zoneType', 'stageZone', 'gender', 'published', 'winners', 'publishedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['programId', 'programName', 'programCode', 'programType', 'categoryId', 'categoryName', 'zoneType', 'stageZone', 'gender', 'maxMarks', 'published', 'winners', 'publishedBy', 'createdAt', 'updatedAt'])
         && isValidId(data.programId)
         && data.programName is string && data.programName.size() >= 1 && data.programName.size() <= 140
         && data.programCode is string && data.programCode.size() >= 1 && data.programCode.size() <= 30
         && data.programType in ['individual', 'group', 'general']
         && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
         && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80))
-        && (!('zoneType' in data) || data.zoneType in ['Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
         && (!('stageZone' in data) || data.stageZone in ['Stage', 'Off Stage'])
         && (!('gender' in data) || data.gender in ['Boys', 'Girls', 'Mixed'])
+        && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
         && data.published is bool
         && data.winners is list && data.winners.size() <= 20 && (data.winners.size() == 0 || data.winners[0] is map)
         && data.publishedBy is string && data.publishedBy.size() >= 1 && data.publishedBy.size() <= 128
@@ -248,14 +289,23 @@ service cloud.firestore {
     }
 
     function isValidSchedule(data) {
-      return data.keys().hasAll(['programId', 'programName', 'stageName', 'dayLabel', 'startTime', 'status', 'sortOrder', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['programId', 'programName', 'categoryName', 'stageName', 'dayLabel', 'startTime', 'endTime', 'status', 'sortOrder', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['programId', 'programName', 'stageName', 'dayLabel', 'status', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'programId', 'programName', 'categoryName', 'stageName', 'dayLabel',
+          'eventDate', 'zoneType', 'stageZone', 'orderNumber', 'isBreak',
+          'startTime', 'endTime', 'status', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
         && data.programId is string && data.programId.size() >= 1 && data.programId.size() <= 128
         && data.programName is string && data.programName.size() >= 1 && data.programName.size() <= 140
         && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80))
         && data.stageName is string && data.stageName.size() >= 1 && data.stageName.size() <= 80
         && data.dayLabel is string && data.dayLabel.size() >= 1 && data.dayLabel.size() <= 60
-        && data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 30
+        && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 30))
+        && (!('zoneType' in data) || (data.zoneType is string && data.zoneType.size() <= 40))
+        && (!('stageZone' in data) || data.stageZone in ['Stage', 'Off Stage'])
+        && (!('orderNumber' in data) || (data.orderNumber is number && data.orderNumber >= 0 && data.orderNumber <= 1000))
+        && (!('isBreak' in data) || data.isBreak is bool)
+        && (!('startTime' in data) || (data.startTime is string && data.startTime.size() <= 30))
         && (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 30))
         && data.status in ['scheduled', 'live', 'completed']
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
@@ -304,7 +354,7 @@ service cloud.firestore {
       allow get: if docId == 'activeFestival';
       allow create, update: if isValidId(docId)
         && docId == 'activeFestival'
-        && isAdmin()
+        && isPrimarySuperAdmin()
         && isValidActiveFestivalConfig(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
@@ -317,28 +367,28 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
       allow create: if isValidId(uid)
-        && isSuperAdmin()
+        && isPrimarySuperAdmin()
         && isValidAdmin(incoming(), uid)
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if isValidId(uid)
-        && isSuperAdmin()
+        && isPrimarySuperAdmin()
         && isValidAdmin(incoming(), uid)
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && !(existing().email in ['festmanagementsoft@gmail.com', 'hidayathussibiyanmadarasayenmo@gmail.com'])
+        && existing().email != 'festmanagementsoft@gmail.com'
         && uid != request.auth.uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
       allow delete: if isValidId(uid)
-        && isSuperAdmin()
+        && isPrimarySuperAdmin()
         && uid != request.auth.uid
-        && !(existing().email in ['festmanagementsoft@gmail.com', 'hidayathussibiyanmadarasayenmo@gmail.com']);
+        && existing().email != 'festmanagementsoft@gmail.com';
     }
 
     // =====================================================
-    // ADMIN ACCESS REQUESTS (LOGIN INBOX -> SUPER ADMIN)
+    // ADMIN ACCESS REQUESTS (LOGIN INBOX -> PRIMARY SUPER ADMIN)
     // =====================================================
     match /adminRequests/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
@@ -363,7 +413,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            isSuperAdmin()
+            isPrimarySuperAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedRole', 'reviewedBy', 'reviewedAt', 'updatedAt'])
             && incoming().reviewedBy == request.auth.uid
             && incoming().reviewedAt == request.time
@@ -374,7 +424,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'message', 'status', 'assignedRole', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(uid) && (isSuperAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow delete: if isValidId(uid) && (isPrimarySuperAdmin() || (isSignedIn() && request.auth.uid == uid));
     }
 
     // =====================================================
@@ -390,6 +440,24 @@ service cloud.firestore {
           && isAdmin()
           && isValidSettings(incoming())
           && incoming().updatedAt == request.time;
+      }
+
+      match /logos/{logoId} {
+        allow get: if isValidFestivalId(festivalId) && isValidId(logoId);
+        allow list: if isValidFestivalId(festivalId);
+        allow create: if isValidFestivalId(festivalId)
+          && isValidId(logoId)
+          && isAdmin()
+          && isValidLogo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidFestivalId(festivalId)
+          && isValidId(logoId)
+          && isAdmin()
+          && isValidLogo(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidFestivalId(festivalId) && isValidId(logoId) && isAdmin();
       }
 
       match /teams/{teamId} {
