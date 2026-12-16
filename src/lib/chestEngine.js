@@ -1,4 +1,12 @@
-import { ZONE_TYPES } from "./scoringEngine.js";
+import { resolveFestivalZones, ZONE_TYPES } from "./scoringEngine.js";
+
+function normalizeZoneAlias(zoneType = "") {
+  const clean = String(zoneType || "").trim();
+  if (clean === "Zero Ground Zone") return "Zero";
+  if (clean === "Age Group") return "Mid";
+  if (clean === "General") return "High";
+  return clean;
+}
 
 export function getCategoryZoneCode(zoneType = "Zero") {
   switch (zoneType) {
@@ -10,18 +18,32 @@ export function getCategoryZoneCode(zoneType = "Zero") {
       return "MID";
     case "High":
       return "HIGH";
-    default:
-      return "CAT";
+    case "General":
+      return "GEN";
+    default: {
+      const cleaned = String(zoneType || "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "")
+        .slice(0, 6);
+      return cleaned || "CAT";
+    }
   }
 }
 
-export function sortCategoriesZoneFirst(categories = []) {
+export function sortCategoriesZoneFirst(categories = [], zonesList = ZONE_TYPES) {
+  const activeZones = resolveFestivalZones(zonesList);
   const zoneRank = (zt) => {
-    if (zt === "Zero" || zt === "Zero Ground Zone") return 0;
-    if (zt === "Ground") return 1;
-    if (zt === "Mid" || zt === "Age Group") return 2;
-    if (zt === "High" || zt === "General") return 3;
-    return 4;
+    const clean = String(zt || "").trim();
+    const directIdx = activeZones.indexOf(clean);
+    if (directIdx !== -1) return directIdx;
+    const aliased = normalizeZoneAlias(clean);
+    const aliasIdx = activeZones.indexOf(aliased);
+    if (aliasIdx !== -1) return aliasIdx;
+    if (clean === "Zero" || clean === "Zero Ground Zone") return 0;
+    if (clean === "Ground") return 1;
+    if (clean === "Mid" || clean === "Age Group") return 2;
+    if (clean === "High" || clean === "General") return 3;
+    return activeZones.length + 1;
   };
   return [...categories].sort((a, b) => {
     const zr = zoneRank(a?.zoneType) - zoneRank(b?.zoneType);
@@ -52,23 +74,32 @@ export function compareClassNames(classA = "", classB = "") {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 }
 
-export function getZoneSeriesBaseFromZoneType(zoneType = "") {
-  if (zoneType === "Zero" || zoneType === "Zero Ground Zone") return 100;
-  if (zoneType === "Ground") return 200;
-  if (zoneType === "Mid" || zoneType === "Age Group") return 300;
-  if (zoneType === "High" || zoneType === "General") return 400;
+export function getZoneSeriesBaseFromZoneType(zoneType = "", zonesList = null) {
+  const clean = String(zoneType || "").trim();
+  if (Array.isArray(zonesList) && zonesList.length > 0) {
+    const activeZones = resolveFestivalZones(zonesList);
+    const directIdx = activeZones.indexOf(clean);
+    if (directIdx !== -1) return (directIdx + 1) * 100;
+    const aliased = normalizeZoneAlias(clean);
+    const aliasIdx = activeZones.indexOf(aliased);
+    if (aliasIdx !== -1) return (aliasIdx + 1) * 100;
+  }
+  if (clean === "Zero" || clean === "Zero Ground Zone") return 100;
+  if (clean === "Ground") return 200;
+  if (clean === "Mid" || clean === "Age Group") return 300;
+  if (clean === "High" || clean === "General") return 400;
   return null;
 }
 
-export function getZoneSeriesBaseFromCategory(category) {
-  return getZoneSeriesBaseFromZoneType(category?.zoneType || "");
+export function getZoneSeriesBaseFromCategory(category, zonesList = null) {
+  return getZoneSeriesBaseFromZoneType(category?.zoneType || "", zonesList);
 }
 
-export function getCategorySeriesBase(categoryId, categories = []) {
+export function getCategorySeriesBase(categoryId, categories = [], zonesList = null) {
   const cat = categories.find((c) => c.id === categoryId);
-  const direct = getZoneSeriesBaseFromZoneType(cat?.zoneType);
+  const direct = getZoneSeriesBaseFromZoneType(cat?.zoneType, zonesList);
   if (direct) return direct;
-  const ordered = sortCategoriesZoneFirst(categories);
+  const ordered = sortCategoriesZoneFirst(categories, zonesList || ZONE_TYPES);
   const idx = ordered.findIndex((c) => c.id === categoryId);
   if (idx >= 0) {
     return (idx + 1) * 100;
@@ -81,8 +112,9 @@ export function computeAlignedChestNumber({
   students = [],
   categories = [],
   excludeStudentId = "",
+  zonesList = null,
 }) {
-  const base = getCategorySeriesBase(categoryId, categories);
+  const base = getCategorySeriesBase(categoryId, categories, zonesList);
   const occupied = new Set(
     students
       .filter((s) => s.id !== excludeStudentId)
@@ -108,8 +140,12 @@ export function computeAlignedChestNumber({
   return String(candidate);
 }
 
-export function sortStudentsZoneClassOrder(students = [], categories = []) {
-  const orderedCats = sortCategoriesZoneFirst(categories);
+export function sortStudentsZoneClassOrder(
+  students = [],
+  categories = [],
+  zonesList = ZONE_TYPES,
+) {
+  const orderedCats = sortCategoriesZoneFirst(categories, zonesList);
   const catRank = (cid) => {
     const idx = orderedCats.findIndex((c) => c.id === cid);
     return idx >= 0 ? idx : 999;
@@ -150,9 +186,14 @@ export function sortStudentsZoneClassOrder(students = [], categories = []) {
   return indexed.map((item) => item.s);
 }
 
-export function buildAutoAlignedChestUpdates(students = [], categories = []) {
-  const orderedCats = sortCategoriesZoneFirst(categories);
-  const sorted = sortStudentsZoneClassOrder(students, orderedCats);
+export function buildAutoAlignedChestUpdates(
+  students = [],
+  categories = [],
+  zonesList = null,
+) {
+  const activeZones = zonesList && zonesList.length > 0 ? zonesList : ZONE_TYPES;
+  const orderedCats = sortCategoriesZoneFirst(categories, activeZones);
+  const sorted = sortStudentsZoneClassOrder(students, orderedCats, activeZones);
 
   const usedNumbers = new Set();
   const seriesCounters = new Map();
@@ -160,7 +201,7 @@ export function buildAutoAlignedChestUpdates(students = [], categories = []) {
   const updates = [];
 
   for (const s of sorted) {
-    const base = getCategorySeriesBase(s.categoryId, orderedCats);
+    const base = getCategorySeriesBase(s.categoryId, orderedCats, zonesList);
     let nextNum = seriesCounters.get(base) ?? base + 1;
     while (usedNumbers.has(String(nextNum))) {
       nextNum += 1;
@@ -188,11 +229,12 @@ export function buildSameClassReorderPlan(
   categories = [],
   studentId,
   direction = "up",
+  zonesList = ZONE_TYPES,
 ) {
   const target = students.find((s) => s.id === studentId);
   if (!target) return null;
 
-  const sortedAll = sortStudentsZoneClassOrder(students, categories);
+  const sortedAll = sortStudentsZoneClassOrder(students, categories, zonesList);
   const sameClassPeers = sortedAll.filter(
     (s) =>
       s.categoryId === target.categoryId &&
@@ -224,7 +266,8 @@ export function buildSameClassReorderPlan(
   };
 }
 
-export function getZoneOrderIndex(zoneType = "") {
-  const idx = ZONE_TYPES.indexOf(zoneType);
+export function getZoneOrderIndex(zoneType = "", zonesList = ZONE_TYPES) {
+  const activeZones = resolveFestivalZones(zonesList);
+  const idx = activeZones.indexOf(zoneType);
   return idx === -1 ? 99 : idx;
 }

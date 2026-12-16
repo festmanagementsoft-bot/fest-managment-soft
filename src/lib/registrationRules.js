@@ -191,8 +191,8 @@ export function isGeneralProgram(program, programCategory = null) {
 export function resolveStudentZone(category) {
   if (!category) return "";
   const normalized = normalizeZoneValue(category.zoneType);
-  if (ZONE_TYPE_VALUES.includes(normalized)) return normalized;
   if (normalized === "General") return "High";
+  if (normalized) return normalized;
   return normalizeZoneValue(category.name || "");
 }
 

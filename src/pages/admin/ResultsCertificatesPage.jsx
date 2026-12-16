@@ -42,10 +42,10 @@ import {
   getDefaultSettings,
   listCollectionOnce,
   publishProgramResult,
+  resolveFestivalZones,
   sortCategoriesZoneFirst,
   subscribePublicCollection,
   subscribeSettings,
-  ZONE_TYPES,
 } from "../../lib/festivalService.js";
 import {
   FESTIVAL_HOST,
@@ -77,7 +77,7 @@ export default function ResultsCertificatesPage() {
     getDefaultSettings(activeFestival),
   );
   const [teams, setTeams] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [rawCategories, setRawCategories] = useState([]);
   const [programs, setPrograms] = useState([]);
   const [students, setStudents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
@@ -85,6 +85,11 @@ export default function ResultsCertificatesPage() {
   const [results, setResults] = useState([]);
 
   const isPrathibothsava = activeFestival === "prathibothsava";
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+  const categories = useMemo(
+    () => sortCategoriesZoneFirst(rawCategories, zonesList),
+    [rawCategories, zonesList],
+  );
 
   const [pdfCategory, setPdfCategory] = useState("all");
   const [pdfStageZone, setPdfStageZone] = useState("all");
@@ -92,17 +97,19 @@ export default function ResultsCertificatesPage() {
   const [pdfProgram, setPdfProgram] = useState("all");
   const [pdfTeam, setPdfTeam] = useState("all");
   const [awardScopeMode, setAwardScopeMode] = useState("all");
-  const [awardSelectedZones, setAwardSelectedZones] = useState(() => [...ZONE_TYPES]);
+  const [awardSelectedZones, setAwardSelectedZones] = useState(() =>
+    resolveFestivalZones(settings),
+  );
 
   useEffect(() => {
     setAwardScopeMode(settings?.awardScopeMode || "all");
     const zones =
       Array.isArray(settings?.awardSelectedZones) &&
       settings.awardSelectedZones.length > 0
-        ? settings.awardSelectedZones
-        : [...ZONE_TYPES];
-    setAwardSelectedZones(zones);
-  }, [settings?.awardScopeMode, settings?.awardSelectedZones]);
+        ? settings.awardSelectedZones.filter((z) => zonesList.includes(z))
+        : zonesList;
+    setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
+  }, [settings?.awardScopeMode, settings?.awardSelectedZones, zonesList]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -110,7 +117,7 @@ export default function ResultsCertificatesPage() {
         const next = prev.filter((z) => z !== zone);
         return next.length > 0 ? next : [zone];
       }
-      return ZONE_TYPES.filter((z) => prev.includes(z) || z === zone);
+      return zonesList.filter((z) => prev.includes(z) || z === zone);
     });
   };
 
@@ -119,9 +126,9 @@ export default function ResultsCertificatesPage() {
     const zones =
       Array.isArray(settings?.awardSelectedZones) &&
       settings.awardSelectedZones.length > 0
-        ? settings.awardSelectedZones
-        : [...ZONE_TYPES];
-    setAwardSelectedZones(zones);
+        ? settings.awardSelectedZones.filter((z) => zonesList.includes(z))
+        : zonesList;
+    setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
   };
 
   const [certPreviewItem, setCertPreviewItem] = useState(null);
@@ -169,7 +176,7 @@ export default function ResultsCertificatesPage() {
   useEffect(() => {
     setSettings(getDefaultSettings(activeFestival));
     setTeams([]);
-    setCategories([]);
+    setRawCategories([]);
     setPrograms([]);
     setStudents([]);
     setRegistrations([]);
@@ -203,7 +210,7 @@ export default function ResultsCertificatesPage() {
     const u3 = subscribePublicCollection(
       activeFestival,
       "categories",
-      (rows) => setCategories(sortCategoriesZoneFirst(rows)),
+      setRawCategories,
       50,
       onSubErr,
     );
@@ -268,8 +275,9 @@ export default function ResultsCertificatesPage() {
         festivalId: activeFestival,
         scopeMode: awardScopeMode,
         selectedZones: awardSelectedZones,
+        availableZones: zonesList,
       }),
-    [topScorers, activeFestival, awardScopeMode, awardSelectedZones],
+    [topScorers, activeFestival, awardScopeMode, awardSelectedZones, zonesList],
   );
 
   const scopedPrograms = useMemo(() => {
@@ -743,6 +751,7 @@ export default function ResultsCertificatesPage() {
               awardScopeMode={awardScopeMode}
               onScopeModeChange={setAwardScopeMode}
               awardSelectedZones={awardSelectedZones}
+              availableZones={zonesList}
               onToggleZone={toggleAwardZone}
               showResetButton={isCustomScope}
               onResetDefault={resetAwardScope}
@@ -880,6 +889,7 @@ export default function ResultsCertificatesPage() {
                           festivalId: activeFestival,
                           scopeMode: awardScopeMode,
                           selectedZones: awardSelectedZones,
+                          availableZones: zonesList,
                         },
                       ),
                     "Category & Scorers PDF",
@@ -1218,6 +1228,7 @@ export default function ResultsCertificatesPage() {
                         programsMap,
                         teamsMap,
                         catsMap,
+                        settings,
                       ),
                     "Boys Programs Excel",
                   )
@@ -1265,6 +1276,7 @@ export default function ResultsCertificatesPage() {
                             programsMap,
                             teamsMap,
                             catsMap,
+                            settings,
                           ),
                         "Girls Programs Excel",
                       )

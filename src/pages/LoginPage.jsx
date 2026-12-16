@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   Clock3,
   Mail,
+  Play,
   Send,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   XCircle,
 } from "lucide-react";
@@ -25,6 +27,12 @@ import {
   submitAdminRequest,
 } from "../lib/festivalService.js";
 import { FESTIVAL_HOST } from "../lib/festivalExports.js";
+import {
+  dispatchLoadingEffectReplay,
+  normalizeLoadingEffectConfig,
+  readAdminLoginLoadingMode,
+  writeAdminLoginLoadingMode,
+} from "../lib/entranceSequence.ts";
 
 export default function LoginPage() {
   const {
@@ -50,6 +58,9 @@ export default function LoginPage() {
   const [requestSubmitting, setRequestSubmitting] = useState(false);
   const [requestSentSuccess, setRequestSentSuccess] = useState(false);
   const [emailDispatchState, setEmailDispatchState] = useState(null);
+  const [loginLoadingMode, setLoginLoadingMode] = useState(() =>
+    readAdminLoginLoadingMode(),
+  );
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -441,7 +452,69 @@ export default function LoginPage() {
             </div>
           )}
 
-          <p className="mt-5 text-[11px] text-[var(--color-ink-soft)]">
+          {(() => {
+            const globalCfg = normalizeLoadingEffectConfig(settings);
+            const autoLabel =
+              globalCfg.enabled && globalCfg.showOnAdminLogin ? "On" : "Off";
+            return (
+              <div className="mt-6 border-t border-[var(--color-line)] pt-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                    <span className="text-xs font-semibold text-[var(--color-ink)]">
+                      Admin Login Loading Effect
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      role="group"
+                      aria-label="Admin login loading effect mode"
+                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-input p-0.5"
+                    >
+                      {[
+                        { id: "auto", label: `Auto (${autoLabel})` },
+                        { id: "on", label: "On" },
+                        { id: "off", label: "Off" },
+                      ].map((opt) => {
+                        const active = loginLoadingMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              const next = writeAdminLoginLoadingMode(opt.id);
+                              setLoginLoadingMode(next);
+                            }}
+                            className={`min-h-[30px] rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                              active
+                                ? "liquid-glass-pill-active"
+                                : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dispatchLoadingEffectReplay(globalCfg)}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg liquid-glass-input px-3 py-1 text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                    >
+                      <Play className="h-3 w-3" />
+                      <span>Preview</span>
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[var(--color-ink-soft)]">
+                  Control whether the blur loading animation plays on this admin login page, or preview it anytime. Global blur and duration can be edited inside Admin Settings after sign-in.
+                </p>
+              </div>
+            );
+          })()}
+
+          <p className="mt-4 text-[11px] text-[var(--color-ink-soft)]">
             Protected administration endpoint · Verified Google accounts only
           </p>
         </div>

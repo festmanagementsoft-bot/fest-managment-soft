@@ -5,6 +5,7 @@ import {
   formatOrdinal,
   formatPoints,
   getZoneSeriesBaseFromZoneType,
+  resolveFestivalZones,
   sortCategoriesZoneFirst,
   sortStudentsZoneClassOrder,
 } from "./festivalService.js";
@@ -1871,13 +1872,17 @@ export async function exportChestNumberRosterPdf(
   groupBy = "category",
 ) {
   const { institute, festival, academicYear } = getSettingsMeta(settings);
+  const zonesList = resolveFestivalZones(settings);
 
   const zoneRank = (zt) => {
-    if (zt === "Zero" || zt === "Zero Ground Zone") return 0;
-    if (zt === "Ground") return 1;
-    if (zt === "Mid" || zt === "Age Group") return 2;
-    if (zt === "High" || zt === "General") return 3;
-    return 4;
+    const clean = String(zt || "").trim();
+    const directIdx = zonesList.indexOf(clean);
+    if (directIdx !== -1) return directIdx;
+    if (clean === "Zero" || clean === "Zero Ground Zone") return 0;
+    if (clean === "Ground") return 1;
+    if (clean === "Mid" || clean === "Age Group") return 2;
+    if (clean === "High" || clean === "General") return 3;
+    return zonesList.length + 1;
   };
 
   const groups = new Map();
@@ -1904,7 +1909,7 @@ export async function exportChestNumberRosterPdf(
   const categoriesList = Array.from(catsMap?.values() || []);
   const sections = orderedEntries
     .map(({ label: groupLabel, list }) => {
-      const sorted = sortStudentsZoneClassOrder(list, categoriesList);
+      const sorted = sortStudentsZoneClassOrder(list, categoriesList, zonesList);
       const rows = sorted
         .map((s, idx) => {
           const team = teamsMap?.get(s.teamId);
@@ -2424,7 +2429,8 @@ export async function exportTeamZoneClassRosterPdf(
 ) {
   const isPrathibothsava = festivalId === "prathibothsava";
   const { institute, festival, academicYear } = getSettingsMeta(settings);
-  const orderedCats = sortCategoriesZoneFirst(categories || []);
+  const zonesList = resolveFestivalZones(settings);
+  const orderedCats = sortCategoriesZoneFirst(categories || [], zonesList);
   const progsByStudent = buildProgramsByStudentMap(registrations, programsMap);
 
   const teamsToExport =
@@ -2437,13 +2443,14 @@ export async function exportTeamZoneClassRosterPdf(
     const teamStudents = sortStudentsZoneClassOrder(
       students.filter((s) => s.teamId === team.id),
       orderedCats,
+      zonesList,
     );
 
     const zoneSections = orderedCats
       .map((cat) => {
         const zoneStudents = teamStudents.filter((s) => s.categoryId === cat.id);
         if (zoneStudents.length === 0) return "";
-        const seriesBase = getZoneSeriesBaseFromZoneType(cat.zoneType);
+        const seriesBase = getZoneSeriesBaseFromZoneType(cat.zoneType, zonesList);
         const seriesLabel = seriesBase ? `${seriesBase}s Series` : "";
 
         const rows = zoneStudents
@@ -2497,7 +2504,7 @@ export async function exportTeamZoneClassRosterPdf(
           institute,
           academicYear,
           title: `${team.name} — Complete Zone & Class Roster`,
-          subtitle: `${festival} · Ordered Zero → Ground → Mid → High (Class 1–12)${leadersLine ? ` · ${leadersLine}` : ""}`,
+          subtitle: `${festival} · Ordered ${zonesList.join(" → ")} (Class 1–12)${leadersLine ? ` · ${leadersLine}` : ""}`,
           metaRight: `${teamStudents.length} Participants`,
         })}
         ${zoneSections || `<p style="text-align:center;color:#4B5563;padding:20px;">No participants assigned to ${escapeHtml(team.name)} yet.</p>`}
@@ -2537,11 +2544,13 @@ export async function exportGenderParticipationPdf(
   const progsByStudent = buildProgramsByStudentMap(registrations, programsMap);
 
   const categoriesList = Array.from(catsMap?.values() || []);
+  const zonesList = resolveFestivalZones(settings);
   const filtered = sortStudentsZoneClassOrder(
     students.filter(
       (s) => (s.gender || "Boys").toLowerCase() === cleanGender.toLowerCase(),
     ),
     categoriesList,
+    zonesList,
   );
 
   const rows = filtered
@@ -2596,17 +2605,20 @@ export async function exportGenderParticipationExcel(
   programsMap = new Map(),
   teamsMap = new Map(),
   catsMap = new Map(),
+  settings = null,
 ) {
   const cleanGender =
     String(genderTarget).toLowerCase() === "girls" ? "Girls" : "Boys";
   const progsByStudent = buildProgramsByStudentMap(registrations, programsMap);
 
   const categoriesList = Array.from(catsMap?.values() || []);
+  const zonesList = resolveFestivalZones(settings);
   const filtered = sortStudentsZoneClassOrder(
     students.filter(
       (s) => (s.gender || "Boys").toLowerCase() === cleanGender.toLowerCase(),
     ),
     categoriesList,
+    zonesList,
   );
 
   const rows = filtered.map((s) => {

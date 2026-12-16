@@ -34,6 +34,7 @@ import {
   getDefaultSettings,
   listCollectionOnce,
   reorderStudentInGroup,
+  resolveFestivalZones,
   saveStudent,
   sortCategoriesZoneFirst,
   sortStudentsZoneClassOrder,
@@ -67,7 +68,7 @@ export default function StudentsPortalPage() {
     getDefaultSettings(activeFestival),
   );
   const [teams, setTeams] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [rawCategories, setRawCategories] = useState([]);
   const [students, setStudents] = useState([]);
   const [programs, setPrograms] = useState([]);
   const [registrations, setRegistrations] = useState([]);
@@ -109,7 +110,7 @@ export default function StudentsPortalPage() {
   useEffect(() => {
     setSettings(getDefaultSettings(activeFestival));
     setTeams([]);
-    setCategories([]);
+    setRawCategories([]);
     setStudents([]);
     setPrograms([]);
     setRegistrations([]);
@@ -129,7 +130,7 @@ export default function StudentsPortalPage() {
     const u3 = subscribePublicCollection(
       activeFestival,
       "categories",
-      (rows) => setCategories(sortCategoriesZoneFirst(rows)),
+      setRawCategories,
       50,
       onSubErr,
     );
@@ -149,6 +150,23 @@ export default function StudentsPortalPage() {
     };
   }, [activeFestival, loadStudents]);
 
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+
+  const categories = useMemo(
+    () => sortCategoriesZoneFirst(rawCategories, zonesList),
+    [rawCategories, zonesList],
+  );
+
+  const seriesSummary = useMemo(
+    () => zonesList.map((z, i) => `${z}: ${(i + 1) * 100}s`).join(" · "),
+    [zonesList],
+  );
+
+  const seriesSummaryCompact = useMemo(
+    () => zonesList.map((z, i) => `${z} (${(i + 1) * 100}s)`).join(", "),
+    [zonesList],
+  );
+
   const teamsMap = useMemo(
     () => new Map(teams.map((t) => [t.id, t])),
     [teams],
@@ -163,8 +181,8 @@ export default function StudentsPortalPage() {
   );
 
   const orderedStudents = useMemo(
-    () => sortStudentsZoneClassOrder(students, categories),
-    [students, categories],
+    () => sortStudentsZoneClassOrder(students, categories, zonesList),
+    [students, categories, zonesList],
   );
 
   const filteredStudents = useMemo(() => {
@@ -199,8 +217,8 @@ export default function StudentsPortalPage() {
 
   const selectedSeriesBase = useMemo(() => {
     const cid = form.categoryId || categories[0]?.id;
-    return cid ? getCategorySeriesBase(cid, categories) : 100;
-  }, [form.categoryId, categories]);
+    return cid ? getCategorySeriesBase(cid, categories, zonesList) : 100;
+  }, [form.categoryId, categories, zonesList]);
 
   const generateNextChestNo = () => {
     const targetCategoryId = form.categoryId || categories[0]?.id || "";
@@ -209,6 +227,7 @@ export default function StudentsPortalPage() {
       students,
       categories,
       excludeStudentId: editing ? form.id : "",
+      zonesList,
     });
     setForm((prev) => ({
       ...prev,
@@ -229,6 +248,7 @@ export default function StudentsPortalPage() {
         categories,
         studentId,
         direction,
+        zonesList,
       );
       if (moved) {
         setStatusMsg(`Student moved ${direction} within the same Zone & Class.`);
@@ -280,10 +300,11 @@ export default function StudentsPortalPage() {
           activeFestival,
           students,
           categories,
+          zonesList,
         );
         setStatusMsg(
           updatedCount > 0
-            ? `Aligned ${updatedCount} chest numbers (Zero 100s · Ground 200s · Mid 300s · High 400s, class-wise).`
+            ? `Aligned ${updatedCount} chest numbers (${seriesSummary}, class-wise).`
             : "All chest numbers are already aligned by Zone & Class.",
         );
         await loadStudents();
@@ -442,8 +463,7 @@ export default function StudentsPortalPage() {
               setConfirmState({
                 type: "alignAll",
                 title: "Align All Chest Numbers by Zone & Class?",
-                message:
-                  "This renumbers all students sequentially inside Zero (100s), Ground (200s), Mid (300s), and High (400s) ordered by Class 1–12. Already-aligned numbers remain unchanged.",
+                message: `This renumbers all students sequentially inside ${seriesSummaryCompact} ordered by Class 1–12. Already-aligned numbers remain unchanged.`,
                 confirmLabel: "Align Chest Numbers",
                 variant: "primary",
               })
@@ -711,6 +731,7 @@ export default function StudentsPortalPage() {
                   programsMap,
                   teamsMap,
                   catsMap,
+                  settings,
                 )
               }
               className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
@@ -750,6 +771,7 @@ export default function StudentsPortalPage() {
                       programsMap,
                       teamsMap,
                       catsMap,
+                      settings,
                     )
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
@@ -765,7 +787,7 @@ export default function StudentsPortalPage() {
 
       <AdminPageGuide
         stepLabel="Step 2 · Students & Chest Numbers"
-        summary="Every participant needs a student record (Class 1 – Class 12) and Zone-aligned chest number (Zero 100s, Ground 200s, Mid 300s, High 400s)."
+        summary={`Every participant needs a student record (Class 1 – Class 12) and Zone-aligned chest number (${seriesSummaryCompact}).`}
         tips={[
           "Select Class 1–12 and tap Auto-assign or Align All Chest Nos to assign Zone chest numbers sequentially.",
           "Use the Up / Down arrows on any row to reorder students inside the same Zone & Class if there is a misalignment.",
@@ -830,7 +852,7 @@ export default function StudentsPortalPage() {
               className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
             />
             <p className="mt-1 text-[10px] text-[var(--color-ink-soft)]">
-              Zero: 100s · Ground: 200s · Mid: 300s · High: 400s
+              {seriesSummary}
             </p>
           </div>
 

@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { X } from "lucide-react";
 import { useAuth } from "../lib/authContext.jsx";
 import {
+  getCachedSettings,
   getDefaultSettings,
   subscribeLogos,
   subscribeSettings,
@@ -9,37 +12,120 @@ import { safeImageSource } from "../lib/securityFirewall.js";
 import {
   buildTearClipPolygons,
   ENTRANCE_TIMING,
+  isAdminLoginRoute,
+  LOADING_EFFECT_CHANGE_EVENT,
+  LOADING_EFFECT_REPLAY_EVENT,
+  normalizeLoadingEffectConfig,
+  readAdminLoginLoadingMode,
+  readCachedLoadingEffectConfig,
   SEAM_FRACTURE_POINTS,
+  shouldShowLoadingEffect,
 } from "../lib/entranceSequence.ts";
 
 export default function LiquidGlassEntrance({ onPhaseChange }) {
   const { activeFestival } = useAuth();
+  const location = useLocation();
   const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
+    getCachedSettings(activeFestival) || getDefaultSettings(activeFestival),
   );
   const [logos, setLogos] = useState([]);
   const [brokenIds, setBrokenIds] = useState({});
+  const [previewConfig, setPreviewConfig] = useState(null);
+  const [replayCount, setReplayCount] = useState(0);
 
   const [phase, setPhase] = useState(() => {
     if (typeof window === "undefined") return "done";
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    const params = new URLSearchParams(window.location.search);
-    if (reduced || params.get("nointro") === "1") return "done";
-    return "assemble";
+    const show = shouldShowLoadingEffect({
+      pathname: window.location.pathname,
+      search: window.location.search,
+      reducedMotion: Boolean(reduced),
+      config: readCachedLoadingEffectConfig(),
+      localAdminLoginMode: readAdminLoginLoadingMode(),
+    });
+    return show ? "assemble" : "done";
   });
 
+  const isVisible = phase !== "done";
+  const settingsRef = useRef(settings);
+  const previewConfigRef = useRef(previewConfig);
+  const locationRef = useRef(location);
+
   useEffect(() => {
-    if (phase === "done") return undefined;
-    setSettings(getDefaultSettings(activeFestival));
-    setLogos([]);
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    previewConfigRef.current = previewConfig;
+  }, [previewConfig]);
+
+  useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
+
+  useEffect(() => {
+    const onConfigChange = () => {
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const show = shouldShowLoadingEffect({
+        pathname: locationRef.current.pathname,
+        search: locationRef.current.search,
+        reducedMotion: Boolean(reduced),
+        config: normalizeLoadingEffectConfig(settingsRef.current),
+        localAdminLoginMode: readAdminLoginLoadingMode(),
+      });
+      if (!show && !previewConfigRef.current) {
+        setPhase("done");
+      }
+    };
+
+    const onReplay = (event) => {
+      setPreviewConfig(event?.detail || null);
+      setReplayCount((c) => c + 1);
+      setPhase("assemble");
+    };
+
+    window.addEventListener(LOADING_EFFECT_CHANGE_EVENT, onConfigChange);
+    window.addEventListener(LOADING_EFFECT_REPLAY_EVENT, onReplay);
+    return () => {
+      window.removeEventListener(LOADING_EFFECT_CHANGE_EVENT, onConfigChange);
+      window.removeEventListener(LOADING_EFFECT_REPLAY_EVENT, onReplay);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) return undefined;
     setBrokenIds({});
-    const u1 = subscribeSettings(activeFestival, setSettings, () => {});
+    const u1 = subscribeSettings(
+      activeFestival,
+      (nextSettings) => {
+        setSettings(nextSettings);
+        if (!previewConfigRef.current) {
+          const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+          const show = shouldShowLoadingEffect({
+            pathname: locationRef.current.pathname,
+            search: locationRef.current.search,
+            reducedMotion: Boolean(reduced),
+            config: normalizeLoadingEffectConfig(nextSettings),
+            localAdminLoginMode: readAdminLoginLoadingMode(),
+          });
+          if (!show) {
+            setPhase("done");
+          }
+        }
+      },
+      () => {},
+    );
     const u2 = subscribeLogos(activeFestival, setLogos, () => {});
     return () => {
       u1();
       u2();
     };
-  }, [activeFestival, phase]);
+  }, [activeFestival, isVisible]);
+
+  const activeConfig = useMemo(
+    () => previewConfig || normalizeLoadingEffectConfig(settings),
+    [previewConfig, settings],
+  );
 
   const clipGeo = useMemo(
     () => buildTearClipPolygons(SEAM_FRACTURE_POINTS),
@@ -56,23 +142,33 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
     if (phase === "assemble") {
       const tearTimer = setTimeout(() => {
         setPhase("tear");
-      }, ENTRANCE_TIMING.assembleMs);
+      }, activeConfig.assembleMs);
       return () => clearTimeout(tearTimer);
     }
 
     if (phase === "tear") {
       const doneTimer = setTimeout(() => {
+        setPreviewConfig(null);
         setPhase("done");
       }, ENTRANCE_TIMING.tearMs);
       return () => clearTimeout(doneTimer);
     }
 
     return undefined;
-  }, [phase]);
+  }, [phase, activeConfig.assembleMs, replayCount]);
 
   if (phase === "done") return null;
 
   const isTearing = phase === "tear";
+  const onAdminLogin = isAdminLoginRoute(location.pathname);
+  const blurFilter =
+    activeConfig.blurPx > 0
+      ? `blur(${activeConfig.blurPx}px) saturate(160%)`
+      : "blur(0px)";
+  const curtainBlurStyle = {
+    backdropFilter: blurFilter,
+    WebkitBackdropFilter: blurFilter,
+  };
   const primaryCustomLogo = !brokenIds.main
     ? safeImageSource(settings?.logoUrl)
     : "";
@@ -94,16 +190,33 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
 
   return (
     <div
+      key={replayCount}
       data-testid="liquid-glass-entrance"
       data-phase={phase}
       aria-hidden={isTearing}
       className="no-print fixed inset-0 z-50 overflow-hidden pointer-events-auto"
     >
+      {(onAdminLogin || Boolean(previewConfig)) && !isTearing && (
+        <button
+          type="button"
+          onClick={() => {
+            setPreviewConfig(null);
+            setPhase("done");
+          }}
+          aria-label="Skip loading effect"
+          className="fixed right-4 top-4 z-30 inline-flex min-h-[36px] items-center gap-1.5 rounded-full liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-sky-950)] hover:border-[var(--color-sky-700)]"
+        >
+          <X className="h-3.5 w-3.5" />
+          <span>Skip</span>
+        </button>
+      )}
+
       {!isTearing ? (
         /* Unbroken Seamless Liquid Glass Curtain during Logo Assembly (No Crack Visible Yet) */
         <div
           data-testid="entrance-solid-curtain"
           className="liquid-entrance-curtain fixed inset-0"
+          style={curtainBlurStyle}
         />
       ) : (
         <>
@@ -112,6 +225,7 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
             data-testid="entrance-tear-left"
             className="liquid-entrance-curtain entrance-curtain-left fixed inset-0"
             style={{
+              ...curtainBlurStyle,
               clipPath: clipGeo.leftPolygon,
               WebkitClipPath: clipGeo.leftPolygon,
             }}
@@ -144,6 +258,7 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
             data-testid="entrance-tear-right"
             className="liquid-entrance-curtain entrance-curtain-right fixed inset-0"
             style={{
+              ...curtainBlurStyle,
               clipPath: clipGeo.rightPolygon,
               WebkitClipPath: clipGeo.rightPolygon,
             }}
@@ -400,12 +515,15 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
           </p>
         </div>
 
-        {/* Refractive Progress Filament (No Skip Button) */}
+        {/* Refractive Progress Filament */}
         <div
           aria-hidden="true"
           className="h-1 w-44 overflow-hidden rounded-full bg-white/25 dark:bg-white/10"
         >
-          <div className="entrance-progress-bar h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-500" />
+          <div
+            className="entrance-progress-bar h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-500"
+            style={{ animationDuration: `${activeConfig.assembleMs}ms` }}
+          />
         </div>
       </div>
     </div>

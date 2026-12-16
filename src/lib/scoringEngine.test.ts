@@ -6,6 +6,8 @@ import {
   computeStarAndPenAwards,
   computeTeamLeaderboard,
   computeTopScorers,
+  formatAwardScopeLabel,
+  resolveFestivalZones,
 } from "./scoringEngine.js";
 
 test("computeGradeFromScore applies percentage thresholds correctly", () => {
@@ -162,4 +164,59 @@ test("computeTeamLeaderboard aggregates bonus/deduction points and sorts by poin
   assert.equal(board[0].totalPoints, 9);
   assert.equal(board[1].id, "t1");
   assert.equal(board[1].totalPoints, 9);
+});
+
+test("resolveFestivalZones deduplicates, strips General, and falls back when empty", () => {
+  assert.deepEqual(resolveFestivalZones(null), ["Zero", "Ground", "Mid", "High"]);
+  assert.deepEqual(resolveFestivalZones({ zones: [] }), ["Zero", "Ground", "Mid", "High"]);
+  assert.deepEqual(
+    resolveFestivalZones({
+      zones: ["  Kids  ", "kids", "General", "Junior", "Super"],
+    }),
+    ["Kids", "Junior", "Super"],
+  );
+});
+
+test("computeStarAndPenAwards and formatAwardScopeLabel respect custom zones", () => {
+  const customZones = ["Sub Junior", "Junior", "Senior", "Super"];
+  assert.equal(
+    formatAwardScopeLabel("zone", ["Sub Junior", "Senior"], customZones),
+    "Sub Junior / Senior Zone Only",
+  );
+  assert.equal(
+    formatAwardScopeLabel("zone", customZones, customZones),
+    "All Zones Only (No General)",
+  );
+
+  const scorers = [
+    {
+      key: "401",
+      name: "Yusuf",
+      chestNo: "401",
+      teamName: "Badr",
+      gender: "Boys",
+      programs: [
+        { programName: "Speech", zoneType: "Super", stageZone: "Stage", points: 10, rawScore: 93 },
+      ],
+    },
+    {
+      key: "201",
+      name: "Adil",
+      chestNo: "201",
+      teamName: "Uhud",
+      gender: "Boys",
+      programs: [
+        { programName: "Song", zoneType: "Junior", stageZone: "Stage", points: 15, rawScore: 95 },
+      ],
+    },
+  ];
+
+  const scoped = computeStarAndPenAwards(scorers, {
+    festivalId: "jashne_rabeeh",
+    scopeMode: "zone",
+    selectedZones: ["Super"],
+    availableZones: customZones,
+  });
+  assert.equal(scoped.star.winner.name, "Yusuf");
+  assert.equal(scoped.scopeLabel, "Super Zone Only");
 });

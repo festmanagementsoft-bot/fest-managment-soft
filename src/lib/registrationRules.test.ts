@@ -6,6 +6,7 @@ import {
   getNextAvailableCodeLetter,
   indexToCodeLetter,
   normalizeProgramMaxParticipantsPerTeam,
+  resolveStudentZone,
   resolveTeamEntryCap,
   validateTeamRegistration,
 } from "./registrationRules.js";
@@ -163,5 +164,31 @@ test("Eligible students respect Boys-only Prathibothsava & General eligibleZones
       ["s2", false],
       ["s3", false],
     ],
+  );
+});
+
+test("resolveStudentZone & getEligibleStudentsForProgram support custom zone names", () => {
+  const customCats = new Map([
+    ["cat_super", { id: "cat_super", name: "Super Boys", zoneType: "Super" }],
+    ["cat_sub", { id: "cat_sub", name: "Sub Junior", zoneType: "Sub Junior" }],
+  ]);
+  assert.equal(resolveStudentZone(customCats.get("cat_super")), "Super");
+  assert.equal(resolveStudentZone(customCats.get("cat_sub")), "Sub Junior");
+
+  const customStudents = [
+    { id: "c1", name: "Tariq", chestNo: "501", teamId: "t1", categoryId: "cat_super", gender: "Boys" },
+    { id: "c2", name: "Rizwan", chestNo: "101", teamId: "t1", categoryId: "cat_sub", gender: "Boys" },
+  ];
+  const eligible = getEligibleStudentsForProgram({
+    festivalId: "jashne_rabeeh",
+    program: { id: "p_cust", type: "general", categoryId: "general", eligibleZones: ["Super"], gender: "Mixed" },
+    students: customStudents,
+    categoriesMap: customCats,
+    teamId: "t1",
+    existingRegistrations: [],
+  });
+  assert.deepEqual(
+    eligible.map((s) => s.id),
+    ["c1"],
   );
 });

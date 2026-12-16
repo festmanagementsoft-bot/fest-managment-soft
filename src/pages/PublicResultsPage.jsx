@@ -27,12 +27,12 @@ import {
   getCachedPublicCollection,
   getCachedPublishedResults,
   getCachedSettings,
+  resolveFestivalZones,
   sortCategoriesZoneFirst,
   subscribeLogos,
   subscribePublicCollection,
   subscribePublishedResults,
   subscribeSettings,
-  ZONE_TYPES,
 } from "../lib/festivalService.js";
 import { exportResultsSummaryPdf } from "../lib/festivalExports.js";
 
@@ -47,10 +47,8 @@ export default function PublicResultsPage() {
   const [teams, setTeams] = useState(() =>
     getCachedPublicCollection(activeFestival, "teams", 50),
   );
-  const [categories, setCategories] = useState(() =>
-    sortCategoriesZoneFirst(
-      getCachedPublicCollection(activeFestival, "categories", 50),
-    ),
+  const [rawCategories, setRawCategories] = useState(() =>
+    getCachedPublicCollection(activeFestival, "categories", 50),
   );
   const [programs, setPrograms] = useState(() =>
     getCachedPublicCollection(activeFestival, "programs", 250),
@@ -87,10 +85,8 @@ export default function PublicResultsPage() {
     setSettings(getCachedSettings(activeFestival));
     setLogos(getCachedLogos(activeFestival));
     setTeams(getCachedPublicCollection(activeFestival, "teams", 50));
-    setCategories(
-      sortCategoriesZoneFirst(
-        getCachedPublicCollection(activeFestival, "categories", 50),
-      ),
+    setRawCategories(
+      getCachedPublicCollection(activeFestival, "categories", 50),
     );
     setPrograms(getCachedPublicCollection(activeFestival, "programs", 250));
     setResults(cachedResults.items);
@@ -119,7 +115,7 @@ export default function PublicResultsPage() {
     const u3 = subscribePublicCollection(
       activeFestival,
       "categories",
-      (rows) => setCategories(sortCategoriesZoneFirst(rows)),
+      setRawCategories,
       50,
       onSubError,
     );
@@ -151,6 +147,13 @@ export default function PublicResultsPage() {
     };
   }, [activeFestival, retryToken]);
 
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+
+  const categories = useMemo(
+    () => sortCategoriesZoneFirst(rawCategories, zonesList),
+    [rawCategories, zonesList],
+  );
+
   const leaderboard = useMemo(
     () => computeTeamLeaderboard(teams, results),
     [teams, results],
@@ -166,7 +169,7 @@ export default function PublicResultsPage() {
     Array.isArray(settings?.awardSelectedZones) &&
     settings.awardSelectedZones.length > 0
       ? settings.awardSelectedZones
-      : ZONE_TYPES;
+      : zonesList;
 
   // Always compute Boys & Girls leaders for the public Star & Pen top-3 card (no "All" option)
   const publicStarAndPen = useMemo(
@@ -175,8 +178,9 @@ export default function PublicResultsPage() {
         festivalId: "jashne_rabeeh",
         scopeMode: awardScopeMode,
         selectedZones: awardSelectedZones,
+        availableZones: zonesList,
       }),
-    [allScorers, awardScopeMode, awardSelectedZones],
+    [allScorers, awardScopeMode, awardSelectedZones, zonesList],
   );
 
   const wingScorers = useMemo(() => {

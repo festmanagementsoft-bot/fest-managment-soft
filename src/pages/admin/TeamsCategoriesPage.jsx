@@ -1,5 +1,16 @@
-import { useEffect, useState } from "react";
-import { Layers, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Layers,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
@@ -9,13 +20,19 @@ import {
 } from "../../components/UiPrimitives.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
-  ZONE_TYPES,
+  addFestivalZone,
   deleteCategory,
+  deleteFestivalZone,
   deleteTeam,
+  getDefaultSettings,
+  renameFestivalZone,
+  reorderFestivalZone,
+  resolveFestivalZones,
   saveCategory,
   saveTeam,
   sortCategoriesZoneFirst,
   subscribePublicCollection,
+  subscribeSettings,
 } from "../../lib/festivalService.js";
 
 const EMPTY_TEAM = {
@@ -33,50 +50,149 @@ const EMPTY_TEAM = {
 
 const EMPTY_CAT = {
   id: "",
-  zoneType: "Zero",
+  zoneType: "",
   classes: "",
 };
 
 export default function TeamsCategoriesPage() {
   const { activeFestival } = useAuth();
   const isPrathibothsava = activeFestival === "prathibothsava";
+  const [settings, setSettings] = useState(() =>
+    getDefaultSettings(activeFestival),
+  );
   const [teams, setTeams] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [rawCategories, setRawCategories] = useState([]);
   const [teamForm, setTeamForm] = useState(EMPTY_TEAM);
   const [catForm, setCatForm] = useState(EMPTY_CAT);
   const [editingTeam, setEditingTeam] = useState(false);
   const [editingCat, setEditingCat] = useState(false);
+
+  const [newZoneName, setNewZoneName] = useState("");
+  const [renamingZone, setRenamingZone] = useState("");
+  const [renameValue, setRenameValue] = useState("");
+  const [zoneBusy, setZoneBusy] = useState(false);
+
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
+    setSettings(getDefaultSettings(activeFestival));
     setTeams([]);
-    setCategories([]);
+    setRawCategories([]);
     setTeamForm(EMPTY_TEAM);
     setCatForm(EMPTY_CAT);
     setEditingTeam(false);
     setEditingCat(false);
+    setNewZoneName("");
+    setRenamingZone("");
+    setRenameValue("");
     setStatusMsg("");
     setErrorMsg("");
 
     const onSubErr = (err) => {
       if (err?.message) setErrorMsg(err.message);
     };
+    const u0 = subscribeSettings(activeFestival, setSettings, onSubErr);
     const u1 = subscribePublicCollection(activeFestival, "teams", setTeams, 50, onSubErr);
     const u2 = subscribePublicCollection(
       activeFestival,
       "categories",
-      (rows) => setCategories(sortCategoriesZoneFirst(rows)),
+      setRawCategories,
       50,
       onSubErr,
     );
     return () => {
+      u0();
       u1();
       u2();
     };
   }, [activeFestival]);
+
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+
+  const categories = useMemo(
+    () => sortCategoriesZoneFirst(rawCategories, zonesList),
+    [rawCategories, zonesList],
+  );
+
+  const categoryZoneOptions = useMemo(() => {
+    const base = [...zonesList];
+    if (
+      editingCat &&
+      catForm.zoneType &&
+      catForm.zoneType.toLowerCase() !== "general" &&
+      !base.includes(catForm.zoneType)
+    ) {
+      base.push(catForm.zoneType);
+    }
+    return base;
+  }, [zonesList, editingCat, catForm.zoneType]);
+
+  const effectiveCatZone = catForm.zoneType || zonesList[0] || "Zero";
+
+  const handleAddZone = async (e) => {
+    e.preventDefault();
+    if (zoneBusy) return;
+    setStatusMsg("");
+    setErrorMsg("");
+    setZoneBusy(true);
+    try {
+      const added = await addFestivalZone(activeFestival, newZoneName, settings);
+      setNewZoneName("");
+      setStatusMsg(`Zone "${added}" added.`);
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to add zone.");
+    } finally {
+      setZoneBusy(false);
+    }
+  };
+
+  const handleConfirmRenameZone = async (e, oldName) => {
+    e.preventDefault();
+    if (zoneBusy) return;
+    setStatusMsg("");
+    setErrorMsg("");
+    setZoneBusy(true);
+    try {
+      const { newName, updatedCount } = await renameFestivalZone(
+        activeFestival,
+        oldName,
+        renameValue,
+        settings,
+      );
+      if (catForm.zoneType === oldName) {
+        setCatForm((prev) => ({ ...prev, zoneType: newName }));
+      }
+      setRenamingZone("");
+      setRenameValue("");
+      setStatusMsg(
+        updatedCount > 0
+          ? `Renamed zone "${oldName}" to "${newName}" and updated ${updatedCount} linked record${updatedCount === 1 ? "" : "s"}.`
+          : `Renamed zone "${oldName}" to "${newName}".`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to rename zone.");
+    } finally {
+      setZoneBusy(false);
+    }
+  };
+
+  const handleMoveZone = async (zoneName, direction) => {
+    if (zoneBusy) return;
+    setStatusMsg("");
+    setErrorMsg("");
+    setZoneBusy(true);
+    try {
+      await reorderFestivalZone(activeFestival, zoneName, direction, settings);
+      setStatusMsg(`Moved zone "${zoneName}" ${direction}.`);
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to reorder zone.");
+    } finally {
+      setZoneBusy(false);
+    }
+  };
 
   const handleSaveTeam = async (e) => {
     e.preventDefault();
@@ -100,9 +216,7 @@ export default function TeamsCategoriesPage() {
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const zone = ZONE_TYPES.includes(catForm.zoneType)
-        ? catForm.zoneType
-        : "Zero";
+      const zone = (catForm.zoneType || zonesList[0] || "Zero").trim();
       await saveCategory(
         activeFestival,
         catForm.id,
@@ -110,6 +224,7 @@ export default function TeamsCategoriesPage() {
           ...catForm,
           zoneType: zone,
           name: zone,
+          zones: zonesList,
         },
         !editingCat,
       );
@@ -141,6 +256,16 @@ export default function TeamsCategoriesPage() {
           setEditingCat(false);
         }
         setStatusMsg(`Category "${confirmTarget.label}" removed.`);
+      } else if (confirmTarget.kind === "zone") {
+        await deleteFestivalZone(activeFestival, confirmTarget.id, settings);
+        if (renamingZone === confirmTarget.id) {
+          setRenamingZone("");
+          setRenameValue("");
+        }
+        if (catForm.zoneType === confirmTarget.id) {
+          setCatForm((prev) => ({ ...prev, zoneType: "" }));
+        }
+        setStatusMsg(`Zone "${confirmTarget.label}" removed.`);
       }
       setConfirmTarget(null);
     } catch (err) {
@@ -151,17 +276,24 @@ export default function TeamsCategoriesPage() {
     }
   };
 
+  const confirmKindLabel =
+    confirmTarget?.kind === "team"
+      ? "Team"
+      : confirmTarget?.kind === "zone"
+        ? "Zone"
+        : "Category";
+
   return (
     <div className="space-y-8">
       <AdminPageGuide
-        stepLabel="Step 1 · Teams & Categories"
-        summary="Create competing teams with student leaders and Zone categories (Zero, Ground, Mid, High) first. Every student and program connects to these."
+        stepLabel="Step 1 · Teams, Zones & Categories"
+        summary="Create competing teams, customize your festival Zones (add, rename, reorder, or delete), and link Classes to each Zone category."
         tips={[
           isPrathibothsava
             ? "Add each team with its color and student leadership (Boys Team Leader and Boys Asst. Team Leader)."
             : "Add each team with its color and student leadership (Boys & Girls Team Leaders and Asst. Team Leaders).",
-          "Under Categories, select Zone Type (Zero, Ground, Mid, or High) and enter Classes Included.",
-          "When at least one team and category are saved, tap Next: 2. Students & ID Cards.",
+          "Customize Zones anytime—renaming a zone updates linked categories, programs, schedules, and results automatically.",
+          "Under Categories, select a Zone and enter Classes Included, then tap Next: 2. Students & ID Cards.",
         ]}
         nextTo="/admin/students"
         nextLabel="2. Students & ID Cards"
@@ -462,6 +594,186 @@ export default function TeamsCategoriesPage() {
         </LiquidGlassPanel>
       </section>
 
+      {/* ZONES MANAGEMENT SECTION */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 border-t border-[var(--color-line)] pt-8">
+        <LiquidGlassPanel
+          as="form"
+          onSubmit={handleAddZone}
+          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start"
+        >
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-[var(--color-sky-700)]" />
+            <h2 className="text-base font-bold">Add Zone</h2>
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-zone-name-input"
+              className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+            >
+              New Zone Name
+            </label>
+            <input
+              id="new-zone-name-input"
+              required
+              maxLength={40}
+              value={newZoneName}
+              onChange={(e) => setNewZoneName(e.target.value)}
+              placeholder="e.g. Sub-Junior, Senior..."
+              className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
+            />
+            <p className="mt-1.5 text-[11px] text-[var(--color-ink-soft)] leading-relaxed">
+              Zones determine chest number series (100s, 200s, 300s...) in order. Rename, reorder, or delete zones on the right.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={zoneBusy}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{zoneBusy ? "Saving..." : "Add Zone"}</span>
+          </button>
+        </LiquidGlassPanel>
+
+        <LiquidGlassPanel className="lg:col-span-8 rounded-2xl overflow-hidden self-start">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3.5">
+            <h3 className="text-sm font-bold">
+              Festival Zones ({zonesList.length})
+            </h3>
+            <span className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+              Add, rename, reorder, or remove zones
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
+                <tr>
+                  <th className="px-4 py-2.5">Chest Series</th>
+                  <th className="px-4 py-2.5">Zone Name</th>
+                  <th className="px-4 py-2.5">Linked Categories</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-line)]">
+                {zonesList.map((zone, idx) => {
+                  const isRenaming = renamingZone === zone;
+                  const linkedCount = rawCategories.filter(
+                    (c) => c.zoneType === zone || c.name === zone,
+                  ).length;
+                  return (
+                    <tr
+                      key={zone}
+                      className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono text-xs font-semibold tabular-nums text-[var(--color-ink-soft)]">
+                        {(idx + 1) * 100}s
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-[var(--color-sky-900)]">
+                        {isRenaming ? (
+                          <form
+                            onSubmit={(e) => handleConfirmRenameZone(e, zone)}
+                            className="flex items-center gap-1.5"
+                          >
+                            <input
+                              autoFocus
+                              required
+                              maxLength={40}
+                              aria-label={`New name for ${zone}`}
+                              value={renameValue}
+                              onChange={(e) => setRenameValue(e.target.value)}
+                              className="w-full max-w-[200px] rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold text-[var(--color-ink)]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={zoneBusy}
+                              aria-label={`Save rename for ${zone}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg liquid-glass-pill-active shrink-0"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={zoneBusy}
+                              onClick={() => {
+                                setRenamingZone("");
+                                setRenameValue("");
+                              }}
+                              aria-label="Cancel rename"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg liquid-glass-input text-[var(--color-ink-soft)] shrink-0"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </form>
+                        ) : (
+                          zone
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
+                        {linkedCount > 0
+                          ? `${linkedCount} categor${linkedCount === 1 ? "y" : "ies"}`
+                          : "Unassigned"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || zoneBusy}
+                            onClick={() => handleMoveZone(zone, "up")}
+                            aria-label={`Move ${zone} up`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-35"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === zonesList.length - 1 || zoneBusy}
+                            onClick={() => handleMoveZone(zone, "down")}
+                            aria-label={`Move ${zone} down`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-35"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={zoneBusy}
+                            onClick={() => {
+                              setRenamingZone(zone);
+                              setRenameValue(zone);
+                            }}
+                            aria-label={`Rename ${zone}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-40"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={zonesList.length <= 1 || zoneBusy}
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: "zone",
+                                id: zone,
+                                label: zone,
+                                linkedCount,
+                              })
+                            }
+                            aria-label={`Delete ${zone}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)] disabled:opacity-35"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </LiquidGlassPanel>
+      </section>
+
       {/* CATEGORIES SECTION */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 border-t border-[var(--color-line)] pt-8">
         <LiquidGlassPanel
@@ -475,17 +787,17 @@ export default function TeamsCategoriesPage() {
 
           <div>
             <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-              Zone Type
+              Zone Name
             </label>
             <select
               required
-              value={catForm.zoneType || "Zero"}
+              value={effectiveCatZone}
               onChange={(e) =>
                 setCatForm({ ...catForm, zoneType: e.target.value })
               }
               className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-semibold text-[var(--color-ink)]"
             >
-              {ZONE_TYPES.map((zt) => (
+              {categoryZoneOptions.map((zt) => (
                 <option key={zt} value={zt}>
                   {zt}
                 </option>
@@ -540,30 +852,22 @@ export default function TeamsCategoriesPage() {
             <EmptyState
               icon={Layers}
               title="No zone categories added yet"
-              description="Create Zero, Ground, Mid, and High zone categories on the left."
+              description="Link your Zones to classes on the left."
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
                   <tr>
-                    <th className="px-4 py-2.5">Zone Type</th>
+                    <th className="px-4 py-2.5">Zone</th>
                     <th className="px-4 py-2.5">Classes</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-line)]">
                   {categories.map((c) => {
-                    const zoneDisplay = ZONE_TYPES.includes(c.zoneType)
-                      ? c.zoneType
-                      : c.name || c.zoneType || "Zero";
-                    const editZone = ZONE_TYPES.includes(c.zoneType)
-                      ? c.zoneType
-                      : c.zoneType === "Zero Ground Zone"
-                        ? "Zero"
-                        : c.zoneType === "General"
-                          ? "High"
-                          : "Ground";
+                    const zoneDisplay =
+                      c.zoneType || c.name || zonesList[0] || "Zero";
                     return (
                       <tr
                         key={c.id}
@@ -582,7 +886,7 @@ export default function TeamsCategoriesPage() {
                               onClick={() => {
                                 setCatForm({
                                   id: c.id,
-                                  zoneType: editZone,
+                                  zoneType: zoneDisplay,
                                   classes: c.classes || "",
                                 });
                                 setEditingCat(true);
@@ -620,8 +924,12 @@ export default function TeamsCategoriesPage() {
 
       <ConfirmModal
         open={Boolean(confirmTarget)}
-        title={`Delete ${confirmTarget?.kind === "team" ? "Team" : "Category"} "${confirmTarget?.label || ""}"?`}
-        message="Existing student or program references to this record may need updating afterward. This cannot be undone."
+        title={`Delete ${confirmKindLabel} "${confirmTarget?.label || ""}"?`}
+        message={
+          confirmTarget?.kind === "zone" && confirmTarget?.linkedCount > 0
+            ? `${confirmTarget.linkedCount} existing categor${confirmTarget.linkedCount === 1 ? "y references" : "ies reference"} this zone. Deleting the zone removes it from dropdowns, while existing category records remain until edited or deleted.`
+            : "Existing student or program references to this record may need updating afterward. This cannot be undone."
+        }
         confirmLabel="Delete"
         variant="danger"
         busy={confirmBusy}

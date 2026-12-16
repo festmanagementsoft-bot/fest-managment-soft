@@ -25,12 +25,12 @@ import {
   formatPoints,
   getDefaultSettings,
   listCollectionOnce,
+  resolveFestivalZones,
   seedSampleFestivalData,
   subscribeLogos,
   subscribePublicCollection,
   subscribePublishedResults,
   subscribeSettings,
-  ZONE_TYPES,
 } from "../../lib/festivalService.js";
 import { exportResultsSummaryPdf } from "../../lib/festivalExports.js";
 
@@ -51,18 +51,21 @@ export default function OverviewPage() {
   const [seeding, setSeeding] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
   const [awardScopeMode, setAwardScopeMode] = useState("all");
-  const [awardSelectedZones, setAwardSelectedZones] = useState(() => [...ZONE_TYPES]);
+  const [awardSelectedZones, setAwardSelectedZones] = useState(() =>
+    resolveFestivalZones(settings),
+  );
 
   useEffect(() => {
     setAwardScopeMode(settings?.awardScopeMode || "all");
     const zones =
       Array.isArray(settings?.awardSelectedZones) &&
       settings.awardSelectedZones.length > 0
-        ? settings.awardSelectedZones
-        : [...ZONE_TYPES];
-    setAwardSelectedZones(zones);
-  }, [settings?.awardScopeMode, settings?.awardSelectedZones]);
+        ? settings.awardSelectedZones.filter((z) => zonesList.includes(z))
+        : zonesList;
+    setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
+  }, [settings?.awardScopeMode, settings?.awardSelectedZones, zonesList]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -70,7 +73,7 @@ export default function OverviewPage() {
         const next = prev.filter((z) => z !== zone);
         return next.length > 0 ? next : [zone];
       }
-      return ZONE_TYPES.filter((z) => prev.includes(z) || z === zone);
+      return zonesList.filter((z) => prev.includes(z) || z === zone);
     });
   };
 
@@ -79,9 +82,9 @@ export default function OverviewPage() {
     const zones =
       Array.isArray(settings?.awardSelectedZones) &&
       settings.awardSelectedZones.length > 0
-        ? settings.awardSelectedZones
-        : [...ZONE_TYPES];
-    setAwardSelectedZones(zones);
+        ? settings.awardSelectedZones.filter((z) => zonesList.includes(z))
+        : zonesList;
+    setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
   };
 
   const loadProtectedCounts = useCallback(async () => {
@@ -161,8 +164,9 @@ export default function OverviewPage() {
         festivalId: activeFestival,
         scopeMode: awardScopeMode,
         selectedZones: awardSelectedZones,
+        availableZones: zonesList,
       }),
-    [allScorers, activeFestival, awardScopeMode, awardSelectedZones],
+    [allScorers, activeFestival, awardScopeMode, awardSelectedZones, zonesList],
   );
 
   const maxPoints = useMemo(
@@ -181,8 +185,8 @@ export default function OverviewPage() {
   const workflowSteps = [
     {
       step: "Step 1",
-      title: "Teams & Zone Categories",
-      desc: "Create competing teams, student leaders, and Zone categories (Zero, Ground, Mid, High).",
+      title: "Teams, Zones & Categories",
+      desc: "Create competing teams, customize Zone names, and link classes to each Zone.",
       status:
         teams.length > 0 && categories.length > 0
           ? `${teams.length} teams · ${categories.length} categories`
@@ -553,6 +557,7 @@ export default function OverviewPage() {
             awardScopeMode={awardScopeMode}
             onScopeModeChange={setAwardScopeMode}
             awardSelectedZones={awardSelectedZones}
+            availableZones={zonesList}
             onToggleZone={toggleAwardZone}
             showResetButton
             onResetDefault={resetAwardScope}

@@ -21,7 +21,6 @@ import {
 import { useAuth } from "../../lib/authContext.jsx";
 import {
   STAGE_ZONES,
-  ZONE_TYPES,
   deleteProgram,
   deleteRegistration,
   generateShuffledCodeLetters,
@@ -31,9 +30,11 @@ import {
   getNextAvailableCodeLetter,
   listCollectionOnce,
   normalizeProgramMaxParticipantsPerTeam,
+  resolveFestivalZones,
   resolveTeamEntryCap,
   saveProgram,
   saveRegistration,
+  sortCategoriesZoneFirst,
   subscribePublicCollection,
   subscribeSettings,
   validateTeamRegistration,
@@ -46,20 +47,21 @@ import {
   exportProgramParticipationRegisterPdf,
 } from "../../lib/festivalExports.js";
 
-function makeEmptyProgram(festivalId = "jashne_rabeeh") {
+function makeEmptyProgram(festivalId = "jashne_rabeeh", zonesList = null) {
+  const activeZones = resolveFestivalZones(zonesList);
   return {
     id: "",
     name: "",
     code: "",
     type: "individual",
     categoryId: "",
-    zoneType: "Ground",
+    zoneType: activeZones[1] || activeZones[0] || "Ground",
     stageZone: "Stage",
     gender: "Mixed",
     stageName: "",
     scheduledTime: "",
     maxMarks: 100,
-    eligibleZones: [...ZONE_TYPES],
+    eligibleZones: [...activeZones],
     maxParticipantsPerTeam: normalizeProgramMaxParticipantsPerTeam(
       undefined,
       festivalId,
@@ -82,7 +84,7 @@ export default function ProgramsEntriesPage() {
     getDefaultSettings(activeFestival),
   );
   const [programs, setPrograms] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [rawCategories, setRawCategories] = useState([]);
   const [teams, setTeams] = useState([]);
   const [students, setStudents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
@@ -117,8 +119,9 @@ export default function ProgramsEntriesPage() {
   }, [activeFestival]);
 
   useEffect(() => {
+    setSettings(getDefaultSettings(activeFestival));
     setPrograms([]);
-    setCategories([]);
+    setRawCategories([]);
     setTeams([]);
     setStudents([]);
     setRegistrations([]);
@@ -156,10 +159,7 @@ export default function ProgramsEntriesPage() {
     const u2 = subscribePublicCollection(
       activeFestival,
       "categories",
-      (rows) =>
-        setCategories(
-          [...rows].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
-        ),
+      setRawCategories,
       50,
       onSubErr,
     );
@@ -184,6 +184,13 @@ export default function ProgramsEntriesPage() {
       setRegTeamId(teams[0].id);
     }
   }, [teams, regTeamId]);
+
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+
+  const categories = useMemo(
+    () => sortCategoriesZoneFirst(rawCategories, zonesList),
+    [rawCategories, zonesList],
+  );
 
   const catsMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -339,6 +346,7 @@ export default function ProgramsEntriesPage() {
           ...programForm,
           categoryName: catName,
           zoneType: derivedZoneType,
+          availableZones: zonesList,
           maxParticipantsPerTeam: normalizedMaxPerTeam,
           stageZone:
             programForm.stageZone ||
@@ -346,7 +354,7 @@ export default function ProgramsEntriesPage() {
         },
         !editingProg,
       );
-      setProgramForm(makeEmptyProgram(activeFestival));
+      setProgramForm(makeEmptyProgram(activeFestival, zonesList));
       setEditingProg(false);
       setSelectedProgramId(id);
       setStatusMsg("Program saved.");
@@ -464,7 +472,7 @@ export default function ProgramsEntriesPage() {
       if (confirmTarget.kind === "program") {
         await deleteProgram(activeFestival, confirmTarget.id);
         if (editingProg && programForm.id === confirmTarget.id) {
-          setProgramForm(makeEmptyProgram(activeFestival));
+          setProgramForm(makeEmptyProgram(activeFestival, zonesList));
           setEditingProg(false);
         }
         setStatusMsg(`Program "${confirmTarget.label}" deleted.`);
@@ -587,7 +595,7 @@ export default function ProgramsEntriesPage() {
                       nextType === "general"
                         ? programForm.eligibleZones?.length
                           ? programForm.eligibleZones
-                          : [...ZONE_TYPES]
+                          : [...zonesList]
                         : [],
                   });
                 }}
@@ -614,12 +622,12 @@ export default function ProgramsEntriesPage() {
                     zoneType:
                       cid === "general"
                         ? "General"
-                        : catObj?.zoneType || "Ground",
+                        : catObj?.zoneType || zonesList[1] || zonesList[0] || "Ground",
                     eligibleZones:
                       cid === "general" || programForm.type === "general"
                         ? programForm.eligibleZones?.length
                           ? programForm.eligibleZones
-                          : [...ZONE_TYPES]
+                          : [...zonesList]
                         : [],
                   });
                 }}
@@ -643,7 +651,14 @@ export default function ProgramsEntriesPage() {
                 Eligible Zones for this General Program
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {ZONE_TYPES.map((z) => {
+                {Array.from(
+                  new Set([
+                    ...zonesList,
+                    ...(editingProg && Array.isArray(programForm.eligibleZones)
+                      ? programForm.eligibleZones
+                      : []),
+                  ]),
+                ).map((z) => {
                   const checked = (programForm.eligibleZones || []).includes(z);
                   return (
                     <label
@@ -656,7 +671,7 @@ export default function ProgramsEntriesPage() {
                         onChange={(e) => {
                           const curr = Array.isArray(programForm.eligibleZones)
                             ? programForm.eligibleZones
-                            : [...ZONE_TYPES];
+                            : [...zonesList];
                           const next = e.target.checked
                             ? Array.from(new Set([...curr, z]))
                             : curr.filter((item) => item !== z);
@@ -866,7 +881,7 @@ export default function ProgramsEntriesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setProgramForm(makeEmptyProgram(activeFestival));
+                  setProgramForm(makeEmptyProgram(activeFestival, zonesList));
                   setEditingProg(false);
                 }}
                 className="rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0"
@@ -1052,7 +1067,7 @@ export default function ProgramsEntriesPage() {
                               type="button"
                               onClick={() => {
                                 setProgramForm({
-                                  ...makeEmptyProgram(activeFestival),
+                                  ...makeEmptyProgram(activeFestival, zonesList),
                                   ...p,
                                   maxMarks: Number(p.maxMarks || 100),
                                   maxParticipantsPerTeam:
@@ -1064,13 +1079,17 @@ export default function ProgramsEntriesPage() {
                                     Array.isArray(p.eligibleZones) &&
                                     p.eligibleZones.length > 0
                                       ? p.eligibleZones
-                                      : [...ZONE_TYPES],
+                                      : [...zonesList],
                                   stageZone:
                                     p.stageZone ||
                                     (p.isStageItem === false
                                       ? "Off Stage"
                                       : "Stage"),
-                                  zoneType: p.zoneType || "Ground",
+                                  zoneType:
+                                    p.zoneType ||
+                                    zonesList[1] ||
+                                    zonesList[0] ||
+                                    "Ground",
                                 });
                                 setEditingProg(true);
                               }}

@@ -17,6 +17,7 @@ export default function StarPenAwardsCard({
   awardScopeMode = "all",
   onScopeModeChange,
   awardSelectedZones = ZONE_TYPES,
+  availableZones = ZONE_TYPES,
   onToggleZone,
   onResetDefault,
   showResetButton = false,
@@ -29,6 +30,11 @@ export default function StarPenAwardsCard({
   const [explainOpen, setExplainOpen] = useState(false);
 
   if (!starAndPen) return null;
+
+  const displayZones =
+    Array.isArray(availableZones) && availableZones.length > 0
+      ? availableZones
+      : ZONE_TYPES;
 
   const renderPublicTopThreeColumn = (award) => {
     const entries = Array.isArray(award?.topThree)
@@ -216,7 +222,7 @@ export default function StarPenAwardsCard({
                 {(awardScopeMode === "zone" ||
                   awardScopeMode === "selected_zone_general") && (
                   <div className="flex flex-wrap items-center gap-1">
-                    {ZONE_TYPES.map((z) => {
+                    {displayZones.map((z) => {
                       const active = awardSelectedZones.includes(z);
                       return (
                         <button

@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ADMIN_LOGIN_PATH,
   buildTearClipPolygons,
   ENTRANCE_TIMING,
   ENTRANCE_TOTAL_MS,
   getEntrancePhase,
+  isAdminLoginRoute,
+  normalizeAdminLoginLoadingMode,
+  normalizeLoadingEffectConfig,
   SEAM_FRACTURE_POINTS,
+  shouldShowLoadingEffect,
 } from "./entranceSequence";
 
 test("SEAM_FRACTURE_POINTS spans top (0) to bottom (100) cleanly around center x=50", () => {
@@ -36,4 +41,77 @@ test("getEntrancePhase transitions assemble -> tear -> done and respects reduced
   assert.equal(getEntrancePhase(ENTRANCE_TOTAL_MS - 1), "tear");
   assert.equal(getEntrancePhase(ENTRANCE_TOTAL_MS), "done");
   assert.equal(getEntrancePhase(100, true), "done");
+});
+
+test("normalizeLoadingEffectConfig clamps blurPx and assembleMs safely", () => {
+  const defaults = normalizeLoadingEffectConfig({});
+  assert.equal(defaults.blurPx, 42);
+
+  const cfg = normalizeLoadingEffectConfig({
+    loadingEffectEnabled: false,
+    loadingEffectOnAdminLogin: false,
+    loadingEffectBlur: 99,
+    loadingEffectDurationMs: 250,
+  });
+  assert.equal(cfg.enabled, false);
+  assert.equal(cfg.showOnAdminLogin, false);
+  assert.equal(cfg.blurPx, 64);
+  assert.equal(cfg.assembleMs, 1000);
+});
+
+test("shouldShowLoadingEffect respects admin login override, global settings, and reducedMotion", () => {
+  assert.equal(isAdminLoginRoute(ADMIN_LOGIN_PATH), true);
+  assert.equal(isAdminLoginRoute("/results"), false);
+  assert.equal(normalizeAdminLoginLoadingMode("unknown"), "auto");
+
+  // Public route follows global enabled flag
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: "/",
+      config: { enabled: false, showOnAdminLogin: true },
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: "/",
+      search: "?nointro=1",
+      config: { enabled: true },
+    }),
+    false,
+  );
+
+  // Admin login route follows showOnAdminLogin in auto mode, or explicit on/off override
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: ADMIN_LOGIN_PATH,
+      config: { enabled: true, showOnAdminLogin: false },
+      localAdminLoginMode: "auto",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: ADMIN_LOGIN_PATH,
+      config: { enabled: false, showOnAdminLogin: false },
+      localAdminLoginMode: "on",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: ADMIN_LOGIN_PATH,
+      config: { enabled: true, showOnAdminLogin: true },
+      localAdminLoginMode: "off",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowLoadingEffect({
+      pathname: ADMIN_LOGIN_PATH,
+      reducedMotion: true,
+      localAdminLoginMode: "on",
+    }),
+    false,
+  );
 });

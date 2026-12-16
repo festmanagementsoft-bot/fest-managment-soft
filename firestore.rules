@@ -80,7 +80,9 @@ service cloud.firestore {
           'groupFirstPoints', 'groupSecondPoints', 'groupThirdPoints',
           'gradeAPlusPoints', 'gradeAPoints', 'gradeBPoints', 'gradeCPoints',
           'allowPublicResults', 'allowPublicSchedule',
-          'awardScopeMode', 'awardSelectedZones', 'updatedAt'
+          'awardScopeMode', 'awardSelectedZones', 'zones',
+          'loadingEffectEnabled', 'loadingEffectOnAdminLogin', 'loadingEffectBlur', 'loadingEffectDurationMs',
+          'updatedAt'
         ])
         && data.instituteName is string && data.instituteName.size() >= 2 && data.instituteName.size() <= 120
         && (!('organizationAbout' in data) || (data.organizationAbout is string && data.organizationAbout.size() <= 400))
@@ -108,7 +110,12 @@ service cloud.firestore {
         && (!('allowPublicResults' in data) || data.allowPublicResults is bool)
         && (!('allowPublicSchedule' in data) || data.allowPublicSchedule is bool)
         && (!('awardScopeMode' in data) || data.awardScopeMode in ['all', 'zone', 'general', 'selected_zone_general'])
-        && (!('awardSelectedZones' in data) || (data.awardSelectedZones is list && data.awardSelectedZones.size() <= 4 && (data.awardSelectedZones.size() == 0 || (data.awardSelectedZones[0] is string && data.awardSelectedZones.hasOnly(['Zero', 'Ground', 'Mid', 'High'])))))
+        && (!('awardSelectedZones' in data) || (data.awardSelectedZones is list && data.awardSelectedZones.size() <= 20 && (data.awardSelectedZones.size() == 0 || (data.awardSelectedZones[0] is string && data.awardSelectedZones[0].size() >= 1 && data.awardSelectedZones[0].size() <= 40))))
+        && (!('zones' in data) || (data.zones is list && data.zones.size() >= 1 && data.zones.size() <= 20 && data.zones[0] is string && data.zones[0].size() >= 1 && data.zones[0].size() <= 40))
+        && (!('loadingEffectEnabled' in data) || data.loadingEffectEnabled is bool)
+        && (!('loadingEffectOnAdminLogin' in data) || data.loadingEffectOnAdminLogin is bool)
+        && (!('loadingEffectBlur' in data) || (data.loadingEffectBlur is number && data.loadingEffectBlur >= 0 && data.loadingEffectBlur <= 64))
+        && (!('loadingEffectDurationMs' in data) || (data.loadingEffectDurationMs is number && data.loadingEffectDurationMs >= 1000 && data.loadingEffectDurationMs <= 6000))
         && data.updatedAt is timestamp;
     }
 
@@ -184,7 +191,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['name', 'code', 'zoneType', 'classes', 'maxIndividualPrograms', 'maxGroupPrograms', 'sortOrder', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
-        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || (data.zoneType is string && data.zoneType.size() >= 1 && data.zoneType.size() <= 40))
         && (!('classes' in data) || (data.classes is string && data.classes.size() <= 120))
         && data.maxIndividualPrograms is number && data.maxIndividualPrograms >= 0 && data.maxIndividualPrograms <= 50
         && data.maxGroupPrograms is number && data.maxGroupPrograms >= 0 && data.maxGroupPrograms <= 50
@@ -219,7 +226,7 @@ service cloud.firestore {
         && data.type in ['individual', 'group', 'general']
         && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
         && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80))
-        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || (data.zoneType is string && data.zoneType.size() >= 1 && data.zoneType.size() <= 40))
         && (!('stageZone' in data) || data.stageZone in ['Stage', 'Off Stage'])
         && data.gender in ['Boys', 'Girls', 'Mixed']
         && (!('stageName' in data) || (data.stageName is string && data.stageName.size() <= 80))
@@ -227,7 +234,7 @@ service cloud.firestore {
         && data.maxParticipantsPerTeam is number && data.maxParticipantsPerTeam >= 1 && data.maxParticipantsPerTeam <= 50
         && (!('groupSize' in data) || (data.groupSize is number && data.groupSize >= 1 && data.groupSize <= 30))
         && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
-        && (!('eligibleZones' in data) || (data.eligibleZones is list && data.eligibleZones.size() <= 4))
+        && (!('eligibleZones' in data) || (data.eligibleZones is list && data.eligibleZones.size() <= 20 && (data.eligibleZones.size() == 0 || (data.eligibleZones[0] is string && data.eligibleZones[0].size() >= 1 && data.eligibleZones[0].size() <= 40))))
         && (!('isStageItem' in data) || data.isStageItem is bool)
         && data.status in ['upcoming', 'ongoing', 'completed', 'published']
         && data.createdAt is timestamp
@@ -277,7 +284,7 @@ service cloud.firestore {
         && data.programType in ['individual', 'group', 'general']
         && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
         && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80))
-        && (!('zoneType' in data) || data.zoneType in ['Zero', 'Ground', 'Mid', 'High', 'Zero Ground Zone', 'Age Group', 'General'])
+        && (!('zoneType' in data) || (data.zoneType is string && data.zoneType.size() >= 1 && data.zoneType.size() <= 40))
         && (!('stageZone' in data) || data.stageZone in ['Stage', 'Off Stage'])
         && (!('gender' in data) || data.gender in ['Boys', 'Girls', 'Mixed'])
         && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))

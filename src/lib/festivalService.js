@@ -32,6 +32,10 @@ import {
   sanitizeText,
 } from "./securityFirewall.js";
 import {
+  normalizeLoadingEffectConfig,
+  writeCachedLoadingEffectConfig,
+} from "./entranceSequence.ts";
+import {
   ANNOUNCEMENT_CATEGORIES,
   AWARD_SCOPE_MODES,
   CLASS_OPTIONS,
@@ -52,6 +56,7 @@ import {
   getDefaultSettings,
   getGradeBonusPoints,
   getPlacementPoints,
+  resolveFestivalZones,
   roundTwoDecimals,
 } from "./scoringEngine.js";
 import {
@@ -112,6 +117,7 @@ export {
   getZoneSeriesBaseFromZoneType,
   indexToCodeLetter,
   normalizeProgramMaxParticipantsPerTeam,
+  resolveFestivalZones,
   resolveTeamEntryCap,
   roundTwoDecimals,
   sortCategoriesZoneFirst,
@@ -163,14 +169,22 @@ function normalizeLegacySettings(defaults, rawData) {
     Number(merged.groupFirstPoints) === 10 &&
     Number(merged.groupSecondPoints) === 6 &&
     Number(merged.groupThirdPoints) === 3;
+  const zones = resolveFestivalZones(merged);
   const validZones = Array.isArray(merged.awardSelectedZones)
     ? Array.from(
-        new Set(merged.awardSelectedZones.filter((z) => ZONE_TYPES.includes(z))),
-      ).slice(0, 4)
+        new Set(
+          merged.awardSelectedZones
+            .map((z) => String(z || "").trim())
+            .filter((z) => zones.includes(z)),
+        ),
+      ).slice(0, 20)
     : [];
+
+  const loadingCfg = normalizeLoadingEffectConfig(merged);
 
   return {
     ...merged,
+    zones,
     firstPlacePoints: isLegacyIndiv ? 10 : Number(merged.firstPlacePoints ?? 10),
     secondPlacePoints: isLegacyIndiv ? 7 : Number(merged.secondPlacePoints ?? 7),
     thirdPlacePoints: isLegacyIndiv ? 4 : Number(merged.thirdPlacePoints ?? 4),
@@ -184,8 +198,11 @@ function normalizeLegacySettings(defaults, rawData) {
     awardScopeMode: AWARD_SCOPE_MODES.some((m) => m.id === merged.awardScopeMode)
       ? merged.awardScopeMode
       : "all",
-    awardSelectedZones:
-      validZones.length > 0 ? validZones : [...ZONE_TYPES],
+    awardSelectedZones: validZones.length > 0 ? validZones : [...zones],
+    loadingEffectEnabled: loadingCfg.enabled,
+    loadingEffectOnAdminLogin: loadingCfg.showOnAdminLogin,
+    loadingEffectBlur: loadingCfg.blurPx,
+    loadingEffectDurationMs: loadingCfg.assembleMs,
   };
 }
 
@@ -237,6 +254,7 @@ export function subscribeSettings(festivalId, onData, onError) {
         ? defaults
         : normalizeLegacySettings(defaults, snap.data());
       publicSnapshotCache.set(cacheKey, value);
+      writeCachedLoadingEffectConfig(value);
       onData(value);
     },
     (err) => {
@@ -246,9 +264,14 @@ export function subscribeSettings(festivalId, onData, onError) {
   );
 }
 
-export async function saveSettings(festivalId, input) {
-  const path = `festivals/${festivalId}/settings/institution`;
+function buildSettingsPayload(festivalId, input = {}) {
   const defaults = getDefaultSettings(festivalId);
+  const cached = getCachedSettings(festivalId);
+  const zones = resolveFestivalZones(
+    Array.isArray(input.zones) && input.zones.length > 0
+      ? input.zones
+      : cached?.zones,
+  );
   const validAwardScopeMode = AWARD_SCOPE_MODES.some(
     (m) => m.id === input.awardScopeMode,
   )
@@ -256,11 +279,17 @@ export async function saveSettings(festivalId, input) {
     : "all";
   const validAwardZones = Array.isArray(input.awardSelectedZones)
     ? Array.from(
-        new Set(input.awardSelectedZones.filter((z) => ZONE_TYPES.includes(z))),
-      ).slice(0, 4)
-    : [...ZONE_TYPES];
+        new Set(
+          input.awardSelectedZones
+            .map((z) => String(z || "").trim())
+            .filter((z) => zones.includes(z)),
+        ),
+      ).slice(0, 20)
+    : [...zones];
 
-  const payload = guardPayloadObject({
+  const loadingCfg = normalizeLoadingEffectConfig(input);
+
+  return guardPayloadObject({
     instituteName: clampStr(input.instituteName || defaults.instituteName, 120),
     organizationAbout: clampStr(sanitizeText(input.organizationAbout || "", 400, true), 400),
     festivalAbout: clampStr(sanitizeText(input.festivalAbout || "", 400, true), 400),
@@ -290,17 +319,297 @@ export async function saveSettings(festivalId, input) {
     gradeCPoints: 0,
     allowPublicResults: Boolean(input.allowPublicResults ?? true),
     allowPublicSchedule: Boolean(input.allowPublicSchedule ?? true),
+    zones,
     awardScopeMode: validAwardScopeMode,
     awardSelectedZones:
-      validAwardZones.length > 0 ? validAwardZones : [...ZONE_TYPES],
+      validAwardZones.length > 0 ? validAwardZones : [...zones],
+    loadingEffectEnabled: loadingCfg.enabled,
+    loadingEffectOnAdminLogin: loadingCfg.showOnAdminLogin,
+    loadingEffectBlur: loadingCfg.blurPx,
+    loadingEffectDurationMs: loadingCfg.assembleMs,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function saveSettings(festivalId, input) {
+  const path = `festivals/${festivalId}/settings/institution`;
+  const payload = buildSettingsPayload(festivalId, input);
 
   try {
     await setDoc(festDoc(festivalId, "settings", "institution"), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+}
+
+async function getLatestMergedSettings(festivalId, fallbackSettings = null) {
+  const defaults = getDefaultSettings(festivalId);
+  const cached = getCachedSettings(festivalId);
+  const path = `festivals/${festivalId}/settings/institution`;
+  try {
+    const snap = await getDoc(festDoc(festivalId, "settings", "institution"));
+    if (snap.exists()) {
+      return normalizeLegacySettings(defaults, snap.data());
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+  return normalizeLegacySettings(defaults, fallbackSettings || cached || {});
+}
+
+function cleanZoneInputName(rawName = "") {
+  return clampStr(sanitizeText(rawName || "", 40), 40)
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+export async function saveFestivalZonesList(
+  festivalId,
+  nextZones,
+  currentSettings = null,
+  nextSelectedAwardZones = null,
+) {
+  assertAuthed();
+  const path = `festivals/${festivalId}/settings/institution`;
+  const base = await getLatestMergedSettings(festivalId, currentSettings);
+  const resolvedZones = resolveFestivalZones(nextZones);
+  const selectedSource = Array.isArray(nextSelectedAwardZones)
+    ? nextSelectedAwardZones
+    : base.awardSelectedZones;
+  const filteredAwardZones = Array.isArray(selectedSource)
+    ? Array.from(
+        new Set(
+          selectedSource
+            .map((z) => String(z || "").trim())
+            .filter((z) => resolvedZones.includes(z)),
+        ),
+      ).slice(0, 20)
+    : [...resolvedZones];
+
+  const payload = buildSettingsPayload(festivalId, {
+    ...base,
+    zones: resolvedZones,
+    awardSelectedZones:
+      filteredAwardZones.length > 0 ? filteredAwardZones : [...resolvedZones],
+  });
+
+  try {
+    await setDoc(festDoc(festivalId, "settings", "institution"), payload);
+    return resolvedZones;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function addFestivalZone(
+  festivalId,
+  rawZoneName,
+  currentSettings = null,
+) {
+  assertAuthed();
+  const name = cleanZoneInputName(rawZoneName);
+  if (!name) {
+    throw new Error("Please enter a zone name.");
+  }
+  if (name.toLowerCase() === "general") {
+    throw new Error('"General" is reserved for cross-zone open programs.');
+  }
+  const latest = await getLatestMergedSettings(festivalId, currentSettings);
+  const currentZones = resolveFestivalZones(latest);
+  if (currentZones.length >= 20) {
+    throw new Error("Maximum of 20 zones allowed per festival.");
+  }
+  if (currentZones.some((z) => z.toLowerCase() === name.toLowerCase())) {
+    throw new Error(`Zone "${name}" already exists.`);
+  }
+  const nextZones = [...currentZones, name];
+  const prevSelected = Array.isArray(latest.awardSelectedZones)
+    ? latest.awardSelectedZones
+    : currentZones;
+  const allWereSelected = currentZones.every((z) => prevSelected.includes(z));
+  const nextSelected = allWereSelected ? [...nextZones] : prevSelected;
+  await saveFestivalZonesList(festivalId, nextZones, latest, nextSelected);
+  return name;
+}
+
+export async function renameFestivalZone(
+  festivalId,
+  oldName,
+  rawNewName,
+  currentSettings = null,
+) {
+  const uid = assertAuthed();
+  const oldClean = String(oldName || "").trim();
+  const newName = cleanZoneInputName(rawNewName);
+  if (!oldClean) {
+    throw new Error("Original zone name is required.");
+  }
+  if (!newName) {
+    throw new Error("Please enter a new zone name.");
+  }
+  if (newName.toLowerCase() === "general") {
+    throw new Error('"General" is reserved for cross-zone open programs.');
+  }
+  if (newName === oldClean) {
+    return { newName, updatedCount: 0 };
+  }
+
+  const latest = await getLatestMergedSettings(festivalId, currentSettings);
+  const currentZones = resolveFestivalZones(latest);
+  const duplicateOther = currentZones.find(
+    (z) => z !== oldClean && z.toLowerCase() === newName.toLowerCase(),
+  );
+  if (duplicateOther) {
+    throw new Error(`Zone "${duplicateOther}" already exists.`);
+  }
+
+  const nextZones = currentZones.map((z) => (z === oldClean ? newName : z));
+  const prevSelected = Array.isArray(latest.awardSelectedZones)
+    ? latest.awardSelectedZones
+    : currentZones;
+  const nextSelected = prevSelected.map((z) => (z === oldClean ? newName : z));
+
+  await saveFestivalZonesList(festivalId, nextZones, latest, nextSelected);
+
+  const ops = [];
+  const nextCode = clampStr(getCategoryZoneCode(newName), 20);
+
+  const [catSnap, progSnap, schSnap, resSnap] = await Promise.all([
+    getDocs(query(festCollection(festivalId, "categories"), limit(300))),
+    getDocs(query(festCollection(festivalId, "programs"), limit(500))),
+    getDocs(query(festCollection(festivalId, "schedules"), limit(500))),
+    getDocs(query(festCollection(festivalId, "results"), limit(500))),
+  ]);
+
+  catSnap.docs.forEach((d) => {
+    const c = d.data();
+    if (c.zoneType === oldClean || c.name === oldClean) {
+      ops.push({
+        ref: festDoc(festivalId, "categories", d.id),
+        data: {
+          zoneType: newName,
+          name: clampStr(newName, 80),
+          code: nextCode,
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+  });
+
+  progSnap.docs.forEach((d) => {
+    const p = d.data();
+    const hasZone = p.zoneType === oldClean;
+    const hasCatName = p.categoryName === oldClean;
+    const hasEligible =
+      Array.isArray(p.eligibleZones) && p.eligibleZones.includes(oldClean);
+    if (hasZone || hasCatName || hasEligible) {
+      const patch = { updatedAt: serverTimestamp() };
+      if (hasZone) patch.zoneType = newName;
+      if (hasCatName) patch.categoryName = clampStr(newName, 80);
+      if (hasEligible) {
+        patch.eligibleZones = Array.from(
+          new Set(p.eligibleZones.map((z) => (z === oldClean ? newName : z))),
+        ).slice(0, 20);
+      }
+      ops.push({
+        ref: festDoc(festivalId, "programs", d.id),
+        data: patch,
+      });
+    }
+  });
+
+  schSnap.docs.forEach((d) => {
+    const s = d.data();
+    const hasZone = s.zoneType === oldClean;
+    const hasCatName = s.categoryName === oldClean;
+    if (hasZone || hasCatName) {
+      const patch = { updatedAt: serverTimestamp() };
+      if (hasZone) patch.zoneType = newName;
+      if (hasCatName) patch.categoryName = clampStr(newName, 80);
+      ops.push({
+        ref: festDoc(festivalId, "schedules", d.id),
+        data: patch,
+      });
+    }
+  });
+
+  resSnap.docs.forEach((d) => {
+    const r = d.data();
+    const hasZone = r.zoneType === oldClean;
+    const hasCatName = r.categoryName === oldClean;
+    if (hasZone || hasCatName) {
+      const patch = {
+        publishedBy: uid,
+        updatedAt: serverTimestamp(),
+      };
+      if (hasZone) patch.zoneType = newName;
+      if (hasCatName) patch.categoryName = clampStr(newName, 80);
+      ops.push({
+        ref: festDoc(festivalId, "results", d.id),
+        data: patch,
+      });
+    }
+  });
+
+  for (let i = 0; i < ops.length; i += 200) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 200).forEach((op) => {
+      batch.update(op.ref, op.data);
+    });
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.WRITE,
+        `festivals/${festivalId}/zones-rename`,
+      );
+    }
+  }
+
+  return { newName, updatedCount: ops.length };
+}
+
+export async function deleteFestivalZone(
+  festivalId,
+  zoneName,
+  currentSettings = null,
+) {
+  assertAuthed();
+  const latest = await getLatestMergedSettings(festivalId, currentSettings);
+  const currentZones = resolveFestivalZones(latest);
+  if (currentZones.length <= 1) {
+    throw new Error("At least one zone must remain in the festival.");
+  }
+  const nextZones = currentZones.filter((z) => z !== zoneName);
+  if (nextZones.length === currentZones.length) return false;
+  const prevSelected = Array.isArray(latest.awardSelectedZones)
+    ? latest.awardSelectedZones
+    : currentZones;
+  const filteredSelected = prevSelected.filter((z) => z !== zoneName);
+  const nextSelected =
+    filteredSelected.length > 0 ? filteredSelected : [...nextZones];
+  await saveFestivalZonesList(festivalId, nextZones, latest, nextSelected);
+  return true;
+}
+
+export async function reorderFestivalZone(
+  festivalId,
+  zoneName,
+  direction = "up",
+  currentSettings = null,
+) {
+  assertAuthed();
+  const latest = await getLatestMergedSettings(festivalId, currentSettings);
+  const currentZones = resolveFestivalZones(latest);
+  const idx = currentZones.indexOf(zoneName);
+  const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= currentZones.length) return false;
+  const nextZones = [...currentZones];
+  const [moved] = nextZones.splice(idx, 1);
+  nextZones.splice(swapIdx, 0, moved);
+  await saveFestivalZonesList(festivalId, nextZones, latest);
+  return true;
 }
 
 // =====================================================
@@ -531,10 +840,20 @@ export async function deleteTeam(festivalId, teamId) {
 export async function saveCategory(festivalId, categoryId, input, isNew = false) {
   const id = sanitizeId(categoryId || makeId("cat"));
   const path = `festivals/${festivalId}/categories/${id}`;
-  const zoneType = ZONE_TYPES.includes(input.zoneType) ? input.zoneType : "Zero";
+  const rawZone = cleanZoneInputName(input.zoneType || input.name || "");
+  const activeZones = resolveFestivalZones(
+    Array.isArray(input.zones) && input.zones.length > 0
+      ? input.zones
+      : getCachedSettings(festivalId)?.zones,
+  );
+  const zoneType =
+    rawZone && rawZone.toLowerCase() !== "general"
+      ? rawZone
+      : activeZones[0] || "Zero";
   const categoryName = clampStr(zoneType, 80);
   const categoryCode = clampStr(getCategoryZoneCode(zoneType), 20);
-  const defaultOrder = Math.max(0, ZONE_TYPES.indexOf(zoneType));
+  const zoneIdx = activeZones.indexOf(zoneType);
+  const defaultOrder = zoneIdx >= 0 ? zoneIdx : activeZones.length;
   const payload = guardPayloadObject({
     name: categoryName,
     code: categoryCode,
@@ -591,8 +910,17 @@ export async function autoAlignStudentsChestNumbers(
   festivalId,
   students = [],
   categories = [],
+  zonesList = null,
 ) {
-  const updates = buildAutoAlignedChestUpdates(students, categories);
+  const resolvedZones =
+    Array.isArray(zonesList) && zonesList.length > 0
+      ? zonesList
+      : resolveFestivalZones(getCachedSettings(festivalId));
+  const updates = buildAutoAlignedChestUpdates(
+    students,
+    categories,
+    resolvedZones,
+  );
   for (let i = 0; i < updates.length; i += 200) {
     const batch = writeBatch(db);
     updates.slice(i, i + 200).forEach((u) => {
@@ -621,12 +949,18 @@ export async function reorderStudentInGroup(
   categories = [],
   studentId,
   direction = "up",
+  zonesList = null,
 ) {
+  const resolvedZones =
+    Array.isArray(zonesList) && zonesList.length > 0
+      ? zonesList
+      : resolveFestivalZones(getCachedSettings(festivalId));
   const plan = buildSameClassReorderPlan(
     students,
     categories,
     studentId,
     direction,
+    resolvedZones,
   );
   if (!plan) return false;
 
@@ -644,6 +978,7 @@ export async function reorderStudentInGroup(
       festivalId,
       plan.normalizedStudents,
       categories,
+      resolvedZones,
     );
     return true;
   } catch (err) {
@@ -784,27 +1119,32 @@ export async function saveProgram(festivalId, programId, input, isNew = false) {
     : input.isStageItem === false
       ? "Off Stage"
       : "Stage";
-  const ALLOWED_ZONE_VALUES = [
-    ...ZONE_TYPES,
-    "Zero Ground Zone",
-    "Age Group",
-    "General",
-  ];
-  const zoneType = ALLOWED_ZONE_VALUES.includes(input.zoneType)
-    ? input.zoneType
-    : programType === "general" || input.categoryId === "general"
-      ? "General"
-      : "Ground";
+  const isGeneralProg =
+    programType === "general" || input.categoryId === "general";
+  const rawZone = cleanZoneInputName(input.zoneType || "");
+  const availableZones = resolveFestivalZones(
+    Array.isArray(input.availableZones) && input.availableZones.length > 0
+      ? input.availableZones
+      : getCachedSettings(festivalId)?.zones,
+  );
+  const zoneType = isGeneralProg
+    ? "General"
+    : rawZone || availableZones[0] || "Ground";
   const maxMarks = Math.max(1, Math.min(100, Number(input.maxMarks ?? 100)));
   const rawEligibleZones = Array.isArray(input.eligibleZones)
-    ? input.eligibleZones.filter((z) => ZONE_TYPES.includes(z))
+    ? Array.from(
+        new Set(
+          input.eligibleZones
+            .map((z) => cleanZoneInputName(z))
+            .filter((z) => Boolean(z) && z.toLowerCase() !== "general"),
+        ),
+      ).slice(0, 20)
     : [];
-  const eligibleZones =
-    programType === "general" || input.categoryId === "general"
-      ? rawEligibleZones.length > 0
-        ? Array.from(new Set(rawEligibleZones))
-        : [...ZONE_TYPES]
-      : [];
+  const eligibleZones = isGeneralProg
+    ? rawEligibleZones.length > 0
+      ? rawEligibleZones
+      : availableZones
+    : [];
 
   const cleanGender = isPrathibothsava
     ? input.gender === "Mixed"
@@ -1116,17 +1456,12 @@ export async function publishProgramResult(
     : program.isStageItem === false
       ? "Off Stage"
       : "Stage";
-  const ALLOWED_ZONE_VALUES = [
-    ...ZONE_TYPES,
-    "Zero Ground Zone",
-    "Age Group",
-    "General",
-  ];
-  const zoneType = ALLOWED_ZONE_VALUES.includes(program.zoneType)
-    ? program.zoneType
-    : programType === "general" || program.categoryId === "general"
-      ? "General"
-      : "Ground";
+  const isGeneralProg =
+    programType === "general" || program.categoryId === "general";
+  const rawZone = cleanZoneInputName(program.zoneType || "");
+  const zoneType = isGeneralProg
+    ? "General"
+    : rawZone || "Ground";
 
   const docData = guardPayloadObject({
     programId: progId,

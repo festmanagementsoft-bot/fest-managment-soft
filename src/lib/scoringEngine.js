@@ -61,13 +61,46 @@ export function formatOrdinal(num = 1) {
   }
 }
 
-export function formatAwardScopeLabel(scopeMode = "all", selectedZones = ZONE_TYPES) {
+export function resolveFestivalZones(settingsOrList = null) {
+  const raw = Array.isArray(settingsOrList)
+    ? settingsOrList
+    : Array.isArray(settingsOrList?.zones)
+      ? settingsOrList.zones
+      : null;
+  if (!raw || raw.length === 0) return [...ZONE_TYPES];
+  const seen = new Set();
+  const cleaned = [];
+  for (const item of raw) {
+    const val = String(item || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!val || val.toLowerCase() === "general") continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(val);
+    if (cleaned.length >= 20) break;
+  }
+  return cleaned.length > 0 ? cleaned : [...ZONE_TYPES];
+}
+
+export function formatAwardScopeLabel(
+  scopeMode = "all",
+  selectedZones = ZONE_TYPES,
+  availableZones = ZONE_TYPES,
+) {
+  const baseZones = resolveFestivalZones(availableZones);
   const validZones = Array.isArray(selectedZones)
-    ? selectedZones.filter((z) => ZONE_TYPES.includes(z))
+    ? Array.from(
+        new Set(
+          selectedZones
+            .map((z) => String(z || "").trim())
+            .filter(Boolean),
+        ),
+      )
     : [];
-  const activeZones = validZones.length > 0 ? validZones : ZONE_TYPES;
+  const activeZones = validZones.length > 0 ? validZones : baseZones;
   if (scopeMode === "zone") {
-    return activeZones.length === ZONE_TYPES.length
+    return activeZones.length >= baseZones.length &&
+      baseZones.every((z) => activeZones.includes(z))
       ? "All Zones Only (No General)"
       : `${activeZones.join(" / ")} Zone Only`;
   }
@@ -75,7 +108,8 @@ export function formatAwardScopeLabel(scopeMode = "all", selectedZones = ZONE_TY
     return "General Programs Only";
   }
   if (scopeMode === "selected_zone_general") {
-    return activeZones.length === ZONE_TYPES.length
+    return activeZones.length >= baseZones.length &&
+      baseZones.every((z) => activeZones.includes(z))
       ? "All Zones + General"
       : `${activeZones.join(" / ")} + General`;
   }
@@ -111,8 +145,13 @@ export function getDefaultSettings(festivalId = "jashne_rabeeh") {
     gradeCPoints: 0,
     allowPublicResults: true,
     allowPublicSchedule: true,
+    zones: [...ZONE_TYPES],
     awardScopeMode: "all",
     awardSelectedZones: [...ZONE_TYPES],
+    loadingEffectEnabled: true,
+    loadingEffectOnAdminLogin: true,
+    loadingEffectBlur: 42,
+    loadingEffectDurationMs: 3600,
   };
 }
 
@@ -264,11 +303,12 @@ export function computeTopScorers(
   );
 
   const normalizeZoneLabel = (val = "") => {
-    if (val === "Zero Ground Zone") return "Zero";
-    if (val === "Age Group") return "Mid";
-    if (val === "General") return "General";
-    if (ZONE_TYPES.includes(val)) return val;
-    return val || "";
+    const clean = String(val || "").trim();
+    if (!clean) return "";
+    if (clean === "Zero Ground Zone") return "Zero";
+    if (clean === "Age Group") return "Mid";
+    if (clean === "General") return "General";
+    return clean;
   };
 
   (Array.isArray(students) ? students : []).forEach((stu) => {
@@ -377,7 +417,7 @@ export function computeTopScorers(
           : [];
     const resolvedEligibleZones = rawEligible
       .map(normalizeZoneLabel)
-      .filter((z) => ZONE_TYPES.includes(z));
+      .filter((z) => Boolean(z) && z !== "General");
 
     winners.forEach((w) => {
       const rawScore = Number(w.rawScore ?? w.score ?? 0);
@@ -493,15 +533,23 @@ export function computeStarAndPenAwards(scorers = [], options = {}) {
     festivalId = "jashne_rabeeh",
     scopeMode = "all",
     selectedZones = ZONE_TYPES,
+    availableZones = ZONE_TYPES,
   } = options || {};
 
+  const baseZones = resolveFestivalZones(availableZones);
   const validScopeMode = AWARD_SCOPE_MODES.some((m) => m.id === scopeMode)
     ? scopeMode
     : "all";
   const cleanedZones = Array.isArray(selectedZones)
-    ? selectedZones.filter((z) => ZONE_TYPES.includes(z))
+    ? Array.from(
+        new Set(
+          selectedZones
+            .map((z) => String(z || "").trim())
+            .filter((z) => Boolean(z) && z !== "General"),
+        ),
+      )
     : [];
-  const activeZones = cleanedZones.length > 0 ? cleanedZones : [...ZONE_TYPES];
+  const activeZones = cleanedZones.length > 0 ? cleanedZones : [...baseZones];
   const isPrathibothsava = festivalId === "prathibothsava";
 
   const matchesProgramScope = (p) => {
@@ -627,7 +675,7 @@ export function computeStarAndPenAwards(scorers = [], options = {}) {
     };
   };
 
-  const scopeLabel = formatAwardScopeLabel(validScopeMode, activeZones);
+  const scopeLabel = formatAwardScopeLabel(validScopeMode, activeZones, baseZones);
 
   return {
     festivalId,

@@ -11,10 +11,10 @@ import {
 import { useAuth } from "../../lib/authContext.jsx";
 import {
   STAGE_ZONES,
-  ZONE_TYPES,
   deleteScheduleItem,
   formatOrdinal,
   getDefaultSettings,
+  resolveFestivalZones,
   saveScheduleItem,
   subscribePublicCollection,
   subscribeSettings,
@@ -111,6 +111,20 @@ export default function ScheduleStagesPage() {
       u3();
     };
   }, [activeFestival]);
+
+  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+
+  const zoneSelectOptions = useMemo(() => {
+    const base = [...zonesList];
+    if (
+      form.zoneType &&
+      form.zoneType !== "General" &&
+      !base.includes(form.zoneType)
+    ) {
+      base.push(form.zoneType);
+    }
+    return base;
+  }, [zonesList, form.zoneType]);
 
   const filteredSchedules = useMemo(() => {
     if (stageFilter === "all") return schedules;
@@ -237,7 +251,7 @@ export default function ScheduleStagesPage() {
         summary={
           isPrathibothsava
             ? "Manage Stage 1/2/3 and Off-Stage slots, set exact times (including simultaneous items and breaks), and update Upcoming / Ongoing / Completed status."
-            : "Add events with date (DD/MM/YYYY), Zone (Zero/Ground/Mid/High), Stage vs Off-Stage, and stage sequence (1st, 2nd, 3rd) without fixed clock times."
+            : "Add events with date (DD/MM/YYYY), Zone, Stage vs Off-Stage, and stage sequence (1st, 2nd, 3rd) without fixed clock times."
         }
         tips={
           isPrathibothsava
@@ -247,7 +261,7 @@ export default function ScheduleStagesPage() {
                 "Switch status between Upcoming, Ongoing, and Completed to update the live visitor schedule.",
               ]
             : [
-                "Enter the date in DD/MM/YYYY format (e.g. 15/09/2026) and select the Zone (Zero, Ground, Mid, High, or General).",
+                "Enter the date in DD/MM/YYYY format (e.g. 15/09/2026) and select the Zone (or General).",
                 "Off-Stage programs run between Madrasa classes; Stage programs follow Order # (1st, 2nd, 3rd) with no clock times.",
                 "Update status to Ongoing or Completed as each program progresses.",
               ]
@@ -345,7 +359,7 @@ export default function ScheduleStagesPage() {
                 Zone
               </label>
               <select
-                value={form.zoneType || "Mid"}
+                value={form.zoneType || zonesList[0] || "Mid"}
                 onChange={(e) =>
                   setForm({
                     ...form,
@@ -355,7 +369,7 @@ export default function ScheduleStagesPage() {
                 }
                 className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-medium"
               >
-                {ZONE_TYPES.map((z) => (
+                {zoneSelectOptions.map((z) => (
                   <option key={z} value={z}>
                     {z} Zone
                   </option>
