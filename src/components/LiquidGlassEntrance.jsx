@@ -394,12 +394,9 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
         </div>
 
         {/* Kinetic Brand Typography Reveal */}
-        <div className="entrance-text-reveal space-y-1.5 max-w-md px-2">
+        <div className="entrance-text-reveal max-w-md px-2">
           <p className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-sky-950)]">
             Fest Management Soft
-          </p>
-          <p className="text-xs font-medium text-[var(--color-ink-soft)] truncate">
-            {settings?.instituteName || "Hidayathussibiyan Madrasa"}
           </p>
         </div>
 
