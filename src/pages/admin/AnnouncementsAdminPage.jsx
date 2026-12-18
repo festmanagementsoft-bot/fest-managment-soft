@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ExternalLink,
   Eye,
@@ -20,11 +20,10 @@ import {
   EmptyState,
   StatusTag,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   ANNOUNCEMENT_CATEGORIES,
   deleteAnnouncement,
-  listCollectionOnce,
   saveAnnouncement,
 } from "../../lib/festivalService.js";
 import { safeExternalUrl } from "../../lib/securityFirewall.js";
@@ -42,9 +41,9 @@ const EMPTY_ANNOUNCEMENT = {
 };
 
 export default function AnnouncementsAdminPage() {
-  const { activeFestival } = useAuth();
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { activeFestival, announcements, loading, refresh } =
+    useAdminFestivalData();
+
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_ANNOUNCEMENT);
   const [editing, setEditing] = useState(false);
@@ -55,32 +54,6 @@ export default function AnnouncementsAdminPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const loadAnnouncements = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg("");
-    try {
-      const rows = await listCollectionOnce(
-        activeFestival,
-        "announcements",
-        [],
-        120,
-      );
-      rows.sort((a, b) => {
-        if (Boolean(b.pinned) !== Boolean(a.pinned)) {
-          return b.pinned ? 1 : -1;
-        }
-        const ta = a.updatedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0;
-        const tb = b.updatedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
-        return tb - ta;
-      });
-      setAnnouncements(rows);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load announcements.");
-    } finally {
-      setLoading(false);
-    }
-  }, [activeFestival]);
-
   useEffect(() => {
     setForm(EMPTY_ANNOUNCEMENT);
     setEditing(false);
@@ -89,8 +62,7 @@ export default function AnnouncementsAdminPage() {
     setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
-    loadAnnouncements();
-  }, [activeFestival, loadAnnouncements]);
+  }, [activeFestival]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -121,7 +93,6 @@ export default function AnnouncementsAdminPage() {
       );
       setForm(EMPTY_ANNOUNCEMENT);
       setEditing(false);
-      await loadAnnouncements();
     } catch (err) {
       setErrorMsg(err?.message || "Unable to save announcement.");
     } finally {
@@ -149,7 +120,6 @@ export default function AnnouncementsAdminPage() {
             ? "Announcement is now live on public notice board."
             : "Announcement moved to drafts.",
       );
-      await loadAnnouncements();
     } catch (err) {
       setErrorMsg(err?.message || "Could not update announcement.");
     }
@@ -168,7 +138,6 @@ export default function AnnouncementsAdminPage() {
       }
       setStatusMsg(`Deleted announcement "${confirmTarget.title}".`);
       setConfirmTarget(null);
-      await loadAnnouncements();
     } catch (err) {
       setErrorMsg(err?.message || "Could not delete announcement.");
     } finally {
@@ -208,6 +177,8 @@ export default function AnnouncementsAdminPage() {
           "Write a headline and clear details, and optionally pin urgent notices to the top.",
           "Keep Publish Live checked to show it publicly, or uncheck to save as a private draft.",
         ]}
+        prevTo="/admin/schedule"
+        prevLabel="4. Schedule"
         nextTo="/admin/mark-entry"
         nextLabel="6. Enter Marks"
       />
@@ -217,7 +188,7 @@ export default function AnnouncementsAdminPage() {
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={errorMsg ? loadAnnouncements : undefined}
+        onRetry={refresh}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -413,9 +384,9 @@ export default function AnnouncementsAdminPage() {
           </div>
 
           <div className="divide-y divide-[var(--color-line)]">
-            {loading ? (
+            {loading && announcements.length === 0 ? (
               <div className="px-5 py-10 text-center text-xs text-[var(--color-ink-soft)]">
-                Loading announcements...
+                Syncing announcements...
               </div>
             ) : filtered.length === 0 ? (
               <EmptyState

@@ -238,7 +238,7 @@ export default function AdminAiAssistant({
       role="dialog"
       aria-modal="true"
       aria-label="Committee Writing & Rules Assistant"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}

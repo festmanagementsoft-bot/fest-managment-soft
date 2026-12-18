@@ -143,7 +143,7 @@ export function ConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       onClick={() => {
         if (!busy) onCancel?.();
       }}

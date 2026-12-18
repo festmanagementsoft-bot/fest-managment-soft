@@ -36,7 +36,7 @@ export default function IdCardsPreviewModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/55 backdrop-blur-sm p-4 sm:p-8"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/65 p-4 sm:p-8"
     >
       <div className="animate-surface-in mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 text-[#0F355E] shadow-2xl">
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-6">

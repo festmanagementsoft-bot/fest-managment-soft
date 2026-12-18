@@ -53,7 +53,7 @@ export default function WinnerSpotlightModal({ result, settings, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-label="Official Event Winner Card"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4 overflow-y-auto"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div

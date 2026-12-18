@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { X } from "lucide-react";
 import { useAuth } from "../lib/authContext.jsx";
 import {
   getCachedSettings,
@@ -12,7 +11,6 @@ import { safeImageSource } from "../lib/securityFirewall.js";
 import {
   buildTearClipPolygons,
   ENTRANCE_TIMING,
-  isAdminLoginRoute,
   LOADING_EFFECT_CHANGE_EVENT,
   LOADING_EFFECT_REPLAY_EVENT,
   normalizeLoadingEffectConfig,
@@ -160,7 +158,6 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
   if (phase === "done") return null;
 
   const isTearing = phase === "tear";
-  const onAdminLogin = isAdminLoginRoute(location.pathname);
   const blurFilter =
     activeConfig.blurPx > 0
       ? `blur(${activeConfig.blurPx}px) saturate(160%)`
@@ -196,20 +193,6 @@ export default function LiquidGlassEntrance({ onPhaseChange }) {
       aria-hidden={isTearing}
       className="no-print fixed inset-0 z-50 overflow-hidden pointer-events-auto"
     >
-      {(onAdminLogin || Boolean(previewConfig)) && !isTearing && (
-        <button
-          type="button"
-          onClick={() => {
-            setPreviewConfig(null);
-            setPhase("done");
-          }}
-          aria-label="Skip loading effect"
-          className="fixed right-4 top-4 z-30 inline-flex min-h-[36px] items-center gap-1.5 rounded-full liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-sky-950)] hover:border-[var(--color-sky-700)]"
-        >
-          <X className="h-3.5 w-3.5" />
-          <span>Skip</span>
-        </button>
-      )}
 
       {!isTearing ? (
         /* Unbroken Seamless Liquid Glass Curtain during Logo Assembly (No Crack Visible Yet) */

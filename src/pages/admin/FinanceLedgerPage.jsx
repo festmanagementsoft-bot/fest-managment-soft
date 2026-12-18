@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
@@ -7,13 +7,10 @@ import {
   ConfirmModal,
   EmptyState,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   deleteFinanceRecord,
-  getDefaultSettings,
-  listCollectionOnce,
   saveFinanceRecord,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
 import {
   exportFinanceLedgerPdf,
@@ -31,11 +28,13 @@ const EMPTY_RECORD = {
 };
 
 export default function FinanceLedgerPage() {
-  const { activeFestival } = useAuth();
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [records, setRecords] = useState([]);
+  const {
+    activeFestival,
+    settings,
+    financeRecords: records,
+    refresh,
+  } = useAdminFestivalData();
+
   const [form, setForm] = useState(EMPTY_RECORD);
   const [editing, setEditing] = useState(false);
   const [typeFilter, setTypeFilter] = useState("all");
@@ -45,41 +44,14 @@ export default function FinanceLedgerPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const loadRecords = useCallback(async () => {
-    setErrorMsg("");
-    try {
-      const rows = await listCollectionOnce(
-        activeFestival,
-        "financeRecords",
-        [],
-        300,
-      );
-      rows.sort((a, b) =>
-        String(b.date || "").localeCompare(String(a.date || "")),
-      );
-      setRecords(rows);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load finance ledger records.");
-    }
-  }, [activeFestival]);
-
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setRecords([]);
     setForm(EMPTY_RECORD);
     setEditing(false);
     setTypeFilter("all");
     setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-    const unsub = subscribeSettings(activeFestival, setSettings, onSubErr);
-    loadRecords();
-    return () => unsub();
-  }, [activeFestival, loadRecords]);
+  }, [activeFestival]);
 
   const summary = useMemo(() => {
     let income = 0;
@@ -112,7 +84,6 @@ export default function FinanceLedgerPage() {
       setStatusMsg(editing ? "Finance entry updated." : "Finance entry added.");
       setForm(EMPTY_RECORD);
       setEditing(false);
-      await loadRecords();
     } catch (err) {
       setErrorMsg(err?.message || "Could not save finance entry.");
     } finally {
@@ -133,7 +104,6 @@ export default function FinanceLedgerPage() {
       }
       setStatusMsg(`Deleted finance entry "${confirmTarget.title}".`);
       setConfirmTarget(null);
-      await loadRecords();
     } catch (err) {
       setErrorMsg(err?.message || "Could not delete finance entry.");
     } finally {
@@ -214,7 +184,7 @@ export default function FinanceLedgerPage() {
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={errorMsg ? loadRecords : undefined}
+        onRetry={refresh}
       />
 
       {/* Unified Financial Telemetry Strip */}
@@ -486,7 +456,9 @@ export default function FinanceLedgerPage() {
         title="Delete Finance Entry"
         message={
           confirmTarget
-            ? `Permanently delete "${confirmTarget.title}" (${Number(confirmTarget.amount || 0).toLocaleString()}) from the finance ledger?`
+            ? `Permanently delete "${confirmTarget.title}" (${Number(
+                confirmTarget.amount || 0,
+              ).toLocaleString()}) from the finance ledger?`
             : ""
         }
         confirmLabel="Delete Entry"

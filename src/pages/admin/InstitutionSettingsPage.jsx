@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -21,6 +22,7 @@ import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import { getLogoFrameClasses } from "../../components/PublicIdentityHeader.jsx";
 import { ActionFeedbackBanner, ConfirmModal } from "../../components/UiPrimitives.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import { useAuth } from "../../lib/authContext.jsx";
 import {
   AWARD_SCOPE_MODES,
@@ -29,11 +31,10 @@ import {
   deleteLogo,
   formatAwardScopeLabel,
   getDefaultSettings,
+  recalculateAllFestivalResults,
   resolveFestivalZones,
   saveLogo,
   saveSettings,
-  subscribeLogos,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
 import { safeImageSource } from "../../lib/securityFirewall.js";
 import { dispatchLoadingEffectReplay } from "../../lib/entranceSequence.ts";
@@ -78,13 +79,28 @@ function resizeLogoToDataUrl(file) {
 
 export default function InstitutionSettingsPage() {
   const { activeFestival, isPrimarySuperAdmin, switchActiveFestival } = useAuth();
-  const [form, setForm] = useState(() => getDefaultSettings(activeFestival));
-  const [logos, setLogos] = useState([]);
+  const {
+    settings: liveSettings,
+    logos,
+    programs,
+    markEntries,
+    results,
+    teams,
+    students,
+    registrations,
+  } = useAdminFestivalData();
+
+  const [form, setFormState] = useState(() => liveSettings || getDefaultSettings(activeFestival));
+  const [isDirty, setIsDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const lastEditionRef = useRef(activeFestival);
+
   const [extraLogoUrl, setExtraLogoUrl] = useState("");
   const [extraLogoShape, setExtraLogoShape] = useState("circle");
   const [extraLogoLabel, setExtraLogoLabel] = useState("");
   const [extraLogoBusy, setExtraLogoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
@@ -95,9 +111,17 @@ export default function InstitutionSettingsPage() {
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
+  const setForm = (updater) => {
+    dirtyRef.current = true;
+    setIsDirty(true);
+    setFormState(updater);
+  };
+
   useEffect(() => {
-    setForm(getDefaultSettings(activeFestival));
-    setLogos([]);
+    lastEditionRef.current = activeFestival;
+    dirtyRef.current = false;
+    setIsDirty(false);
+    setFormState(liveSettings || getDefaultSettings(activeFestival));
     setExtraLogoUrl("");
     setExtraLogoLabel("");
     setExtraLogoShape("circle");
@@ -106,15 +130,27 @@ export default function InstitutionSettingsPage() {
     setLogoError("");
     setOrgLogoError("");
     setExtraLogoError("");
-    const u1 = subscribeSettings(activeFestival, (data) => setForm(data));
-    const u2 = subscribeLogos(activeFestival, setLogos, (err) => {
-      if (err?.message) setExtraLogoError(err.message);
-    });
-    return () => {
-      u1();
-      u2();
-    };
   }, [activeFestival]);
+
+  // Only hydrate live Firestore settings updates when user has no unsaved local edits
+  useEffect(() => {
+    if (lastEditionRef.current !== activeFestival) return;
+    if (!dirtyRef.current && liveSettings) {
+      setFormState(liveSettings);
+    }
+  }, [activeFestival, liveSettings]);
+
+  const pointRuleChanged = useMemo(() => {
+    if (!liveSettings) return false;
+    return (
+      Number(form.firstPlacePoints ?? 10) !== Number(liveSettings.firstPlacePoints ?? 10) ||
+      Number(form.secondPlacePoints ?? 7) !== Number(liveSettings.secondPlacePoints ?? 7) ||
+      Number(form.thirdPlacePoints ?? 4) !== Number(liveSettings.thirdPlacePoints ?? 4) ||
+      Number(form.groupFirstPoints ?? 10) !== Number(liveSettings.groupFirstPoints ?? 10) ||
+      Number(form.groupSecondPoints ?? 7) !== Number(liveSettings.groupSecondPoints ?? 7) ||
+      Number(form.groupThirdPoints ?? 4) !== Number(liveSettings.groupThirdPoints ?? 4)
+    );
+  }, [form, liveSettings]);
 
   const handleLogoFileChange = async (e, targetField = "logoUrl") => {
     const file = e.target.files?.[0];
@@ -221,22 +257,52 @@ export default function InstitutionSettingsPage() {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleDiscardChanges = () => {
+    dirtyRef.current = false;
+    setIsDirty(false);
+    setFormState(liveSettings || getDefaultSettings(activeFestival));
+    setSavedMsg("Reverted unsaved settings changes.");
+    setErrorMsg("");
+  };
+
+  const handleSaveSettingsOnly = async (e, andRecalculate = false) => {
+    if (e?.preventDefault) e.preventDefault();
     setSaving(true);
+    if (andRecalculate) setRecalculating(true);
     setSavedMsg("");
     setErrorMsg("");
     try {
       await saveSettings(activeFestival, form);
-      setSavedMsg(
-        `Settings saved for ${FESTIVAL_EDITIONS[activeFestival]?.label || activeFestival}. Public Results Hub updated automatically.`,
-      );
+      dirtyRef.current = false;
+      setIsDirty(false);
+
+      if (andRecalculate) {
+        const stats = await recalculateAllFestivalResults(activeFestival, {
+          programs,
+          markEntries,
+          results,
+          settings: form,
+          teams,
+          students,
+          registrations,
+        });
+        setSavedMsg(
+          `Settings saved and recalculated ${stats.updatedResults} result${stats.updatedResults === 1 ? "" : "s"} & ${stats.updatedMarks} mark entr${stats.updatedMarks === 1 ? "y" : "ies"}.`,
+        );
+      } else {
+        setSavedMsg(
+          `Settings saved for ${FESTIVAL_EDITIONS[activeFestival]?.label || activeFestival}. Public Results Hub updated automatically.`,
+        );
+      }
     } catch (err) {
       setErrorMsg(err?.message || "Failed to save settings.");
     } finally {
       setSaving(false);
+      setRecalculating(false);
     }
   };
+
+  const handleSubmit = (e) => handleSaveSettingsOnly(e, false);
 
   const runConfirmedAction = async () => {
     if (!confirmState) return;
@@ -295,6 +361,13 @@ export default function InstitutionSettingsPage() {
       <ActionFeedbackBanner
         status={savedMsg}
         error={errorMsg}
+        warning={
+          isDirty
+            ? pointRuleChanged
+              ? "You have unsaved point-rule edits. Save & Recalculate to update existing results & team standings."
+              : "You have unsaved settings changes."
+            : ""
+        }
         onDismissStatus={() => setSavedMsg("")}
         onDismissError={() => setErrorMsg("")}
       />
@@ -1133,14 +1206,44 @@ export default function InstitutionSettingsPage() {
           </div>
         </LiquidGlassPanel>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg liquid-glass-pill-active px-5 py-2.5 text-sm font-semibold hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
-        >
-          <Save className="h-4 w-4" />
-          <span>{saving ? "Saving Settings..." : "Save Edition Settings"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="submit"
+            disabled={saving || recalculating}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg liquid-glass-pill-active px-5 py-2.5 text-sm font-semibold hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
+          >
+            <Save className="h-4 w-4" />
+            <span>{saving && !recalculating ? "Saving Settings..." : "Save Edition Settings"}</span>
+          </button>
+
+          {(results.length > 0 || markEntries.length > 0) && (
+            <button
+              type="button"
+              disabled={saving || recalculating}
+              onClick={() => handleSaveSettingsOnly(null, true)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg liquid-glass-input px-4 py-2.5 text-sm font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw className={`h-4 w-4 ${recalculating ? "animate-spin" : ""}`} />
+              <span>
+                {recalculating
+                  ? "Recalculating..."
+                  : "Save & Recalculate All Results"}
+              </span>
+            </button>
+          )}
+
+          {isDirty && (
+            <button
+              type="button"
+              disabled={saving || recalculating}
+              onClick={handleDiscardChanges}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg liquid-glass-input px-4 py-2.5 text-sm font-semibold text-amber-700 dark:text-amber-300 hover:border-amber-500 disabled:opacity-60 whitespace-nowrap"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Discard Unsaved</span>
+            </button>
+          )}
+        </div>
       </form>
 
       {/* Multi-Logo Gallery (Instant Save) */}

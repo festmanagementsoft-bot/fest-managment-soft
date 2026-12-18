@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
+  CheckCircle2,
   ClipboardCheck,
   Download,
   Lock,
@@ -8,8 +9,10 @@ import {
   Plus,
   Search,
   Shuffle,
+  Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
@@ -18,27 +21,30 @@ import {
   ConfirmModal,
   EmptyState,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   STAGE_ZONES,
+  batchUpdateRegistrationCodes,
+  bulkCreatePrograms,
+  bulkSaveRegistrations,
   deleteProgram,
   deleteRegistration,
   generateShuffledCodeLetters,
-  getDefaultSettings,
   getEditionRegistrationPolicy,
   getEligibleStudentsForProgram,
   getNextAvailableCodeLetter,
-  listCollectionOnce,
   normalizeProgramMaxParticipantsPerTeam,
   resolveFestivalZones,
   resolveTeamEntryCap,
   saveProgram,
   saveRegistration,
-  sortCategoriesZoneFirst,
-  subscribePublicCollection,
-  subscribeSettings,
   validateTeamRegistration,
 } from "../../lib/festivalService.js";
+import {
+  PROGRAM_PRESET_TEMPLATES,
+  buildStudentParticipationIndex,
+  filterAndSortAdminPrograms,
+} from "../../lib/meladAdminAnalytics.ts";
 import {
   exportBatchCallListPdf,
   exportFourUpJudgeSheetsPdf,
@@ -73,26 +79,45 @@ function makeEmptyProgram(festivalId = "jashne_rabeeh", zonesList = null) {
 }
 
 export default function ProgramsEntriesPage() {
-  const { activeFestival } = useAuth();
+  const {
+    activeFestival,
+    settings,
+    programs,
+    categories,
+    teams,
+    students,
+    registrations,
+    zonesList,
+    catsMap,
+    teamsMap,
+    refresh,
+  } = useAdminFestivalData();
+
   const editionPolicy = useMemo(
     () => getEditionRegistrationPolicy(activeFestival),
     [activeFestival],
   );
   const isPrathibothsava = activeFestival === "prathibothsava";
 
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [programs, setPrograms] = useState([]);
-  const [rawCategories, setRawCategories] = useState([]);
-  const [teams, setTeams] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [registrations, setRegistrations] = useState([]);
-
   const [programForm, setProgramForm] = useState(() =>
-    makeEmptyProgram(activeFestival),
+    makeEmptyProgram(activeFestival, zonesList),
   );
   const [editingProg, setEditingProg] = useState(false);
+
+  // Unified Program Catalog Filters
+  const [catSearch, setCatSearch] = useState("");
+  const [catCategoryFilter, setCatCategoryFilter] = useState("all");
+  const [catStageFilter, setCatStageFilter] = useState("all");
+  const [catTypeFilter, setCatTypeFilter] = useState("all");
+  const [catStatusFilter, setCatStatusFilter] = useState("all");
+
+  // Quick Program Presets modal
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presetCatId, setPresetCatId] = useState("");
+  const [selectedPresetKeys, setSelectedPresetKeys] = useState(() =>
+    PROGRAM_PRESET_TEMPLATES.map((t) => t.name),
+  );
+  const [presetBusy, setPresetBusy] = useState(false);
 
   const [selectedProgramId, setSelectedProgramId] = useState("");
   const [regTeamId, setRegTeamId] = useState("");
@@ -105,79 +130,52 @@ export default function ProgramsEntriesPage() {
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const loadProtectedData = useCallback(async () => {
-    try {
-      const [stuRows, regRows] = await Promise.all([
-        listCollectionOnce(activeFestival, "students", [], 500),
-        listCollectionOnce(activeFestival, "registrations", [], 500),
-      ]);
-      setStudents(stuRows);
-      setRegistrations(regRows);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load students and registrations.");
-    }
-  }, [activeFestival]);
+  const [entrySearch, setEntrySearch] = useState("");
+  const [editingCodeRegId, setEditingCodeRegId] = useState("");
+  const [editingCodeVal, setEditingCodeVal] = useState("");
+  const [savingCode, setSavingCode] = useState(false);
 
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setPrograms([]);
-    setRawCategories([]);
-    setTeams([]);
-    setStudents([]);
-    setRegistrations([]);
-    setSelectedProgramId("");
-    setRegTeamId("");
+    setProgramForm(makeEmptyProgram(activeFestival, zonesList));
+    setEditingProg(false);
     setSelectedStudentIds([]);
     setStudentSearch("");
+    setEntrySearch("");
+    setEditingCodeRegId("");
+    setEditingCodeVal("");
     setEntryLabel("");
     setStatusMsg("");
     setErrorMsg("");
-    setEditingProg(false);
-    setProgramForm(makeEmptyProgram(activeFestival));
+  }, [activeFestival]);
 
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-    const u0 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const u1 = subscribePublicCollection(
-      activeFestival,
-      "programs",
-      (rows) => {
-        const sorted = [...rows].sort((a, b) =>
-          String(a.code || "").localeCompare(String(b.code || ""), undefined, {
-            numeric: true,
-          }),
-        );
-        setPrograms(sorted);
-        setSelectedProgramId((prev) =>
-          sorted.some((p) => p.id === prev) ? prev : sorted[0]?.id || "",
-        );
-      },
-      250,
-      onSubErr,
-    );
-    const u2 = subscribePublicCollection(
-      activeFestival,
-      "categories",
-      setRawCategories,
-      50,
-      onSubErr,
-    );
-    const u3 = subscribePublicCollection(
-      activeFestival,
-      "teams",
-      setTeams,
-      50,
-      onSubErr,
-    );
-    loadProtectedData();
-    return () => {
-      u0();
-      u1();
-      u2();
-      u3();
-    };
-  }, [activeFestival, loadProtectedData]);
+  // Keep empty untouched program form zone aligned when settings zones load/change
+  useEffect(() => {
+    if (editingProg || programForm.id || programForm.name || programForm.code) {
+      return;
+    }
+    const activeZones = resolveFestivalZones(zonesList);
+    setProgramForm((prev) => ({
+      ...prev,
+      zoneType: activeZones.includes(prev.zoneType)
+        ? prev.zoneType
+        : activeZones[1] || activeZones[0] || "Ground",
+      eligibleZones: [...activeZones],
+    }));
+  }, [
+    zonesList,
+    editingProg,
+    programForm.id,
+    programForm.name,
+    programForm.code,
+  ]);
+
+  useEffect(() => {
+    if (programs.length > 0 && !programs.some((p) => p.id === selectedProgramId)) {
+      setSelectedProgramId(programs[0].id);
+    } else if (programs.length === 0 && selectedProgramId) {
+      setSelectedProgramId("");
+    }
+  }, [programs, selectedProgramId]);
 
   useEffect(() => {
     if (teams.length > 0 && !teams.some((t) => t.id === regTeamId)) {
@@ -185,20 +183,28 @@ export default function ProgramsEntriesPage() {
     }
   }, [teams, regTeamId]);
 
-  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
-
-  const categories = useMemo(
-    () => sortCategoriesZoneFirst(rawCategories, zonesList),
-    [rawCategories, zonesList],
+  const filteredPrograms = useMemo(
+    () =>
+      filterAndSortAdminPrograms(programs, {
+        search: catSearch,
+        categoryId: catCategoryFilter,
+        stageZone: catStageFilter,
+        type: catTypeFilter,
+        status: catStatusFilter,
+      }),
+    [
+      programs,
+      catSearch,
+      catCategoryFilter,
+      catStageFilter,
+      catTypeFilter,
+      catStatusFilter,
+    ],
   );
 
-  const catsMap = useMemo(
-    () => new Map(categories.map((c) => [c.id, c])),
-    [categories],
-  );
-  const teamsMap = useMemo(
-    () => new Map(teams.map((t) => [t.id, t])),
-    [teams],
+  const participationIndex = useMemo(
+    () => buildStudentParticipationIndex(registrations, programs),
+    [registrations, programs],
   );
 
   const selectedProgram = useMemo(
@@ -363,6 +369,61 @@ export default function ProgramsEntriesPage() {
     }
   };
 
+  const handleCreateFromPresets = async (e) => {
+    e.preventDefault();
+    if (presetBusy || selectedPresetKeys.length === 0) return;
+    const targetCatId = presetCatId || categories[0]?.id || "general";
+    const isGenCat = targetCatId === "general";
+    const catObj = catsMap.get(targetCatId);
+    const zoneLabel = isGenCat
+      ? "General"
+      : catObj?.zoneType || catObj?.name || zonesList[0] || "Zero";
+    const prefix = isGenCat
+      ? "G"
+      : String(catObj?.code || zoneLabel.slice(0, 2)).toUpperCase();
+
+    setPresetBusy(true);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const chosenTemplates = PROGRAM_PRESET_TEMPLATES.filter((t) =>
+        selectedPresetKeys.includes(t.name),
+      );
+      const startIndex = programs.length + 1;
+      const payloads = chosenTemplates.map((tpl, idx) => ({
+        name: tpl.name,
+        code: `${prefix}-${String(startIndex + idx).padStart(2, "0")}`,
+        type: isGenCat ? "general" : tpl.type,
+        categoryId: targetCatId,
+        categoryName: isGenCat ? "General" : catObj?.name || zoneLabel,
+        zoneType: zoneLabel,
+        availableZones: zonesList,
+        eligibleZones: isGenCat ? [...zonesList] : [],
+        stageZone: tpl.stageZone,
+        isStageItem: tpl.stageZone === "Stage",
+        gender: isPrathibothsava ? "Boys" : "Mixed",
+        maxMarks: tpl.maxMarks,
+        groupSize: tpl.groupSize,
+        maxParticipantsPerTeam: normalizeProgramMaxParticipantsPerTeam(
+          tpl.type === "group" ? 1 : 0,
+          activeFestival,
+        ),
+        status: "upcoming",
+      }));
+      const created = await bulkCreatePrograms(activeFestival, payloads);
+      setStatusMsg(
+        `Created ${created.length} programs in ${
+          isGenCat ? "General" : catObj?.name || zoneLabel
+        }.`,
+      );
+      setPresetsOpen(false);
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to create preset programs.");
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
   const handleAddRegistration = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -406,9 +467,9 @@ export default function ProgramsEntriesPage() {
           `Registered ${chosenStudents.map((s) => s.name).join(", ")} (Code ${nextLetter}).`,
         );
       } else {
-        // Jashne Rabeeh batch multi-student individual/general registration
+        // Atomic batch registration for Jashne Rabeeh multi-student individual entries
         const runningPool = [...programRegistrations];
-        for (const stu of chosenStudents) {
+        const batchPayloads = chosenStudents.map((stu) => {
           const nextLetter = getNextAvailableCodeLetter(runningPool);
           const payload = {
             programId: selectedProgram.id,
@@ -420,17 +481,19 @@ export default function ProgramsEntriesPage() {
             entryLabel: stu.name,
             codeLetter: nextLetter,
           };
-          await saveRegistration(activeFestival, null, payload, true);
           runningPool.push(payload);
-        }
+          return payload;
+        });
+        await bulkSaveRegistrations(activeFestival, batchPayloads);
         setStatusMsg(
-          `Registered ${chosenStudents.length} individual entries for ${teamsMap.get(regTeamId)?.name || "team"}.`,
+          `Batch registered ${chosenStudents.length} individual entries for ${
+            teamsMap.get(regTeamId)?.name || "team"
+          }.`,
         );
       }
 
       setSelectedStudentIds([]);
       setEntryLabel("");
-      await loadProtectedData();
     } catch (err) {
       setErrorMsg(err?.message || "Failed to register participant entry.");
     } finally {
@@ -444,20 +507,16 @@ export default function ProgramsEntriesPage() {
     setStatusMsg("");
     try {
       const letters = generateShuffledCodeLetters(programRegistrations.length);
-      await Promise.all(
-        programRegistrations.map((reg, idx) =>
-          saveRegistration(
-            activeFestival,
-            reg.id,
-            { ...reg, codeLetter: letters[idx] },
-            false,
-          ),
-        ),
+      await batchUpdateRegistrationCodes(
+        activeFestival,
+        programRegistrations.map((reg, idx) => ({
+          id: reg.id,
+          codeLetter: letters[idx],
+        })),
       );
       setStatusMsg(
         `Randomized ${letters.length} collision-free blind code letters (${letters[0]}..).`,
       );
-      await loadProtectedData();
     } catch (err) {
       setErrorMsg(err?.message || "Failed to shuffle code letters.");
     }
@@ -475,11 +534,14 @@ export default function ProgramsEntriesPage() {
           setProgramForm(makeEmptyProgram(activeFestival, zonesList));
           setEditingProg(false);
         }
-        setStatusMsg(`Program "${confirmTarget.label}" deleted.`);
+        setStatusMsg(
+          `Program "${confirmTarget.label}" and its linked entries, marks, schedules, and result were deleted.`,
+        );
       } else if (confirmTarget.kind === "registration") {
         await deleteRegistration(activeFestival, confirmTarget.id);
-        setStatusMsg(`Removed registration for "${confirmTarget.label}".`);
-        await loadProtectedData();
+        setStatusMsg(
+          `Removed registration "${confirmTarget.label}" and its draft mark entry.`,
+        );
       }
       setConfirmTarget(null);
     } catch (err) {
@@ -505,18 +567,25 @@ export default function ProgramsEntriesPage() {
   const teamQuotaBlocked =
     Boolean(selectedProgram) && !capInfo.unlimited && teamEntryCount >= capInfo.cap;
 
+  const quotaPct =
+    selectedProgram && !capInfo.unlimited && capInfo.cap > 0
+      ? Math.min(100, Math.round((teamEntryCount / capInfo.cap) * 100))
+      : 0;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <AdminPageGuide
         stepLabel="Step 3 · Programs & Participant Entries"
         summary={editionPolicy.policySummary}
         tips={[
           isPrathibothsava
             ? "Prathibothsava locks every program strictly to 1 entry per team (Boys-only)."
-            : "Jashne Rabeeh allows unlimited entries per team by default — select one or batch-select multiple eligible students.",
-          "Tap Shuffle Code Letters to generate collision-free blind judging codes (A..Z, AA..) before printing 4-Up Judge PDFs.",
-          "Print 4-Up Judge PDF (2×2 Cut) for two programs × two judges per A4 sheet with dashed horizontal and vertical cutting lines.",
+            : "Jashne Rabeeh allows batch registration of multiple eligible students in one click via batch write.",
+          "Tap + Quick Program Presets to add standard Qira'at, Azan, Speech, Mappilappattu, and Quiz items in seconds.",
+          "Each student card displays their cross-program load so coordinators balance Stage & Off-Stage participation.",
         ]}
+        prevTo="/admin/students"
+        prevLabel="2. Students"
         nextTo="/admin/schedule"
         nextLabel="4. Stage Schedule"
       />
@@ -526,7 +595,7 @@ export default function ProgramsEntriesPage() {
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={loadProtectedData}
+        onRetry={refresh}
       />
 
       {/* Program Builder + Catalog */}
@@ -622,7 +691,10 @@ export default function ProgramsEntriesPage() {
                     zoneType:
                       cid === "general"
                         ? "General"
-                        : catObj?.zoneType || zonesList[1] || zonesList[0] || "Ground",
+                        : catObj?.zoneType ||
+                          zonesList[1] ||
+                          zonesList[0] ||
+                          "Ground",
                     eligibleZones:
                       cid === "general" || programForm.type === "general"
                         ? programForm.eligibleZones?.length
@@ -735,7 +807,7 @@ export default function ProgramsEntriesPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                Max Marks (1–100)
+                Max Marks
               </label>
               <input
                 type="number"
@@ -895,9 +967,24 @@ export default function ProgramsEntriesPage() {
         <LiquidGlassPanel className="lg:col-span-8 rounded-2xl overflow-hidden self-start">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3.5">
             <h3 className="text-sm font-bold">
-              Programs Catalog ({programs.length})
+              Programs Catalog ({filteredPrograms.length}
+              {filteredPrograms.length !== programs.length
+                ? ` / ${programs.length}`
+                : ""}
+              )
             </h3>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPresetCatId((prev) => prev || categories[0]?.id || "general");
+                  setPresetsOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>Quick Presets</span>
+              </button>
               <button
                 type="button"
                 disabled={programs.length === 0}
@@ -916,7 +1003,7 @@ export default function ProgramsEntriesPage() {
                 className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Download className="h-3 w-3" />
-                <span>4-Up Judge PDF (2×2 Cut)</span>
+                <span>4-Up Judge PDF</span>
               </button>
               <button
                 type="button"
@@ -936,7 +1023,7 @@ export default function ProgramsEntriesPage() {
                 className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Download className="h-3 w-3" />
-                <span>Master Call List PDF</span>
+                <span>Call List PDF</span>
               </button>
               <button
                 type="button"
@@ -957,16 +1044,87 @@ export default function ProgramsEntriesPage() {
                 className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Download className="h-3 w-3" />
-                <span>Participation Register PDF</span>
+                <span>Register PDF</span>
               </button>
             </div>
           </div>
 
-          {programs.length === 0 ? (
+          {/* Unified Program Catalog Filter Bar */}
+          {programs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-line)] px-4 py-2.5 bg-[var(--color-surface-muted)]/30">
+              <div className="relative flex-1 min-w-[160px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+                <input
+                  type="search"
+                  value={catSearch}
+                  onChange={(e) => setCatSearch(e.target.value)}
+                  placeholder="Filter programs by name or code..."
+                  className="w-full rounded-lg liquid-glass-input py-1.5 pl-8 pr-3 min-h-[34px] text-xs"
+                />
+              </div>
+              <select
+                value={catCategoryFilter}
+                onChange={(e) => setCatCategoryFilter(e.target.value)}
+                aria-label="Filter catalog by category"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs"
+              >
+                <option value="all">All Categories</option>
+                <option value="general">General</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={catStageFilter}
+                onChange={(e) => setCatStageFilter(e.target.value)}
+                aria-label="Filter catalog by stage format"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs"
+              >
+                <option value="all">Stage &amp; Off-Stage</option>
+                <option value="Stage">Stage</option>
+                <option value="Off Stage">Off Stage</option>
+              </select>
+              <select
+                value={catTypeFilter}
+                onChange={(e) => setCatTypeFilter(e.target.value)}
+                aria-label="Filter catalog by type"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs"
+              >
+                <option value="all">All Types</option>
+                <option value="individual">Individual</option>
+                <option value="group">Group</option>
+                <option value="general">General</option>
+              </select>
+              <select
+                value={catStatusFilter}
+                onChange={(e) => setCatStatusFilter(e.target.value)}
+                aria-label="Filter catalog by status"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs"
+              >
+                <option value="all">All Statuses</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="completed">Completed</option>
+                <option value="published">Published</option>
+              </select>
+            </div>
+          )}
+
+          {filteredPrograms.length === 0 ? (
             <EmptyState
               icon={ClipboardCheck}
-              title="No programs added yet"
-              description="Add competition events on the left with Individual, Group, or General entry rules."
+              title={
+                programs.length === 0
+                  ? "No programs added yet"
+                  : "No programs match your filter"
+              }
+              description={
+                programs.length === 0
+                  ? "Add competition events on the left or click Quick Presets above."
+                  : "Try resetting one of your catalog filters."
+              }
             />
           ) : (
             <div className="overflow-x-auto max-h-96">
@@ -982,8 +1140,11 @@ export default function ProgramsEntriesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-line)]">
-                  {programs.map((p) => {
+                  {filteredPrograms.map((p) => {
                     const pCap = resolveTeamEntryCap(p, activeFestival);
+                    const pEntriesCount = registrations.filter(
+                      (r) => r.programId === p.id,
+                    ).length;
                     return (
                       <tr
                         key={p.id}
@@ -1001,7 +1162,14 @@ export default function ProgramsEntriesPage() {
                           {p.code}
                         </td>
                         <td className="px-4 py-2.5 font-medium">
-                          <div>{p.name}</div>
+                          <div className="flex items-center gap-2">
+                            <span>{p.name}</span>
+                            {pEntriesCount > 0 && (
+                              <span className="font-mono text-[10px] text-[var(--color-ink-soft)] tabular-nums">
+                                ({pEntriesCount})
+                              </span>
+                            )}
+                          </div>
                           {p.type === "general" &&
                             Array.isArray(p.eligibleZones) &&
                             p.eligibleZones.length > 0 && (
@@ -1056,6 +1224,9 @@ export default function ProgramsEntriesPage() {
                             <option value="upcoming">Upcoming</option>
                             <option value="ongoing">Ongoing</option>
                             <option value="completed">Completed</option>
+                            {p.status === "published" && (
+                              <option value="published">Published</option>
+                            )}
                           </select>
                         </td>
                         <td
@@ -1127,27 +1298,43 @@ export default function ProgramsEntriesPage() {
       {/* Participant Registrations & Blind Code Letters */}
       <LiquidGlassPanel as="section" className="rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--color-line)] pb-4">
-          <div className="space-y-0.5">
+          <div className="space-y-1.5 min-w-0">
             <h2 className="text-base font-bold flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--color-sky-700)]" />
               <span>Participant Registration &amp; Blind Code Letters</span>
             </h2>
-            <p className="text-xs text-[var(--color-ink-soft)]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-ink-soft)]">
               {selectedProgram && regTeamId ? (
-                <span>
-                  {teamsMap.get(regTeamId)?.name || "Team"}:{" "}
-                  <strong className="font-mono text-[var(--color-sky-700)] tabular-nums">
-                    {capInfo.unlimited
-                      ? `${teamEntryCount} registered · Unlimited`
-                      : `${teamEntryCount} / ${capInfo.cap} registered${
-                          capInfo.locked ? " · Fixed 1/team" : ""
-                        }`}
-                  </strong>
-                </span>
+                <>
+                  <span>
+                    {teamsMap.get(regTeamId)?.name || "Team"}:{" "}
+                    <strong className="font-mono text-[var(--color-sky-700)] tabular-nums">
+                      {capInfo.unlimited
+                        ? `${teamEntryCount} registered · Unlimited`
+                        : `${teamEntryCount} / ${capInfo.cap} registered${
+                            capInfo.locked ? " · Fixed 1/team" : ""
+                          }`}
+                    </strong>
+                  </span>
+                  {!capInfo.unlimited && capInfo.cap > 0 && (
+                    <div className="h-1.5 w-28 rounded-sm bg-[var(--color-line)] overflow-hidden">
+                      <div
+                        className="h-full rounded-sm transition-all duration-300"
+                        style={{
+                          width: `${quotaPct}%`,
+                          backgroundColor:
+                            teamQuotaBlocked
+                              ? "#E11D48"
+                              : "var(--color-sky-700)",
+                        }}
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
-                "Select a program and team to assign participants."
+                <span>Select a program and team to assign participants.</span>
               )}
-            </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1310,7 +1497,7 @@ export default function ProgramsEntriesPage() {
                         : ""
                     }`
                   : allowMultiStudentBatch
-                    ? "Jashne Rabeeh Batch Mode: select one or multiple students to register at once"
+                    ? "Batch Mode: select one or multiple eligible students to assign together"
                     : isPrathibothsava
                       ? "Prathibothsava Single-Entry Mode: select 1 student for this team"
                       : "Select participant"}
@@ -1350,10 +1537,12 @@ export default function ProgramsEntriesPage() {
                   : "No students match your search query."}
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:gap-px bg-[var(--color-line)] max-h-56 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-3 max-h-60 overflow-y-auto">
                 {filteredEligibleStudents.map((s) => {
                   const checked = selectedStudentIds.includes(s.id);
                   const disabled = s.alreadyEnrolled || teamQuotaBlocked;
+                  const loadInfo = participationIndex.get(s.id);
+                  const loadTotal = loadInfo?.totalCount || 0;
                   return (
                     <button
                       key={s.id}
@@ -1361,10 +1550,10 @@ export default function ProgramsEntriesPage() {
                       disabled={disabled}
                       onClick={() => toggleStudentSelection(s)}
                       aria-pressed={checked}
-                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors min-h-[44px] ${
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors min-h-[46px] ${
                         checked
-                          ? "bg-[var(--color-sky-700)]/10 text-[var(--color-sky-950)]"
-                          : "bg-[var(--color-surface)] hover:bg-[var(--color-surface-muted)]/60"
+                          ? "border-[var(--color-sky-700)]/55 bg-[var(--color-sky-700)]/10 text-[var(--color-sky-950)]"
+                          : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/40 hover:bg-[var(--color-surface)]"
                       } disabled:opacity-55 disabled:cursor-not-allowed`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1384,11 +1573,21 @@ export default function ProgramsEntriesPage() {
                           </p>
                         </div>
                       </div>
-                      {s.alreadyEnrolled && (
-                        <span className="font-mono text-[10px] font-semibold text-[var(--color-sky-700)] shrink-0">
-                          Enrolled
-                        </span>
-                      )}
+                      <span
+                        className={`font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
+                          s.alreadyEnrolled
+                            ? "text-[#16A34A]"
+                            : loadTotal > 0
+                              ? "text-[var(--color-sky-700)]"
+                              : "text-[var(--color-ink-soft)]"
+                        }`}
+                      >
+                        {s.alreadyEnrolled
+                          ? "Enrolled"
+                          : loadTotal > 0
+                            ? `${loadTotal} item${loadTotal === 1 ? "" : "s"}`
+                            : "Free"}
+                      </span>
                     </button>
                   );
                 })}
@@ -1401,80 +1600,389 @@ export default function ProgramsEntriesPage() {
             <p className="text-xs font-semibold text-[var(--color-rose-700)]">
               {teamQuotaBlocked
                 ? isPrathibothsava
-                  ? `Prathibothsava limit reached: ${teamsMap.get(regTeamId)?.name || "This team"} already registered its 1 allowed entry for ${selectedProgram?.name}.`
+                  ? `Prathibothsava limit reached: ${
+                      teamsMap.get(regTeamId)?.name || "This team"
+                    } already registered its 1 allowed entry for ${selectedProgram?.name}.`
                   : `Team quota reached (${teamEntryCount}/${capInfo.cap}).`
                 : registrationCheck.errors[0]}
             </p>
           )}
         </form>
 
-        <div className="overflow-x-auto border-t border-[var(--color-line)] pt-4">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
-              <tr>
-                <th className="px-4 py-2.5">Code Letter</th>
-                <th className="px-4 py-2.5">Participant / Group</th>
-                <th className="px-4 py-2.5">Chest No(s)</th>
-                <th className="px-4 py-2.5">Team</th>
-                <th className="px-4 py-2.5 text-right">Remove</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--color-line)]">
-              {programRegistrations.map((reg) => (
-                <tr
-                  key={reg.id}
-                  className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
-                >
-                  <td className="px-4 py-2.5 font-mono text-xs font-bold text-[var(--color-gold-700)]">
-                    {reg.codeLetter || "—"}
-                  </td>
-                  <td className="px-4 py-2.5 font-medium">
-                    {reg.entryLabel || (reg.studentNames || []).join(", ")}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
-                    {(reg.chestNumbers || []).join(", ")}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs">
-                    {teamsMap.get(reg.teamId)?.name || reg.teamId}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmTarget({
-                          kind: "registration",
-                          id: reg.id,
-                          label:
-                            reg.entryLabel ||
-                            (reg.studentNames || []).join(", ") ||
-                            reg.codeLetter ||
-                            "entry",
-                        })
-                      }
-                      aria-label={`Remove registration ${
-                        reg.entryLabel || reg.codeLetter || "entry"
-                      }`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {programRegistrations.length === 0 && (
+        <div className="space-y-3 border-t border-[var(--color-line)] pt-4">
+          {programRegistrations.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-xs text-[var(--color-ink-soft)] tabular-nums">
+                {programRegistrations.length} registered{" "}
+                {programRegistrations.length === 1 ? "entry" : "entries"} · Click any Code Letter to adjust manually
+              </p>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+                <input
+                  type="search"
+                  value={entrySearch}
+                  onChange={(e) => setEntrySearch(e.target.value)}
+                  placeholder="Filter entries, chest, code..."
+                  aria-label="Filter registered entries"
+                  className="w-full rounded-lg liquid-glass-input pl-8 pr-3 py-1.5 min-h-[36px] text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
                 <tr>
-                  <td
-                    colSpan={5}
-                    className="px-4 py-6 text-center text-xs text-[var(--color-ink-soft)]"
-                  >
-                    No entries registered for this program yet.
-                  </td>
+                  <th className="px-4 py-2.5">Code Letter</th>
+                  <th className="px-4 py-2.5">Participant / Group</th>
+                  <th className="px-4 py-2.5">Chest No(s)</th>
+                  <th className="px-4 py-2.5">Team</th>
+                  <th className="px-4 py-2.5 text-right">Remove</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-line)]">
+                {programRegistrations
+                  .filter((reg) => {
+                    const q = entrySearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const teamName = String(
+                      teamsMap.get(reg.teamId)?.name || reg.teamId || "",
+                    ).toLowerCase();
+                    return (
+                      String(reg.codeLetter || "").toLowerCase().includes(q) ||
+                      String(reg.entryLabel || "").toLowerCase().includes(q) ||
+                      (reg.studentNames || []).join(" ").toLowerCase().includes(q) ||
+                      (reg.chestNumbers || []).join(" ").toLowerCase().includes(q) ||
+                      teamName.includes(q)
+                    );
+                  })
+                  .map((reg) => {
+                    const isEditingCode = editingCodeRegId === reg.id;
+                    return (
+                      <tr
+                        key={reg.id}
+                        className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                      >
+                        <td className="px-4 py-2.5 font-mono text-xs font-bold text-[var(--color-gold-700)]">
+                          {isEditingCode ? (
+                            <div className="inline-flex items-center gap-1">
+                              <input
+                                value={editingCodeVal}
+                                maxLength={8}
+                                onChange={(e) =>
+                                  setEditingCodeVal(e.target.value.toUpperCase())
+                                }
+                                onKeyDown={async (e) => {
+                                  if (e.key === "Escape") {
+                                    setEditingCodeRegId("");
+                                    setEditingCodeVal("");
+                                  } else if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    const clean = editingCodeVal.trim().toUpperCase();
+                                    if (!clean) {
+                                      setErrorMsg("Code letter cannot be empty.");
+                                      return;
+                                    }
+                                    const dup = programRegistrations.find(
+                                      (other) =>
+                                        other.id !== reg.id &&
+                                        String(other.codeLetter || "").toUpperCase() === clean,
+                                    );
+                                    if (dup) {
+                                      setErrorMsg(
+                                        `Code "${clean}" is already used by ${
+                                          dup.entryLabel ||
+                                          (dup.studentNames || []).join(", ") ||
+                                          "another entry"
+                                        }.`,
+                                      );
+                                      return;
+                                    }
+                                    setSavingCode(true);
+                                    setErrorMsg("");
+                                    try {
+                                      await batchUpdateRegistrationCodes(activeFestival, [
+                                        { id: reg.id, codeLetter: clean },
+                                      ]);
+                                      setEditingCodeRegId("");
+                                      setEditingCodeVal("");
+                                      setStatusMsg(`Updated code letter to ${clean}.`);
+                                    } catch (err) {
+                                      setErrorMsg(
+                                        err?.message || "Failed to update code letter.",
+                                      );
+                                    } finally {
+                                      setSavingCode(false);
+                                    }
+                                  }
+                                }}
+                                aria-label="Edit code letter"
+                                autoFocus
+                                className="w-16 rounded-md liquid-glass-input px-2 py-1 text-xs font-mono uppercase"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingCode}
+                                onClick={async () => {
+                                  const clean = editingCodeVal.trim().toUpperCase();
+                                  if (!clean) {
+                                    setErrorMsg("Code letter cannot be empty.");
+                                    return;
+                                  }
+                                  const dup = programRegistrations.find(
+                                    (other) =>
+                                      other.id !== reg.id &&
+                                      String(other.codeLetter || "").toUpperCase() === clean,
+                                  );
+                                  if (dup) {
+                                    setErrorMsg(
+                                      `Code "${clean}" is already used by ${
+                                        dup.entryLabel ||
+                                        (dup.studentNames || []).join(", ") ||
+                                        "another entry"
+                                      }.`,
+                                    );
+                                    return;
+                                  }
+                                  setSavingCode(true);
+                                  setErrorMsg("");
+                                  try {
+                                    await batchUpdateRegistrationCodes(activeFestival, [
+                                      { id: reg.id, codeLetter: clean },
+                                    ]);
+                                    setEditingCodeRegId("");
+                                    setEditingCodeVal("");
+                                    setStatusMsg(`Updated code letter to ${clean}.`);
+                                  } catch (err) {
+                                    setErrorMsg(
+                                      err?.message || "Failed to update code letter.",
+                                    );
+                                  } finally {
+                                    setSavingCode(false);
+                                  }
+                                }}
+                                aria-label="Save code letter"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-pill-active"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingCode}
+                                onClick={() => {
+                                  setEditingCodeRegId("");
+                                  setEditingCodeVal("");
+                                }}
+                                aria-label="Cancel code edit"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-input"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCodeRegId(reg.id);
+                                setEditingCodeVal(reg.codeLetter || "");
+                              }}
+                              title="Click to edit code letter"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 hover:bg-[var(--color-surface-muted)]"
+                            >
+                              <span>{reg.codeLetter || "—"}</span>
+                              <Pencil className="h-3 w-3 opacity-60" />
+                            </button>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-medium">
+                          {reg.entryLabel || (reg.studentNames || []).join(", ")}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
+                          {(reg.chestNumbers || []).join(", ")}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs">
+                          {teamsMap.get(reg.teamId)?.name || reg.teamId}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: "registration",
+                                id: reg.id,
+                                label:
+                                  reg.entryLabel ||
+                                  (reg.studentNames || []).join(", ") ||
+                                  reg.codeLetter ||
+                                  "entry",
+                              })
+                            }
+                            aria-label={`Remove registration ${
+                              reg.entryLabel || reg.codeLetter || "entry"
+                            }`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {programRegistrations.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-4 py-6 text-center text-xs text-[var(--color-ink-soft)]"
+                    >
+                      No entries registered for this program yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </LiquidGlassPanel>
+
+      {/* Quick Program Presets Modal */}
+      {presetsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Program Presets"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !presetBusy) {
+              setPresetsOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
+        >
+          <form
+            onSubmit={handleCreateFromPresets}
+            className="liquid-glass animate-surface-in w-full max-w-xl rounded-2xl p-6 space-y-4 text-[var(--color-ink)] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-line)] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[var(--color-sky-950)]">
+                  Quick Program Presets
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
+                  Batch-add standard Madrasa / Cultural fest events for a Zone or General open category.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={presetBusy}
+                onClick={() => setPresetsOpen(false)}
+                aria-label="Close Presets modal"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Target Zone / Category
+              </label>
+              <select
+                value={presetCatId || categories[0]?.id || "general"}
+                onChange={(e) => setPresetCatId(e.target.value)}
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[38px] text-xs font-semibold"
+              >
+                <option value="general">General (Open Across Zones)</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.classes || "All Classes"})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
+              {PROGRAM_PRESET_TEMPLATES.map((tpl) => {
+                const checked = selectedPresetKeys.includes(tpl.name);
+                return (
+                  <label
+                    key={tpl.name}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs cursor-pointer transition-colors ${
+                      checked
+                        ? "border-[var(--color-sky-700)]/55 bg-[var(--color-sky-700)]/10"
+                        : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/40"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setSelectedPresetKeys((prev) =>
+                            e.target.checked
+                              ? Array.from(new Set([...prev, tpl.name]))
+                              : prev.filter((k) => k !== tpl.name),
+                          )
+                        }
+                        className="h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
+                      />
+                      <span className="font-semibold truncate">{tpl.name}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--color-ink-soft)] shrink-0">
+                      {tpl.stageZone} · {tpl.type}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedPresetKeys(
+                      PROGRAM_PRESET_TEMPLATES.map((t) => t.name),
+                    )
+                  }
+                  className="font-semibold text-[var(--color-sky-700)] hover:underline"
+                >
+                  Select All
+                </button>
+                <span className="text-[var(--color-line)]">·</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPresetKeys([])}
+                  className="font-semibold text-[var(--color-ink-soft)] hover:underline"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={presetBusy}
+                  onClick={() => setPresetsOpen(false)}
+                  className="rounded-lg liquid-glass-input px-4 py-2 min-h-[38px] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={presetBusy || selectedPresetKeys.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[38px] text-xs font-semibold hover:brightness-105 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>
+                    {presetBusy
+                      ? "Adding..."
+                      : `Create ${selectedPresetKeys.length} Programs`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(confirmTarget)}
@@ -1485,8 +1993,8 @@ export default function ProgramsEntriesPage() {
         }
         message={
           confirmTarget?.kind === "program"
-            ? "This removes the program from the catalog and future mark entry."
-            : "This participant entry and its code letter will be removed from this program."
+            ? "Deletes this program AND cascades cleanup to its registrations, mark entries, schedule slots, and result record."
+            : "Removes this participant entry, its blind code letter, and any draft mark entry."
         }
         confirmLabel="Delete"
         variant="danger"

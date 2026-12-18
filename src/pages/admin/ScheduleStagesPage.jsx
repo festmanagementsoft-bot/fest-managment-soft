@@ -8,16 +8,12 @@ import {
   EmptyState,
   StatusTag,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   STAGE_ZONES,
   deleteScheduleItem,
   formatOrdinal,
-  getDefaultSettings,
-  resolveFestivalZones,
   saveScheduleItem,
-  subscribePublicCollection,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
 import { exportStageSlipsPdf } from "../../lib/festivalExports.js";
 
@@ -29,15 +25,17 @@ function getTodayDdMmYyyy() {
   return `${dd}/${mm}/${yyyy}`;
 }
 
-function makeEmptySlot(festivalId, nextOrder = 1) {
+function makeEmptySlot(festivalId, nextOrder = 1, zonesList = null) {
   const isPrathibothsava = festivalId === "prathibothsava";
   const today = getTodayDdMmYyyy();
+  const defaultZone =
+    Array.isArray(zonesList) && zonesList.length > 0 ? zonesList[0] : "Mid";
   return {
     id: "",
     programId: "",
     programName: "",
     categoryName: "",
-    zoneType: "Mid",
+    zoneType: defaultZone,
     stageZone: "Stage",
     stageName: isPrathibothsava ? "Stage 1" : "Main Stage",
     eventDate: today,
@@ -52,16 +50,22 @@ function makeEmptySlot(festivalId, nextOrder = 1) {
 }
 
 export default function ScheduleStagesPage() {
-  const { activeFestival } = useAuth();
+  const {
+    activeFestival,
+    settings,
+    programs,
+    schedules,
+    zonesList,
+    refresh,
+  } = useAdminFestivalData();
+
   const isPrathibothsava = activeFestival === "prathibothsava";
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
+  const [form, setForm] = useState(() =>
+    makeEmptySlot(activeFestival, 1, zonesList),
   );
-  const [programs, setPrograms] = useState([]);
-  const [schedules, setSchedules] = useState([]);
-  const [form, setForm] = useState(() => makeEmptySlot(activeFestival, 1));
   const [editing, setEditing] = useState(false);
   const [stageFilter, setStageFilter] = useState("all");
+  const [venueFilter, setVenueFilter] = useState("all");
   const [saving, setSaving] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -69,50 +73,25 @@ export default function ScheduleStagesPage() {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setPrograms([]);
-    setSchedules([]);
-    setForm(makeEmptySlot(activeFestival, 1));
+    setForm(makeEmptySlot(activeFestival, schedules.length + 1, zonesList));
     setEditing(false);
     setStageFilter("all");
+    setVenueFilter("all");
     setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-
-    const u1 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const u2 = subscribePublicCollection(
-      activeFestival,
-      "programs",
-      setPrograms,
-      250,
-      onSubErr,
-    );
-    const u3 = subscribePublicCollection(
-      activeFestival,
-      "schedules",
-      (rows) =>
-        setSchedules(
-          [...rows].sort(
-            (a, b) =>
-              (a.orderNumber ?? a.sortOrder ?? 0) -
-              (b.orderNumber ?? b.sortOrder ?? 0),
-          ),
-        ),
-      200,
-      onSubErr,
-    );
-    return () => {
-      u1();
-      u2();
-      u3();
-    };
   }, [activeFestival]);
 
-  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+  useEffect(() => {
+    if (editing || form.id || form.programName) return;
+    const defaultZone = zonesList[0] || "Mid";
+    setForm((prev) => ({
+      ...prev,
+      zoneType: zonesList.includes(prev.zoneType) ? prev.zoneType : defaultZone,
+      orderNumber: schedules.length + 1,
+      sortOrder: schedules.length + 1,
+    }));
+  }, [schedules.length, zonesList, editing, form.id, form.programName]);
 
   const zoneSelectOptions = useMemo(() => {
     const base = [...zonesList];
@@ -126,12 +105,31 @@ export default function ScheduleStagesPage() {
     return base;
   }, [zonesList, form.zoneType]);
 
-  const filteredSchedules = useMemo(() => {
-    if (stageFilter === "all") return schedules;
-    return schedules.filter(
-      (s) => (s.stageZone || "Stage") === stageFilter,
+  const uniqueVenues = useMemo(() => {
+    const seen = new Set();
+    schedules.forEach((s) => {
+      const name = String(s.stageName || "").trim();
+      if (name) seen.add(name);
+    });
+    return Array.from(seen).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true }),
     );
-  }, [schedules, stageFilter]);
+  }, [schedules]);
+
+  const filteredSchedules = useMemo(() => {
+    return schedules.filter((s) => {
+      if (stageFilter !== "all" && (s.stageZone || "Stage") !== stageFilter) {
+        return false;
+      }
+      if (
+        venueFilter !== "all" &&
+        String(s.stageName || "").trim() !== venueFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [schedules, stageFilter, venueFilter]);
 
   const liveCount = useMemo(
     () => schedules.filter((s) => s.status === "live").length,
@@ -149,7 +147,7 @@ export default function ScheduleStagesPage() {
       programId: prog.id,
       programName: prog.name,
       categoryName: prog.categoryName || "General",
-      zoneType: prog.zoneType || prog.categoryName || "Mid",
+      zoneType: prog.zoneType || prog.categoryName || zonesList[0] || "Mid",
       stageZone:
         prog.stageZone || (prog.isStageItem === false ? "Off Stage" : "Stage"),
       stageName: prog.stageName || form.stageName,
@@ -169,6 +167,21 @@ export default function ScheduleStagesPage() {
     }));
   };
 
+  const handleQuickInsertBreak = () => {
+    const nextOrder = schedules.length + 1;
+    setEditing(false);
+    setForm({
+      ...makeEmptySlot(activeFestival, nextOrder, zonesList),
+      isBreak: true,
+      programId: "break",
+      programName: "Lunch / Refreshment Break",
+      startTime: isPrathibothsava ? "01:00 PM" : "",
+      endTime: isPrathibothsava ? "01:45 PM" : "",
+      orderNumber: nextOrder,
+      sortOrder: nextOrder,
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -183,7 +196,7 @@ export default function ScheduleStagesPage() {
         sortOrder: Number(form.orderNumber ?? form.sortOrder ?? 1),
       };
       await saveScheduleItem(activeFestival, form.id, payload, !editing);
-      setForm(makeEmptySlot(activeFestival, schedules.length + 2));
+      setForm(makeEmptySlot(activeFestival, schedules.length + 2, zonesList));
       setEditing(false);
       setStatusMsg(editing ? "Schedule slot updated." : "Schedule slot added.");
     } catch (err) {
@@ -201,7 +214,7 @@ export default function ScheduleStagesPage() {
     try {
       await deleteScheduleItem(activeFestival, confirmTarget.id);
       if (editing && form.id === confirmTarget.id) {
-        setForm(makeEmptySlot(activeFestival, schedules.length));
+        setForm(makeEmptySlot(activeFestival, schedules.length, zonesList));
         setEditing(false);
       }
       setStatusMsg(`Deleted schedule slot "${confirmTarget.programName}".`);
@@ -225,47 +238,50 @@ export default function ScheduleStagesPage() {
           <p className="text-xs text-[var(--color-ink-soft)]">
             {isPrathibothsava
               ? "One-day multi-stage schedule (Stage 1, Stage 2, Stage 3, Off Stage) with times, simultaneous slots, break intervals, and live status."
-              : "Self-hosted Madrasa format: date (DD/MM/YYYY), Zone, Off-Stage between classes, and sequential Stage order (1st, 2nd, 3rd) without clock times."}
+              : "Self-hosted Madrasa format: date (DD/MM/YYYY), Zone, Off-Stage between classes, and sequential Stage order (1st, 2nd, 3rd)."}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={schedules.length === 0}
-          onClick={async () => {
-            setErrorMsg("");
-            try {
-              await exportStageSlipsPdf(schedules, settings, activeFestival);
-            } catch (err) {
-              setErrorMsg(err?.message || "Failed to export stage slips PDF.");
-            }
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-4 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Export Stage Slips PDF (B&amp;W)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleQuickInsertBreak}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Coffee className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>+ Insert Break</span>
+          </button>
+          <button
+            type="button"
+            disabled={schedules.length === 0}
+            onClick={async () => {
+              setErrorMsg("");
+              try {
+                await exportStageSlipsPdf(schedules, settings, activeFestival);
+              } catch (err) {
+                setErrorMsg(err?.message || "Failed to export stage slips PDF.");
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-4 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Stage Slips PDF (B&amp;W)</span>
+          </button>
+        </div>
       </div>
 
       <AdminPageGuide
         stepLabel="Step 4 · Stage & Off-Stage Schedule"
         summary={
           isPrathibothsava
-            ? "Manage Stage 1/2/3 and Off-Stage slots, set exact times (including simultaneous items and breaks), and update Upcoming / Ongoing / Completed status."
-            : "Add events with date (DD/MM/YYYY), Zone, Stage vs Off-Stage, and stage sequence (1st, 2nd, 3rd) without fixed clock times."
+            ? "Manage Stage 1/2/3 and Off-Stage slots, set exact times (including simultaneous items and breaks), and filter by stage venue."
+            : "Add events with date (DD/MM/YYYY), Zone, Stage vs Off-Stage, and stage sequence (1st, 2nd, 3rd)."
         }
-        tips={
-          isPrathibothsava
-            ? [
-                "Choose whether a stage is Stage or Off Stage, and enter Start/End Time (overlapping times on the same stage are allowed).",
-                "Enable Break Time for lunch/tea pauses or edit any slot anytime to move it to another stage or time.",
-                "Switch status between Upcoming, Ongoing, and Completed to update the live visitor schedule.",
-              ]
-            : [
-                "Enter the date in DD/MM/YYYY format (e.g. 15/09/2026) and select the Zone (or General).",
-                "Off-Stage programs run between Madrasa classes; Stage programs follow Order # (1st, 2nd, 3rd) with no clock times.",
-                "Update status to Ongoing or Completed as each program progresses.",
-              ]
-        }
+        tips={[
+          "Filter by Stage / Off-Stage or individual venue tabs to inspect parallel rooms cleanly.",
+          "Switch status between Upcoming, Ongoing, and Completed to update the live visitor portal.",
+        ]}
+        prevTo="/admin/programs"
+        prevLabel="3. Programs"
         nextTo="/admin/announcements"
         nextLabel="5. Public Notices"
       />
@@ -275,6 +291,7 @@ export default function ScheduleStagesPage() {
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
+        onRetry={refresh}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -287,18 +304,16 @@ export default function ScheduleStagesPage() {
             {editing ? "Edit Schedule Slot" : "Add Schedule Slot"}
           </h3>
 
-          {isPrathibothsava && (
-            <label className="flex items-center gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-3 py-2 text-xs font-semibold text-[var(--color-ink)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(form.isBreak)}
-                onChange={(e) => handleToggleBreak(e.target.checked)}
-                className="h-4 w-4 accent-[var(--color-sky-700)]"
-              />
-              <Coffee className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-              <span>Mark as Break Time</span>
-            </label>
-          )}
+          <label className="flex items-center gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-3 py-2 text-xs font-semibold text-[var(--color-ink)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.isBreak)}
+              onChange={(e) => handleToggleBreak(e.target.checked)}
+              className="h-4 w-4 accent-[var(--color-sky-700)]"
+            />
+            <Coffee className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Mark as Break / Interval</span>
+          </label>
 
           {!form.isBreak && (
             <div>
@@ -524,13 +539,13 @@ export default function ScheduleStagesPage() {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               {["all", ...STAGE_ZONES].map((sz) => (
                 <button
                   key={sz}
                   type="button"
                   onClick={() => setStageFilter(sz)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     stageFilter === sz
                       ? "liquid-glass-pill-active"
                       : "liquid-glass-input text-[var(--color-ink-soft)]"
@@ -542,22 +557,65 @@ export default function ScheduleStagesPage() {
             </div>
           </div>
 
+          {/* Dynamic Stage Venue Filter Pills */}
+          {uniqueVenues.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--color-line)] px-5 py-2.5 bg-[var(--color-surface-muted)]/30">
+              <span className="text-[11px] font-semibold text-[var(--color-ink-soft)] mr-1">
+                Venues:
+              </span>
+              <button
+                type="button"
+                onClick={() => setVenueFilter("all")}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  venueFilter === "all"
+                    ? "liquid-glass-pill-active"
+                    : "liquid-glass-input text-[var(--color-ink-soft)]"
+                }`}
+              >
+                All Venues
+              </button>
+              {uniqueVenues.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setVenueFilter(v)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    venueFilter === v
+                      ? "liquid-glass-pill-active"
+                      : "liquid-glass-input text-[var(--color-ink-soft)]"
+                  }`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          )}
+
           {filteredSchedules.length === 0 ? (
             <EmptyState
               icon={Calendar}
               title={
                 schedules.length === 0
                   ? "No schedule slots created yet"
-                  : "No slots in this classification"
+                  : "No slots in this classification or venue"
               }
               description={
                 schedules.length === 0
                   ? "Add your first Stage or Off-Stage slot on the left to build the festival timetable."
-                  : "Try switching back to All slots."
+                  : "Try switching back to All slots and All Venues."
               }
-              actionLabel={stageFilter !== "all" ? "Show All Slots" : ""}
+              actionLabel={
+                stageFilter !== "all" || venueFilter !== "all"
+                  ? "Show All Slots"
+                  : ""
+              }
               onAction={
-                stageFilter !== "all" ? () => setStageFilter("all") : undefined
+                stageFilter !== "all" || venueFilter !== "all"
+                  ? () => {
+                      setStageFilter("all");
+                      setVenueFilter("all");
+                    }
+                  : undefined
               }
             />
           ) : (
@@ -654,11 +712,15 @@ export default function ScheduleStagesPage() {
                               type="button"
                               onClick={() => {
                                 setForm({
-                                  ...makeEmptySlot(activeFestival),
+                                  ...makeEmptySlot(activeFestival, 1, zonesList),
                                   ...s,
                                   eventDate:
                                     s.eventDate || s.dayLabel || "00/00/0000",
-                                  zoneType: s.zoneType || s.categoryName || "Mid",
+                                  zoneType:
+                                    s.zoneType ||
+                                    s.categoryName ||
+                                    zonesList[0] ||
+                                    "Mid",
                                   stageZone: s.stageZone || "Stage",
                                   orderNumber: s.orderNumber ?? s.sortOrder ?? 1,
                                   isBreak: Boolean(s.isBreak),

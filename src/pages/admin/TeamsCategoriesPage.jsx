@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   Check,
   Layers,
@@ -18,22 +20,18 @@ import {
   ConfirmModal,
   EmptyState,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   addFestivalZone,
   deleteCategory,
   deleteFestivalZone,
   deleteTeam,
-  getDefaultSettings,
   renameFestivalZone,
   reorderFestivalZone,
-  resolveFestivalZones,
   saveCategory,
   saveTeam,
-  sortCategoriesZoneFirst,
-  subscribePublicCollection,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
+import { computeTeamProgramCoverage } from "../../lib/meladAdminAnalytics.ts";
 
 const EMPTY_TEAM = {
   id: "",
@@ -55,13 +53,18 @@ const EMPTY_CAT = {
 };
 
 export default function TeamsCategoriesPage() {
-  const { activeFestival } = useAuth();
+  const {
+    activeFestival,
+    settings,
+    teams,
+    categories,
+    programs,
+    registrations,
+    students,
+    zonesList,
+  } = useAdminFestivalData();
+
   const isPrathibothsava = activeFestival === "prathibothsava";
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [teams, setTeams] = useState([]);
-  const [rawCategories, setRawCategories] = useState([]);
   const [teamForm, setTeamForm] = useState(EMPTY_TEAM);
   const [catForm, setCatForm] = useState(EMPTY_CAT);
   const [editingTeam, setEditingTeam] = useState(false);
@@ -78,9 +81,6 @@ export default function TeamsCategoriesPage() {
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setTeams([]);
-    setRawCategories([]);
     setTeamForm(EMPTY_TEAM);
     setCatForm(EMPTY_CAT);
     setEditingTeam(false);
@@ -88,34 +88,15 @@ export default function TeamsCategoriesPage() {
     setNewZoneName("");
     setRenamingZone("");
     setRenameValue("");
+    setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-    const u0 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const u1 = subscribePublicCollection(activeFestival, "teams", setTeams, 50, onSubErr);
-    const u2 = subscribePublicCollection(
-      activeFestival,
-      "categories",
-      setRawCategories,
-      50,
-      onSubErr,
-    );
-    return () => {
-      u0();
-      u1();
-      u2();
-    };
   }, [activeFestival]);
 
-  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
-
-  const categories = useMemo(
-    () => sortCategoriesZoneFirst(rawCategories, zonesList),
-    [rawCategories, zonesList],
-  );
+  const teamCoverageMap = useMemo(() => {
+    const rows = computeTeamProgramCoverage(teams, programs, registrations, students);
+    return new Map(rows.map((r) => [r.teamId, r]));
+  }, [teams, programs, registrations, students]);
 
   const categoryZoneOptions = useMemo(() => {
     const base = [...zonesList];
@@ -248,7 +229,9 @@ export default function TeamsCategoriesPage() {
           setTeamForm(EMPTY_TEAM);
           setEditingTeam(false);
         }
-        setStatusMsg(`Team "${confirmTarget.label}" removed.`);
+        setStatusMsg(
+          `Team "${confirmTarget.label}" and its linked students, entries, and mark drafts were removed.`,
+        );
       } else if (confirmTarget.kind === "category") {
         await deleteCategory(activeFestival, confirmTarget.id);
         if (editingCat && catForm.id === confirmTarget.id) {
@@ -287,14 +270,16 @@ export default function TeamsCategoriesPage() {
     <div className="space-y-8">
       <AdminPageGuide
         stepLabel="Step 1 · Teams, Zones & Categories"
-        summary="Create competing teams, customize your festival Zones (add, rename, reorder, or delete), and link Classes to each Zone category."
+        summary="Create competing teams, customize your festival Zones (add, rename, reorder, or delete), and link Classes to each Zone."
         tips={[
           isPrathibothsava
             ? "Add each team with its color and student leadership (Boys Team Leader and Boys Asst. Team Leader)."
             : "Add each team with its color and student leadership (Boys & Girls Team Leaders and Asst. Team Leaders).",
           "Customize Zones anytime—renaming a zone updates linked categories, programs, schedules, and results automatically.",
-          "Under Categories, select a Zone and enter Classes Included, then tap Next: 2. Students & ID Cards.",
+          "Deleting a team cascades cleanup to its students, registrations, and draft mark entries.",
         ]}
+        prevTo="/admin"
+        prevLabel="Dashboard"
         nextTo="/admin/students"
         nextLabel="2. Students & ID Cards"
       />
@@ -305,6 +290,64 @@ export default function TeamsCategoriesPage() {
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
       />
+
+      {/* Team Readiness & Program Coverage Strip */}
+      {teams.length > 0 && (
+        <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Team Readiness &amp; Program Coverage
+            </h2>
+            <Link
+              to="/admin/programs"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline"
+            >
+              <span>Manage Program Entries</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-line)]">
+            {teams.map((t) => {
+              const cov = teamCoverageMap.get(t.id) || {
+                studentCount: 0,
+                entryCount: 0,
+                coveredPrograms: 0,
+                totalPrograms: programs.length,
+                coveragePct: 0,
+              };
+              return (
+                <div key={t.id} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-semibold text-sm truncate">
+                      <span
+                        className="h-2.5 w-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: t.color || "#0284C7" }}
+                      />
+                      <span className="truncate">{t.name}</span>
+                    </span>
+                    <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-sky-700)] shrink-0">
+                      {cov.coveragePct}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-sm bg-[var(--color-line)] overflow-hidden">
+                    <div
+                      className="h-full rounded-sm transition-all duration-300"
+                      style={{
+                        width: `${cov.coveragePct}%`,
+                        backgroundColor: t.color || "var(--color-sky-700)",
+                      }}
+                    />
+                  </div>
+                  <p className="font-mono text-[11px] tabular-nums text-[var(--color-ink-soft)]">
+                    {cov.studentCount} students · {cov.entryCount} entries ·{" "}
+                    {cov.coveredPrograms}/{cov.totalPrograms} items
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </LiquidGlassPanel>
+      )}
 
       {/* TEAMS SECTION */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -512,81 +555,88 @@ export default function TeamsCategoriesPage() {
                     <th className="px-4 py-2.5">Team</th>
                     <th className="px-4 py-2.5">Code</th>
                     <th className="px-4 py-2.5">Student Team Leaders</th>
+                    <th className="px-4 py-2.5 text-right">Students</th>
                     <th className="px-4 py-2.5 text-right">Bonus / Ded</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-line)]">
-                  {teams.map((t) => (
-                    <tr
-                      key={t.id}
-                      className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
-                    >
-                      <td className="px-4 py-3 font-semibold">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-3 w-3 rounded-sm shrink-0"
-                            style={{ backgroundColor: t.color }}
-                          />
-                          <span>{t.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">{t.code || "—"}</td>
-                      <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)] space-y-0.5">
-                        <div>
-                          <span className="font-semibold text-[var(--color-ink)]">Boys:</span>{" "}
-                          {t.boysLeader || "—"}
-                          {t.boysAsstLeader ? ` (Asst: ${t.boysAsstLeader})` : ""}
-                        </div>
-                        {!isPrathibothsava && (
-                          <div>
-                            <span className="font-semibold text-[var(--color-ink)]">Girls:</span>{" "}
-                            {t.girlsLeader || "—"}
-                            {t.girlsAsstLeader ? ` (Asst: ${t.girlsAsstLeader})` : ""}
+                  {teams.map((t) => {
+                    const cov = teamCoverageMap.get(t.id);
+                    return (
+                      <tr
+                        key={t.id}
+                        className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-semibold">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-3 w-3 rounded-sm shrink-0"
+                              style={{ backgroundColor: t.color }}
+                            />
+                            <span>{t.name}</span>
                           </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                        +{t.bonusPoints || 0} / -{t.deductionPoints || 0}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTeamForm({
-                                ...EMPTY_TEAM,
-                                ...t,
-                                boysLeader: t.boysLeader || "",
-                                girlsLeader: t.girlsLeader || "",
-                                boysAsstLeader: t.boysAsstLeader || "",
-                                girlsAsstLeader: t.girlsAsstLeader || "",
-                              });
-                              setEditingTeam(true);
-                            }}
-                            aria-label={`Edit ${t.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmTarget({
-                                kind: "team",
-                                id: t.id,
-                                label: t.name,
-                              })
-                            }
-                            aria-label={`Delete ${t.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">{t.code || "—"}</td>
+                        <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)] space-y-0.5">
+                          <div>
+                            <span className="font-semibold text-[var(--color-ink)]">Boys:</span>{" "}
+                            {t.boysLeader || "—"}
+                            {t.boysAsstLeader ? ` (Asst: ${t.boysAsstLeader})` : ""}
+                          </div>
+                          {!isPrathibothsava && (
+                            <div>
+                              <span className="font-semibold text-[var(--color-ink)]">Girls:</span>{" "}
+                              {t.girlsLeader || "—"}
+                              {t.girlsAsstLeader ? ` (Asst: ${t.girlsAsstLeader})` : ""}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                          {cov?.studentCount || 0}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                          +{t.bonusPoints || 0} / -{t.deductionPoints || 0}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTeamForm({
+                                  ...EMPTY_TEAM,
+                                  ...t,
+                                  boysLeader: t.boysLeader || "",
+                                  girlsLeader: t.girlsLeader || "",
+                                  boysAsstLeader: t.boysAsstLeader || "",
+                                  girlsAsstLeader: t.girlsAsstLeader || "",
+                                });
+                                setEditingTeam(true);
+                              }}
+                              aria-label={`Edit ${t.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmTarget({
+                                  kind: "team",
+                                  id: t.id,
+                                  label: t.name,
+                                })
+                              }
+                              aria-label={`Delete ${t.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -659,7 +709,7 @@ export default function TeamsCategoriesPage() {
               <tbody className="divide-y divide-[var(--color-line)]">
                 {zonesList.map((zone, idx) => {
                   const isRenaming = renamingZone === zone;
-                  const linkedCount = rawCategories.filter(
+                  const linkedCount = categories.filter(
                     (c) => c.zoneType === zone || c.name === zone,
                   ).length;
                   return (
@@ -898,13 +948,21 @@ export default function TeamsCategoriesPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                const linkedStudents = students.filter(
+                                  (s) => s.categoryId === c.id,
+                                ).length;
+                                const linkedPrograms = programs.filter(
+                                  (p) => p.categoryId === c.id,
+                                ).length;
                                 setConfirmTarget({
                                   kind: "category",
                                   id: c.id,
                                   label: zoneDisplay,
-                                })
-                              }
+                                  linkedStudents,
+                                  linkedPrograms,
+                                });
+                              }}
                               aria-label={`Delete ${zoneDisplay}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
                             >
@@ -926,9 +984,19 @@ export default function TeamsCategoriesPage() {
         open={Boolean(confirmTarget)}
         title={`Delete ${confirmKindLabel} "${confirmTarget?.label || ""}"?`}
         message={
-          confirmTarget?.kind === "zone" && confirmTarget?.linkedCount > 0
-            ? `${confirmTarget.linkedCount} existing categor${confirmTarget.linkedCount === 1 ? "y references" : "ies reference"} this zone. Deleting the zone removes it from dropdowns, while existing category records remain until edited or deleted.`
-            : "Existing student or program references to this record may need updating afterward. This cannot be undone."
+          confirmTarget?.kind === "team"
+            ? "Deleting this team cascades cleanup to its students, registrations, and draft mark entries. This cannot be undone."
+            : confirmTarget?.kind === "zone" && confirmTarget?.linkedCount > 0
+              ? `${confirmTarget.linkedCount} existing categor${confirmTarget.linkedCount === 1 ? "y references" : "ies reference"} this zone. Deleting the zone removes it from dropdowns, while existing category records remain until edited or deleted.`
+              : confirmTarget?.kind === "category" &&
+                  ((confirmTarget?.linkedStudents || 0) > 0 ||
+                    (confirmTarget?.linkedPrograms || 0) > 0)
+                ? `Warning: ${confirmTarget.linkedStudents || 0} student${
+                    confirmTarget.linkedStudents === 1 ? "" : "s"
+                  } and ${confirmTarget.linkedPrograms || 0} program${
+                    confirmTarget.linkedPrograms === 1 ? "" : "s"
+                  } are linked to this category and will need reassignment.`
+                : "Existing student or program references to this record may need updating afterward. This cannot be undone."
         }
         confirmLabel="Delete"
         variant="danger"

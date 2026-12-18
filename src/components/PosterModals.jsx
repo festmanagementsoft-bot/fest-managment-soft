@@ -239,7 +239,7 @@ export function CertificateWaveModal({ item, settings, runSafeExport, onClose })
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto"
     >
       <div className="animate-surface-in w-full max-w-4xl rounded-2xl bg-white p-5 sm:p-6 text-slate-900 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 mb-5">
@@ -324,7 +324,7 @@ export function EventPosterModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto"
     >
       <div className="animate-surface-in w-full max-w-xl rounded-2xl bg-white p-5 sm:p-6 text-slate-900 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 mb-4">
@@ -526,7 +526,7 @@ export function TeamStandingsPosterModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto"
     >
       <div className="animate-surface-in w-full max-w-xl rounded-2xl bg-white p-5 sm:p-6 text-slate-900 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 mb-4">
@@ -678,7 +678,7 @@ export function ChampionPosterModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto"
     >
       <div className="animate-surface-in w-full max-w-xl rounded-2xl bg-white p-5 sm:p-6 text-slate-900 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 mb-4">

@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
+  ArrowRight,
   Award,
   CheckCircle2,
   Download,
   Eye,
   EyeOff,
+  RotateCcw,
   Save,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
-import { where } from "firebase/firestore";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
@@ -20,19 +23,20 @@ import {
   EmptyState,
   StatusTag,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import { auth } from "../../lib/firebase.js";
 import {
   computeDenseRanksAndPoints,
   deleteMarkEntry,
   formatPoints,
-  getDefaultSettings,
-  listCollectionOnce,
   publishProgramResult,
   saveProgramMarksBatch,
-  subscribePublicCollection,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
+import {
+  computeMarkEntryOverview,
+  computeUnsavedMarkChanges,
+  filterMarkEntryRegistrations,
+} from "../../lib/meladAdminAnalytics.ts";
 import {
   exportFourUpJudgeSheetsPdf,
   exportGreenRoomSignSheetPdf,
@@ -40,86 +44,99 @@ import {
 } from "../../lib/festivalExports.js";
 
 export default function MarkEntryPage() {
-  const { activeFestival } = useAuth();
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [programs, setPrograms] = useState([]);
-  const [teams, setTeams] = useState([]);
-  const [students, setStudents] = useState([]);
+  const {
+    activeFestival,
+    settings,
+    programs,
+    teams,
+    students,
+    registrations: allRegistrations,
+    markEntries: allMarkEntries,
+    results,
+    teamsMap,
+    refresh,
+  } = useAdminFestivalData();
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedProgramId = searchParams.get("programId") || "";
+
   const [selectedProgramId, setSelectedProgramId] = useState("");
-  const [registrations, setRegistrations] = useState([]);
+  const [programTriageFilter, setProgramTriageFilter] = useState("all");
+  const [programSearch, setProgramSearch] = useState("");
+  const [entrySearch, setEntrySearch] = useState("");
   const [draftScores, setDraftScores] = useState({});
   const [blindMode, setBlindMode] = useState(false);
   const [sortBy, setSortBy] = useState("code");
   const [saving, setSaving] = useState(false);
   const [confirmClearTarget, setConfirmClearTarget] = useState(null);
   const [clearing, setClearing] = useState(false);
+  const [pendingSwitchProgramId, setPendingSwitchProgramId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [aiAuditing, setAiAuditing] = useState(false);
   const [aiAuditResult, setAiAuditResult] = useState(null);
 
+  const hydratedContextKeyRef = useRef("");
+  const dirtyIdsRef = useRef(new Set());
+
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setPrograms([]);
-    setTeams([]);
-    setStudents([]);
-    setSelectedProgramId("");
-    setRegistrations([]);
+    hydratedContextKeyRef.current = "";
+    dirtyIdsRef.current = new Set();
     setDraftScores({});
     setConfirmClearTarget(null);
+    setPendingSwitchProgramId("");
+    setEntrySearch("");
     setAiAuditResult(null);
     setStatusMsg("");
     setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-
-    const u1 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const u2 = subscribePublicCollection(
-      activeFestival,
-      "teams",
-      setTeams,
-      50,
-      onSubErr,
-    );
-    const u3 = subscribePublicCollection(
-      activeFestival,
-      "programs",
-      (rows) => {
-        const sorted = [...rows].sort((a, b) =>
-          String(a.code || "").localeCompare(String(b.code || ""), undefined, {
-            numeric: true,
-          }),
-        );
-        setPrograms(sorted);
-        setSelectedProgramId((prev) =>
-          sorted.some((p) => p.id === prev) ? prev : sorted[0]?.id || "",
-        );
-      },
-      250,
-      onSubErr,
-    );
-    let cancelled = false;
-    listCollectionOnce(activeFestival, "students", [], 500)
-      .then((rows) => {
-        if (!cancelled) setStudents(rows);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      u1();
-      u2();
-      u3();
-    };
   }, [activeFestival]);
 
-  const teamsMap = useMemo(
-    () => new Map(teams.map((t) => [t.id, t])),
-    [teams],
+  const markOverview = useMemo(
+    () => computeMarkEntryOverview(programs, allMarkEntries, results),
+    [programs, allMarkEntries, results],
   );
+
+  const filteredProgramsList = useMemo(() => {
+    const q = programSearch.trim().toLowerCase();
+    return programs.filter((p) => {
+      const state = markOverview.programStates.get(p.id) || "pending";
+      if (programTriageFilter === "pending" && state !== "pending" && state !== "ongoing") {
+        return false;
+      }
+      if (programTriageFilter === "draft" && state !== "draft") return false;
+      if (programTriageFilter === "published" && state !== "published") return false;
+      if (!q) return true;
+      return (
+        p.name?.toLowerCase().includes(q) ||
+        p.code?.toLowerCase().includes(q) ||
+        p.categoryName?.toLowerCase().includes(q)
+      );
+    });
+  }, [programs, markOverview, programTriageFilter, programSearch]);
+
+  useEffect(() => {
+    if (programs.length === 0) {
+      if (selectedProgramId) setSelectedProgramId("");
+      return;
+    }
+    if (
+      requestedProgramId &&
+      programs.some((p) => p.id === requestedProgramId) &&
+      selectedProgramId !== requestedProgramId &&
+      dirtyIdsRef.current.size === 0
+    ) {
+      setSelectedProgramId(requestedProgramId);
+      return;
+    }
+    if (!programs.some((p) => p.id === selectedProgramId)) {
+      const firstPending =
+        programs.find((p) => {
+          const st = markOverview.programStates.get(p.id);
+          return st === "pending" || st === "ongoing";
+        }) || programs[0];
+      setSelectedProgramId(firstPending?.id || "");
+    }
+  }, [programs, selectedProgramId, requestedProgramId, markOverview]);
 
   const studentsById = useMemo(
     () => new Map(students.map((s) => [s.id, s])),
@@ -146,55 +163,78 @@ export default function MarkEntryPage() {
     [selectedProgram],
   );
 
-  const loadProgramMarks = useCallback(async () => {
+  // Instant in-memory slice from shared live subscriptions (zero Firestore roundtrips on switch)
+  const registrations = useMemo(() => {
+    if (!selectedProgramId) return [];
+    return allRegistrations
+      .filter((r) => r.programId === selectedProgramId)
+      .sort((a, b) =>
+        String(a.codeLetter || "").localeCompare(String(b.codeLetter || "")),
+      );
+  }, [allRegistrations, selectedProgramId]);
+
+  const savedMarksForProgram = useMemo(() => {
+    if (!selectedProgramId) return [];
+    return allMarkEntries.filter((m) => m.programId === selectedProgramId);
+  }, [allMarkEntries, selectedProgramId]);
+
+  // Guarded draft hydration: full reset on program/edition switch, non-destructive merge on snapshot ticks
+  useEffect(() => {
+    const contextKey = `${activeFestival}::${selectedProgramId}`;
+    const isNewContext = hydratedContextKeyRef.current !== contextKey;
+    if (isNewContext) {
+      setAiAuditResult(null);
+      setEntrySearch("");
+      hydratedContextKeyRef.current = contextKey;
+    }
     if (!selectedProgramId) {
-      setRegistrations([]);
       setDraftScores({});
       return;
     }
-    setErrorMsg("");
-    try {
-      const [regs, marks] = await Promise.all([
-        listCollectionOnce(
-          activeFestival,
-          "registrations",
-          [where("programId", "==", selectedProgramId)],
-          200,
-        ),
-        listCollectionOnce(
-          activeFestival,
-          "markEntries",
-          [where("programId", "==", selectedProgramId)],
-          200,
-        ),
-      ]);
-
-      regs.sort((a, b) =>
-        String(a.codeLetter || "").localeCompare(String(b.codeLetter || "")),
-      );
-      setRegistrations(regs);
-
-      const markMap = new Map(marks.map((m) => [m.registrationId, m]));
-      const initialDraft = {};
-      regs.forEach((r) => {
+    const markMap = new Map(
+      savedMarksForProgram.map((m) => [m.registrationId, m]),
+    );
+    setDraftScores((prev) => {
+      const nextDraft = {};
+      registrations.forEach((r) => {
         const existing = markMap.get(r.id);
-        initialDraft[r.id] = {
+        const serverRow = {
           score: existing?.score ?? "",
           manualGrade:
             existing?.grade && existing.grade !== "None" ? existing.grade : "",
           judgeNote: existing?.judgeNote ?? "",
         };
+        if (!isNewContext && dirtyIdsRef.current.has(r.id) && prev[r.id]) {
+          nextDraft[r.id] = prev[r.id];
+        } else {
+          nextDraft[r.id] = serverRow;
+        }
       });
-      setDraftScores(initialDraft);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load program marks.");
-    }
-  }, [activeFestival, selectedProgramId]);
+      return nextDraft;
+    });
+  }, [activeFestival, selectedProgramId, registrations, savedMarksForProgram]);
+
+  const unsavedChanges = useMemo(
+    () =>
+      computeUnsavedMarkChanges(
+        registrations,
+        savedMarksForProgram,
+        draftScores,
+      ),
+    [registrations, savedMarksForProgram, draftScores],
+  );
 
   useEffect(() => {
-    setAiAuditResult(null);
-    loadProgramMarks();
-  }, [loadProgramMarks]);
+    dirtyIdsRef.current = unsavedChanges.dirtyIds;
+  }, [unsavedChanges]);
+
+  const nextPendingProgram = useMemo(() => {
+    const candidates = programs.filter((p) => {
+      const st = markOverview.programStates.get(p.id);
+      return p.id !== selectedProgramId && (st === "pending" || st === "ongoing");
+    });
+    return candidates[0] || null;
+  }, [programs, markOverview, selectedProgramId]);
 
   const invalidScoreIds = useMemo(() => {
     const invalid = new Set();
@@ -233,7 +273,11 @@ export default function MarkEntryPage() {
         [confirmClearTarget.id]: { score: "", manualGrade: "", judgeNote: "" },
       }));
       setStatusMsg(
-        `Cleared mark entry for ${confirmClearTarget.entryLabel || confirmClearTarget.codeLetter || "participant"}.`,
+        `Cleared mark entry for ${
+          confirmClearTarget.entryLabel ||
+          confirmClearTarget.codeLetter ||
+          "participant"
+        }.`,
       );
       setConfirmClearTarget(null);
     } catch (err) {
@@ -256,7 +300,9 @@ export default function MarkEntryPage() {
         participantName:
           reg.entryLabel || (reg.studentNames || []).join(", "),
         chestNo: (reg.chestNumbers || []).join(", "),
-        score: Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(progMaxMarks, parsed)),
+        score: Number.isNaN(parsed)
+          ? 0
+          : Math.max(0, Math.min(progMaxMarks, parsed)),
         manualGrade: draft.manualGrade || "",
         judgeNote: draft.judgeNote || "",
       };
@@ -279,16 +325,64 @@ export default function MarkEntryPage() {
     [registrations],
   );
 
+  const searchedRegistrations = useMemo(
+    () =>
+      filterMarkEntryRegistrations(
+        registrations,
+        teamsMap,
+        entrySearch,
+        blindMode,
+      ),
+    [registrations, teamsMap, entrySearch, blindMode],
+  );
+
   const displayedRegistrations = useMemo(() => {
-    if (sortBy !== "rank") return registrations;
-    return [...registrations].sort((a, b) => {
+    if (sortBy !== "rank") return searchedRegistrations;
+    return [...searchedRegistrations].sort((a, b) => {
       const ca = computedMap.get(a.id);
       const cb = computedMap.get(b.id);
       const scoreDiff = Number(cb?.score || 0) - Number(ca?.score || 0);
       if (scoreDiff !== 0) return scoreDiff;
       return String(a.codeLetter || "").localeCompare(String(b.codeLetter || ""));
     });
-  }, [registrations, sortBy, computedMap]);
+  }, [searchedRegistrations, sortBy, computedMap]);
+
+  const commitSwitchProgram = (nextId) => {
+    dirtyIdsRef.current = new Set();
+    setSelectedProgramId(nextId);
+    if (nextId) {
+      setSearchParams({ programId: nextId }, { replace: true });
+    }
+  };
+
+  const handleRequestSelectProgram = (nextId) => {
+    if (!nextId || nextId === selectedProgramId) return;
+    if (unsavedChanges.count > 0) {
+      setPendingSwitchProgramId(nextId);
+      return;
+    }
+    commitSwitchProgram(nextId);
+  };
+
+  const handleDiscardUnsavedMarks = () => {
+    const markMap = new Map(
+      savedMarksForProgram.map((m) => [m.registrationId, m]),
+    );
+    const resetDraft = {};
+    registrations.forEach((r) => {
+      const existing = markMap.get(r.id);
+      resetDraft[r.id] = {
+        score: existing?.score ?? "",
+        manualGrade:
+          existing?.grade && existing.grade !== "None" ? existing.grade : "",
+        judgeNote: existing?.judgeNote ?? "",
+      };
+    });
+    dirtyIdsRef.current = new Set();
+    setDraftScores(resetDraft);
+    setStatusMsg("Discarded unsaved draft changes.");
+    setErrorMsg("");
+  };
 
   const markStats = useMemo(() => {
     const validScores = registrations
@@ -338,7 +432,9 @@ export default function MarkEntryPage() {
 
     if (invalidScoreIds.size > 0) {
       setErrorMsg(
-        `Please fix ${invalidScoreIds.size} out-of-range score${invalidScoreIds.size > 1 ? "s" : ""} (must be between 0 and ${progMaxMarks}).`,
+        `Please fix ${invalidScoreIds.size} out-of-range score${
+          invalidScoreIds.size > 1 ? "s" : ""
+        } (must be between 0 and ${progMaxMarks}).`,
       );
       return;
     }
@@ -416,12 +512,28 @@ export default function MarkEntryPage() {
           `Saved ${computedPreview.length} evaluation mark entries as draft.`,
         );
       }
+      dirtyIdsRef.current = new Set();
+      return true;
     } catch (err) {
       setErrorMsg(err?.message || "Failed to save marks.");
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  // Support quick Ctrl+S / Cmd+S draft save inside Mark Entry workspace
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        if (!selectedProgram || saving || registrations.length === 0) return;
+        e.preventDefault();
+        handleSaveMarks(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const handleRunAiScoreAudit = async () => {
     if (!selectedProgram || registrations.length === 0) return;
@@ -472,6 +584,14 @@ export default function MarkEntryPage() {
     }
   };
 
+  const selectOptions = useMemo(() => {
+    if (!selectedProgram) return filteredProgramsList;
+    if (filteredProgramsList.some((p) => p.id === selectedProgram.id)) {
+      return filteredProgramsList;
+    }
+    return [selectedProgram, ...filteredProgramsList];
+  }, [filteredProgramsList, selectedProgram]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -480,7 +600,7 @@ export default function MarkEntryPage() {
             Mark Entry &amp; Evaluation
           </h2>
           <p className="text-xs text-[var(--color-ink-soft)]">
-            Enter scores out of {progMaxMarks}. Dense ranks (10 / 7 / 4), percentage grades (0 grade bonus), and divided group awards compute automatically.
+            Enter scores out of {progMaxMarks}. Use ↑ / ↓ / Enter keys for fast judge sheet entry; ranks and divided group awards update live.
           </p>
         </div>
 
@@ -557,15 +677,12 @@ export default function MarkEntryPage() {
               onClick={async () => {
                 setErrorMsg("");
                 try {
-                  const allRegs = await listCollectionOnce(
-                    activeFestival,
-                    "registrations",
-                    [],
-                    500,
+                  await exportFourUpJudgeSheetsPdf(
+                    programs,
+                    allRegistrations,
+                    settings,
+                    { blindMode },
                   );
-                  await exportFourUpJudgeSheetsPdf(programs, allRegs, settings, {
-                    blindMode,
-                  });
                 } catch (err) {
                   setErrorMsg(
                     err?.message || "Could not export 4-Up Judge PDF.",
@@ -585,47 +702,162 @@ export default function MarkEntryPage() {
 
       <AdminPageGuide
         stepLabel="Step 6 · Judge Mark Entry & Publishing"
-        summary={`Score each participant out of ${progMaxMarks}. Ranks (10/7/4), percentage grades (0 bonus), and divided group awards calculate automatically.`}
+        summary={`Score each participant out of ${progMaxMarks}. Instant program triage switches across pending, draft-scored, and published events without reload delays.`}
         tips={[
-          "Turn on Blind Code Mode to hide student names and teams so judges only see letters (A, B, C).",
-          "Save Marks keeps scores private as a draft; Save & Publish Result updates the public leaderboard immediately.",
+          "Switch Blind Code Mode to grade purely by randomized letters (A, B, C).",
+          "Save Marks keeps scores private as a draft; Save & Publish Result updates the public hub live.",
         ]}
+        prevTo="/admin/announcements"
+        prevLabel="5. Notices"
         nextTo="/admin/results"
         nextLabel="7. Results & PDFs"
       />
+
+      {/* Festival-Wide Evaluation Progress Telemetry Strip */}
+      <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+        <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-line)]">
+          <div className="px-4 py-3.5">
+            <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+              Total Programs
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--color-sky-950)]">
+              {markOverview.totalPrograms}
+            </p>
+          </div>
+          <div className="px-4 py-3.5 border-l border-[var(--color-line)] sm:border-l-0">
+            <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+              Pending Scoring
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+              {markOverview.pendingCount}
+            </p>
+          </div>
+          <div className="px-4 py-3.5">
+            <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+              Ongoing Stage
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--color-sky-700)]">
+              {markOverview.ongoingCount}
+            </p>
+          </div>
+          <div className="px-4 py-3.5 border-l border-[var(--color-line)] sm:border-l-0">
+            <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+              Draft Scored
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+              {markOverview.draftCount}
+            </p>
+          </div>
+          <div className="col-span-2 sm:col-span-1 px-4 py-3.5 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+                Published
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#16A34A]">
+                {markOverview.publishedCount}
+              </p>
+            </div>
+            {nextPendingProgram && (
+              <button
+                type="button"
+                onClick={() => handleRequestSelectProgram(nextPendingProgram.id)}
+                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+              >
+                <span>Next Pending</span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      </LiquidGlassPanel>
 
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
         warning={
           invalidScoreIds.size > 0
-            ? `${invalidScoreIds.size} score input${invalidScoreIds.size > 1 ? "s exceed" : " exceeds"} the valid range 0–${progMaxMarks}.`
+            ? `${invalidScoreIds.size} score input${
+                invalidScoreIds.size > 1 ? "s exceed" : " exceeds"
+              } the valid range 0–${progMaxMarks}.`
             : ""
         }
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={errorMsg ? loadProgramMarks : undefined}
+        onRetry={refresh}
       />
 
       <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+        {/* Triage Filter Bar + Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-line)] px-5 py-3 bg-[var(--color-surface-muted)]/30">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg liquid-glass-input p-0.5">
+            {[
+              { id: "all", label: `All (${programs.length})` },
+              {
+                id: "pending",
+                label: `Pending (${markOverview.pendingCount + markOverview.ongoingCount})`,
+              },
+              { id: "draft", label: `Draft (${markOverview.draftCount})` },
+              { id: "published", label: `Published (${markOverview.publishedCount})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setProgramTriageFilter(tab.id)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  programTriageFilter === tab.id
+                    ? "liquid-glass-pill-active"
+                    : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+            <input
+              type="search"
+              value={programSearch}
+              onChange={(e) => setProgramSearch(e.target.value)}
+              placeholder="Quick filter programs..."
+              className="w-full rounded-lg liquid-glass-input py-1.5 pl-8 pr-3 min-h-[34px] text-xs"
+            />
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-line)] p-5">
-          <div className="w-full sm:w-[26rem] space-y-1.5">
+          <div className="w-full sm:w-[27rem] space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                Select Program
+                Select Program ({filteredProgramsList.length})
               </label>
-              {selectedProgram && (
-                <StatusTag status={selectedProgram.status || "upcoming"} />
-              )}
+              <div className="flex items-center gap-1.5">
+                {unsavedChanges.count > 0 && (
+                  <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                    {unsavedChanges.count} unsaved
+                  </span>
+                )}
+                {selectedProgram && (
+                  <StatusTag
+                    status={(() => {
+                      const derived = markOverview.programStates.get(selectedProgramId);
+                      if (derived === "pending") return "upcoming";
+                      return derived || selectedProgram.status || "upcoming";
+                    })()}
+                  />
+                )}
+              </div>
             </div>
             <select
               value={selectedProgramId}
-              onChange={(e) => setSelectedProgramId(e.target.value)}
+              onChange={(e) => handleRequestSelectProgram(e.target.value)}
               className="w-full rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-sm font-medium"
             >
-              {programs.map((p) => (
+              {selectOptions.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.code} · {p.name} ({p.categoryName || "General"} — {p.status})
+                  {p.code} · {p.name} ({p.categoryName || "General"} —{" "}
+                  {markOverview.programStates.get(p.id) || p.status})
                 </option>
               ))}
             </select>
@@ -633,12 +865,30 @@ export default function MarkEntryPage() {
               <p className="font-mono text-[11px] text-[var(--color-ink-soft)] tabular-nums">
                 {registrations.length} Entries · {scoredCount} Scored · Max{" "}
                 {progMaxMarks} Marks ·{" "}
-                {selectedProgram.type === "group" ? "Group (Divided)" : "Individual"}
+                {selectedProgram.type === "group"
+                  ? "Group (Divided)"
+                  : "Individual"}{" "}
+                · Ctrl/⌘+S to save
               </p>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {registrations.length > 0 && (
+              <div className="relative w-full sm:w-48">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+                <input
+                  type="search"
+                  value={entrySearch}
+                  onChange={(e) => setEntrySearch(e.target.value)}
+                  placeholder={
+                    blindMode ? "Filter code letter..." : "Filter code, chest, team..."
+                  }
+                  aria-label="Filter participants in score sheet"
+                  className="w-full rounded-lg liquid-glass-input py-1.5 pl-8 pr-3 min-h-[40px] text-xs"
+                />
+              </div>
+            )}
             <div className="inline-flex items-center gap-1 rounded-lg liquid-glass-input p-0.5">
               <button
                 type="button"
@@ -663,6 +913,17 @@ export default function MarkEntryPage() {
                 Live Rank
               </button>
             </div>
+            {unsavedChanges.count > 0 && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleDiscardUnsavedMarks}
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:border-amber-500 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Discard</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={aiAuditing || registrations.length === 0}
@@ -736,7 +997,9 @@ export default function MarkEntryPage() {
               <div className="space-y-0.5">
                 <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-sky-950)]">
                   <ShieldCheck className="h-4 w-4 text-[var(--color-sky-700)]" />
-                  <span>{aiAuditResult.modelLabel || "Gemini 3.5 Flash-Lite"} · Calculation &amp; Tie Check</span>
+                  <span>
+                    {aiAuditResult.modelLabel || "Gemini 3.5 Flash-Lite"} · Calculation &amp; Tie Check
+                  </span>
                 </p>
                 <p className="text-[11px] text-[var(--color-ink-soft)]">
                   Analyzed anonymized slot codes &amp; marks only — zero student names or chest numbers transmitted.
@@ -873,7 +1136,11 @@ export default function MarkEntryPage() {
                               }))
                             }
                             placeholder="0"
-                            aria-label={`Score for ${blindMode ? reg.codeLetter : reg.entryLabel || reg.codeLetter}`}
+                            aria-label={`Score for ${
+                              blindMode
+                                ? reg.codeLetter
+                                : reg.entryLabel || reg.codeLetter
+                            }`}
                             aria-invalid={isInvalid}
                             className={`w-24 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] font-mono text-sm tabular-nums ${
                               isInvalid
@@ -963,6 +1230,75 @@ export default function MarkEntryPage() {
         onCancel={() => setConfirmClearTarget(null)}
         onConfirm={handleConfirmClearMark}
       />
+
+      {/* Unsaved Marks Switch Guard Modal */}
+      {Boolean(pendingSwitchProgramId) && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved mark changes"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) {
+              setPendingSwitchProgramId("");
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+        >
+          <div className="liquid-glass animate-surface-in w-full max-w-md rounded-2xl p-6 space-y-4 text-[var(--color-ink)] shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-[var(--color-sky-950)]">
+              Unsaved Score Changes
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--color-ink-soft)]">
+              You have{" "}
+              <strong className="font-mono text-[var(--color-ink)] tabular-nums">
+                {unsavedChanges.count}
+              </strong>{" "}
+              unsaved score/grade edit{unsavedChanges.count === 1 ? "" : "s"} in{" "}
+              <strong className="text-[var(--color-ink)]">
+                {selectedProgram?.name || "this program"}
+              </strong>
+              . Save them as a draft or discard before switching programs.
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setPendingSwitchProgramId("")}
+                className="rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold whitespace-nowrap"
+              >
+                Stay
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  const target = pendingSwitchProgramId;
+                  setPendingSwitchProgramId("");
+                  commitSwitchProgram(target);
+                }}
+                className="rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[var(--color-rose-700)] hover:border-[var(--color-rose-500)] whitespace-nowrap"
+              >
+                Discard &amp; Switch
+              </button>
+              <button
+                type="button"
+                disabled={saving || invalidScoreIds.size > 0}
+                onClick={async () => {
+                  const target = pendingSwitchProgramId;
+                  const ok = await handleSaveMarks(false);
+                  if (ok) {
+                    setPendingSwitchProgramId("");
+                    commitSwitchProgram(target);
+                  }
+                }}
+                className="rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[38px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
+              >
+                {saving ? "Saving..." : "Save Draft & Switch"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

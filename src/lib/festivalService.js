@@ -82,6 +82,7 @@ import {
   sortCategoriesZoneFirst,
   sortStudentsZoneClassOrder,
 } from "./chestEngine.js";
+import { recomputeProgramMarksAndWinners } from "./meladAdminAnalytics.ts";
 
 export {
   ANNOUNCEMENT_CATEGORIES,
@@ -698,15 +699,63 @@ export async function deleteLogo(festivalId, logoId) {
 // =====================================================
 // ISOLATED COLLECTION SUBSCRIPTIONS & QUERIES
 // =====================================================
+async function commitChunkedOps(ops = [], errorPath = "festivals/batch") {
+  if (!Array.isArray(ops) || ops.length === 0) return;
+  for (let i = 0; i < ops.length; i += 200) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 200).forEach((op) => {
+      if (op.type === "set") {
+        batch.set(op.ref, op.data, op.options || {});
+      } else if (op.type === "update") {
+        batch.update(op.ref, op.data);
+      } else if (op.type === "delete") {
+        batch.delete(op.ref);
+      }
+    });
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, errorPath);
+    }
+  }
+}
+
 export function subscribePublicCollection(
   festivalId,
   colName,
   onData,
-  maxItems = 200,
+  maxItems = 500,
   onError,
 ) {
   const path = `festivals/${festivalId}/${colName}`;
   const cacheKey = `pub:${festivalId}:${colName}:${maxItems}`;
+  if (publicSnapshotCache.has(cacheKey)) {
+    onData(publicSnapshotCache.get(cacheKey));
+  }
+  const q = query(festCollection(festivalId, colName), limit(maxItems));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      publicSnapshotCache.set(cacheKey, rows);
+      onData(rows);
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, path);
+    },
+  );
+}
+
+export function subscribeAdminCollection(
+  festivalId,
+  colName,
+  onData,
+  maxItems = 2000,
+  onError,
+) {
+  const path = `festivals/${festivalId}/${colName}`;
+  const cacheKey = `admin:${festivalId}:${colName}:${maxItems}`;
   if (publicSnapshotCache.has(cacheKey)) {
     onData(publicSnapshotCache.get(cacheKey));
   }
@@ -764,7 +813,7 @@ export async function listCollectionOnce(
   festivalId,
   colName,
   constraints = [],
-  maxItems = 300,
+  maxItems = 1000,
 ) {
   const path = `festivals/${festivalId}/${colName}`;
   try {
@@ -784,13 +833,16 @@ export async function listCollectionOnce(
 // TEAMS CRUD
 // =====================================================
 export async function saveTeam(festivalId, teamId, input, isNew = false) {
+  const uid = assertAuthed();
   const id = sanitizeId(teamId || makeId("team"));
   const path = `festivals/${festivalId}/teams/${id}`;
   const isPrathibothsava = festivalId === "prathibothsava";
+  const nextName = clampStr(input.name, 100);
+  const nextColor = clampStr(input.color || "#0284C7", 20);
   const payload = guardPayloadObject({
-    name: clampStr(input.name, 100),
+    name: nextName,
     code: clampStr(input.code || "", 20),
-    color: clampStr(input.color || "#0284C7", 20),
+    color: nextColor,
     boysLeader: clampStr(input.boysLeader || "", 100),
     girlsLeader: isPrathibothsava ? "" : clampStr(input.girlsLeader || "", 100),
     boysAsstLeader: clampStr(input.boysAsstLeader || "", 100),
@@ -809,7 +861,45 @@ export async function saveTeam(festivalId, teamId, input, isNew = false) {
         createdAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "teams", id), payload);
+      const ops = [
+        {
+          type: "update",
+          ref: festDoc(festivalId, "teams", id),
+          data: payload,
+        },
+      ];
+      // Cascade updated team name & color into any saved result winner cards
+      const resSnap = await getDocs(
+        query(festCollection(festivalId, "results"), limit(300)),
+      );
+      resSnap.docs.forEach((d) => {
+        const res = d.data();
+        const winners = Array.isArray(res?.winners) ? res.winners : [];
+        let touched = false;
+        const nextWinners = winners.map((w) => {
+          if (w?.teamId === id && (w.teamName !== nextName || w.teamColor !== nextColor)) {
+            touched = true;
+            return {
+              ...w,
+              teamName: nextName,
+              teamColor: nextColor,
+            };
+          }
+          return w;
+        });
+        if (touched) {
+          ops.push({
+            type: "update",
+            ref: festDoc(festivalId, "results", d.id),
+            data: {
+              winners: nextWinners,
+              publishedBy: uid,
+              updatedAt: serverTimestamp(),
+            },
+          });
+        }
+      });
+      await commitChunkedOps(ops, path);
     }
     return id;
   } catch (err) {
@@ -822,9 +912,21 @@ export async function saveTeam(festivalId, teamId, input, isNew = false) {
 }
 
 export async function deleteTeam(festivalId, teamId) {
+  assertAuthed();
   const id = sanitizeId(teamId);
   try {
-    await deleteDoc(festDoc(festivalId, "teams", id));
+    const [stuSnap, regSnap, markSnap] = await Promise.all([
+      getDocs(query(festCollection(festivalId, "students"), where("teamId", "==", id), limit(2000))),
+      getDocs(query(festCollection(festivalId, "registrations"), where("teamId", "==", id), limit(2000))),
+      getDocs(query(festCollection(festivalId, "markEntries"), where("teamId", "==", id), limit(2000))),
+    ]);
+    const ops = [
+      ...markSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "markEntries", d.id) })),
+      ...regSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "registrations", d.id) })),
+      ...stuSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "students", d.id) })),
+      { type: "delete", ref: festDoc(festivalId, "teams", id) },
+    ];
+    await commitChunkedOps(ops, `festivals/${festivalId}/teams/${id}`);
   } catch (err) {
     handleFirestoreError(
       err,
@@ -912,6 +1014,7 @@ export async function autoAlignStudentsChestNumbers(
   categories = [],
   zonesList = null,
 ) {
+  assertAuthed();
   const resolvedZones =
     Array.isArray(zonesList) && zonesList.length > 0
       ? zonesList
@@ -921,25 +1024,47 @@ export async function autoAlignStudentsChestNumbers(
     categories,
     resolvedZones,
   );
-  for (let i = 0; i < updates.length; i += 200) {
-    const batch = writeBatch(db);
-    updates.slice(i, i + 200).forEach((u) => {
-      batch.update(festDoc(festivalId, "students", u.id), {
-        chestNo: u.chestNo,
-        sortOrder: u.sortOrder,
-        updatedAt: serverTimestamp(),
-      });
+  if (updates.length === 0) return 0;
+
+  const chestByStudentId = new Map(updates.map((u) => [u.id, u.chestNo]));
+  const ops = updates.map((u) => ({
+    type: "update",
+    ref: festDoc(festivalId, "students", u.id),
+    data: {
+      chestNo: u.chestNo,
+      sortOrder: u.sortOrder,
+      updatedAt: serverTimestamp(),
+    },
+  }));
+
+  // Cascade updated chest numbers into linked registrations
+  const regSnap = await getDocs(query(festCollection(festivalId, "registrations"), limit(2000)));
+  regSnap.docs.forEach((d) => {
+    const reg = d.data();
+    const sIds = Array.isArray(reg.studentIds) ? reg.studentIds : [];
+    const oldChests = Array.isArray(reg.chestNumbers) ? reg.chestNumbers : [];
+    let changed = false;
+    const nextChests = sIds.map((sid, idx) => {
+      const updatedChest = chestByStudentId.get(sid);
+      if (updatedChest && updatedChest !== oldChests[idx]) {
+        changed = true;
+        return updatedChest;
+      }
+      return clampStr(oldChests[idx] || "", 30);
     });
-    try {
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(
-        err,
-        OperationType.WRITE,
-        `festivals/${festivalId}/students`,
-      );
+    if (changed && sIds.length > 0) {
+      ops.push({
+        type: "update",
+        ref: festDoc(festivalId, "registrations", d.id),
+        data: {
+          chestNumbers: nextChests,
+          updatedAt: serverTimestamp(),
+        },
+      });
     }
-  }
+  });
+
+  await commitChunkedOps(ops, `festivals/${festivalId}/students`);
   return updates.length;
 }
 
@@ -994,6 +1119,7 @@ export async function reorderStudentInGroup(
 // STUDENTS CRUD
 // =====================================================
 export async function saveStudent(festivalId, studentId, input, isNew = false) {
+  assertAuthed();
   const id = sanitizeId(studentId || makeId("stu"));
   const path = `festivals/${festivalId}/students/${id}`;
   const isPrathibothsava = festivalId === "prathibothsava";
@@ -1022,9 +1148,10 @@ export async function saveStudent(festivalId, studentId, input, isNew = false) {
       ? input.gender
       : "Boys";
   const sortOrder = Math.max(0, Math.min(5000, Number(input.sortOrder ?? 0)));
+  const cleanName = clampStr(input.name, 120);
 
   const payload = guardPayloadObject({
-    name: clampStr(input.name, 120),
+    name: cleanName,
     chestNo: cleanChestNo,
     teamId: sanitizeId(input.teamId),
     categoryId: sanitizeId(input.categoryId),
@@ -1041,7 +1168,47 @@ export async function saveStudent(festivalId, studentId, input, isNew = false) {
         createdAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(festDoc(festivalId, "students", id), payload);
+      const ops = [
+        {
+          type: "update",
+          ref: festDoc(festivalId, "students", id),
+          data: payload,
+        },
+      ];
+      // Propagate updated student name & chestNo to linked registrations
+      const regSnap = await getDocs(
+        query(
+          festCollection(festivalId, "registrations"),
+          where("studentIds", "array-contains", id),
+          limit(500),
+        ),
+      );
+      regSnap.docs.forEach((d) => {
+        const reg = d.data();
+        const sIds = Array.isArray(reg.studentIds) ? reg.studentIds : [];
+        const sNames = Array.isArray(reg.studentNames) ? [...reg.studentNames] : [];
+        const sChests = Array.isArray(reg.chestNumbers) ? [...reg.chestNumbers] : [];
+        const idx = sIds.indexOf(id);
+        if (idx >= 0) {
+          sNames[idx] = clampStr(cleanName, 100);
+          sChests[idx] = cleanChestNo;
+          const nextEntryLabel =
+            sIds.length === 1
+              ? clampStr(cleanName, 140)
+              : clampStr(reg.entryLabel || sNames.join(", "), 140);
+          ops.push({
+            type: "update",
+            ref: festDoc(festivalId, "registrations", d.id),
+            data: {
+              studentNames: sNames.map((n) => clampStr(n, 100)),
+              chestNumbers: sChests.map((c) => clampStr(c, 30)),
+              entryLabel: nextEntryLabel,
+              updatedAt: serverTimestamp(),
+            },
+          });
+        }
+      });
+      await commitChunkedOps(ops, path);
     }
     return id;
   } catch (err) {
@@ -1054,19 +1221,20 @@ export async function saveStudent(festivalId, studentId, input, isNew = false) {
 }
 
 export async function bulkCreateStudents(festivalId, rows) {
+  assertAuthed();
   const isPrathibothsava = festivalId === "prathibothsava";
-  const batch = writeBatch(db);
-  const limited = rows.slice(0, 100);
-  limited.forEach((row, idx) => {
+  const limited = rows.slice(0, 200);
+  const ops = limited.map((row, idx) => {
     const id = makeId("stu");
     const cleanGender = isPrathibothsava
       ? "Boys"
       : ["Boys", "Girls", "Other"].includes(row.gender)
         ? row.gender
         : "Boys";
-    batch.set(
-      festDoc(festivalId, "students", id),
-      guardPayloadObject({
+    return {
+      type: "set",
+      ref: festDoc(festivalId, "students", id),
+      data: guardPayloadObject({
         name: clampStr(row.name, 120),
         chestNo: clampStr(row.chestNo, 30),
         teamId: sanitizeId(row.teamId),
@@ -1077,24 +1245,71 @@ export async function bulkCreateStudents(festivalId, rows) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       }),
-    );
+    };
   });
-  try {
-    await batch.commit();
-    return limited.length;
-  } catch (err) {
-    handleFirestoreError(
-      err,
-      OperationType.WRITE,
-      `festivals/${festivalId}/students`,
-    );
-  }
+  await commitChunkedOps(ops, `festivals/${festivalId}/students`);
+  return limited.length;
 }
 
 export async function deleteStudent(festivalId, studentId) {
+  assertAuthed();
   const id = sanitizeId(studentId);
   try {
-    await deleteDoc(festDoc(festivalId, "students", id));
+    const regSnap = await getDocs(
+      query(
+        festCollection(festivalId, "registrations"),
+        where("studentIds", "array-contains", id),
+        limit(500),
+      ),
+    );
+    const ops = [];
+    for (const d of regSnap.docs) {
+      const reg = d.data();
+      const sIds = Array.isArray(reg.studentIds) ? reg.studentIds : [];
+      const sNames = Array.isArray(reg.studentNames) ? reg.studentNames : [];
+      const sChests = Array.isArray(reg.chestNumbers) ? reg.chestNumbers : [];
+      const keepIndices = [];
+      sIds.forEach((sid, idx) => {
+        if (sid !== id) keepIndices.push(idx);
+      });
+
+      if (keepIndices.length === 0) {
+        ops.push({
+          type: "delete",
+          ref: festDoc(festivalId, "registrations", d.id),
+        });
+        if (reg.programId) {
+          ops.push({
+            type: "delete",
+            ref: festDoc(
+              festivalId,
+              "markEntries",
+              sanitizeId(`${reg.programId}_${d.id}`),
+            ),
+          });
+        }
+      } else {
+        const nextIds = keepIndices.map((idx) => sanitizeId(sIds[idx]));
+        const nextNames = keepIndices.map((idx) => clampStr(sNames[idx] || "", 100));
+        const nextChests = keepIndices.map((idx) => clampStr(sChests[idx] || "", 30));
+        ops.push({
+          type: "update",
+          ref: festDoc(festivalId, "registrations", d.id),
+          data: {
+            studentIds: nextIds,
+            studentNames: nextNames,
+            chestNumbers: nextChests,
+            entryLabel: clampStr(nextNames.join(", "), 140),
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
+    }
+    ops.push({
+      type: "delete",
+      ref: festDoc(festivalId, "students", id),
+    });
+    await commitChunkedOps(ops, `festivals/${festivalId}/students/${id}`);
   } catch (err) {
     handleFirestoreError(
       err,
@@ -1200,10 +1415,84 @@ export async function saveProgram(festivalId, programId, input, isNew = false) {
   }
 }
 
+export async function bulkCreatePrograms(festivalId, inputs = []) {
+  assertAuthed();
+  const isPrathibothsava = festivalId === "prathibothsava";
+  const availableZones = resolveFestivalZones(getCachedSettings(festivalId)?.zones);
+  const ops = inputs.slice(0, 100).map((input) => {
+    const id = makeId("prog");
+    const programType = PROGRAM_TYPES.includes(input.type) ? input.type : "individual";
+    const stageZone = STAGE_ZONES.includes(input.stageZone)
+      ? input.stageZone
+      : input.isStageItem === false
+        ? "Off Stage"
+        : "Stage";
+    const isGeneralProg = programType === "general" || input.categoryId === "general";
+    const rawZone = cleanZoneInputName(input.zoneType || "");
+    const zoneType = isGeneralProg ? "General" : rawZone || availableZones[0] || "Ground";
+    const eligibleZones = isGeneralProg
+      ? Array.isArray(input.eligibleZones) && input.eligibleZones.length > 0
+        ? input.eligibleZones
+        : availableZones
+      : [];
+    const cleanGender = isPrathibothsava
+      ? input.gender === "Mixed"
+        ? "Mixed"
+        : "Boys"
+      : ["Boys", "Girls", "Mixed"].includes(input.gender)
+        ? input.gender
+        : "Mixed";
+
+    return {
+      type: "set",
+      ref: festDoc(festivalId, "programs", id),
+      data: guardPayloadObject({
+        name: clampStr(input.name, 140),
+        code: clampStr(input.code, 30),
+        type: programType,
+        categoryId: clampStr(input.categoryId, 128),
+        categoryName: clampStr(input.categoryName || "", 80),
+        zoneType,
+        stageZone,
+        gender: cleanGender,
+        stageName: clampStr(input.stageName || "", 80),
+        scheduledTime: clampStr(input.scheduledTime || "", 80),
+        maxMarks: Math.max(1, Math.min(100, Number(input.maxMarks ?? 100))),
+        eligibleZones,
+        maxParticipantsPerTeam: normalizeProgramMaxParticipantsPerTeam(
+          input.maxParticipantsPerTeam,
+          festivalId,
+        ),
+        groupSize: Math.max(1, Math.min(30, Number(input.groupSize ?? 1))),
+        isStageItem: stageZone === "Stage",
+        status: "upcoming",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    };
+  });
+  await commitChunkedOps(ops, `festivals/${festivalId}/programs`);
+  return ops.length;
+}
+
 export async function deleteProgram(festivalId, programId) {
+  assertAuthed();
   const id = sanitizeId(programId);
   try {
-    await deleteDoc(festDoc(festivalId, "programs", id));
+    const [regSnap, markSnap, schSnap, resSnap] = await Promise.all([
+      getDocs(query(festCollection(festivalId, "registrations"), where("programId", "==", id), limit(1000))),
+      getDocs(query(festCollection(festivalId, "markEntries"), where("programId", "==", id), limit(1000))),
+      getDocs(query(festCollection(festivalId, "schedules"), where("programId", "==", id), limit(200))),
+      getDoc(festDoc(festivalId, "results", id)),
+    ]);
+    const ops = [
+      ...markSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "markEntries", d.id) })),
+      ...regSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "registrations", d.id) })),
+      ...schSnap.docs.map((d) => ({ type: "delete", ref: festDoc(festivalId, "schedules", d.id) })),
+      ...(resSnap.exists() ? [{ type: "delete", ref: festDoc(festivalId, "results", id) }] : []),
+      { type: "delete", ref: festDoc(festivalId, "programs", id) },
+    ];
+    await commitChunkedOps(ops, `festivals/${festivalId}/programs/${id}`);
   } catch (err) {
     handleFirestoreError(
       err,
@@ -1277,10 +1566,68 @@ export async function saveRegistration(
   }
 }
 
+export async function bulkSaveRegistrations(festivalId, payloads = []) {
+  const uid = assertAuthed();
+  const ops = payloads.slice(0, 200).map((input) => {
+    const id = makeId("reg");
+    const studentIds = (input.studentIds || []).slice(0, 20).map((s) => sanitizeId(s));
+    const studentNames = (input.studentNames || []).slice(0, 20).map((s) => clampStr(s, 100));
+    const chestNumbers = (input.chestNumbers || []).slice(0, 20).map((s) => clampStr(s, 30));
+    return {
+      type: "set",
+      ref: festDoc(festivalId, "registrations", id),
+      data: guardPayloadObject({
+        programId: sanitizeId(input.programId),
+        teamId: sanitizeId(input.teamId),
+        categoryId: clampStr(input.categoryId, 128),
+        studentIds,
+        studentNames,
+        chestNumbers,
+        entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
+        codeLetter: clampStr(input.codeLetter || "", 16),
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    };
+  });
+  await commitChunkedOps(ops, `festivals/${festivalId}/registrations`);
+  return ops.length;
+}
+
+export async function batchUpdateRegistrationCodes(festivalId, updates = []) {
+  assertAuthed();
+  const ops = updates.map((u) => ({
+    type: "update",
+    ref: festDoc(festivalId, "registrations", sanitizeId(u.id)),
+    data: {
+      codeLetter: clampStr(u.codeLetter || "", 16),
+      updatedAt: serverTimestamp(),
+    },
+  }));
+  await commitChunkedOps(ops, `festivals/${festivalId}/registrations`);
+}
+
 export async function deleteRegistration(festivalId, registrationId) {
+  assertAuthed();
   const id = sanitizeId(registrationId);
   try {
-    await deleteDoc(festDoc(festivalId, "registrations", id));
+    const regSnap = await getDoc(festDoc(festivalId, "registrations", id));
+    const ops = [];
+    if (regSnap.exists()) {
+      const reg = regSnap.data();
+      if (reg?.programId) {
+        ops.push({
+          type: "delete",
+          ref: festDoc(festivalId, "markEntries", sanitizeId(`${reg.programId}_${id}`)),
+        });
+      }
+    }
+    ops.push({
+      type: "delete",
+      ref: festDoc(festivalId, "registrations", id),
+    });
+    await commitChunkedOps(ops, `festivals/${festivalId}/registrations/${id}`);
   } catch (err) {
     handleFirestoreError(
       err,
@@ -1500,10 +1847,184 @@ export async function publishProgramResult(
   }
 }
 
+export async function bulkSetResultsPublished(
+  festivalId,
+  items = [],
+  published = true,
+) {
+  const uid = assertAuthed();
+  const ops = [];
+  items.forEach((res) => {
+    const progId = sanitizeId(res.programId || res.id);
+    if (!progId) return;
+    ops.push({
+      type: "update",
+      ref: festDoc(festivalId, "results", progId),
+      data: {
+        published: Boolean(published),
+        publishedBy: uid,
+        updatedAt: serverTimestamp(),
+      },
+    });
+    ops.push({
+      type: "update",
+      ref: festDoc(festivalId, "programs", progId),
+      data: {
+        status: published ? "published" : "completed",
+        updatedAt: serverTimestamp(),
+      },
+    });
+  });
+  await commitChunkedOps(ops, `festivals/${festivalId}/results`);
+}
+
+export async function recalculateAllFestivalResults(
+  festivalId,
+  {
+    programs = [],
+    markEntries = [],
+    results = [],
+    settings = null,
+    teams = [],
+    students = [],
+    registrations = [],
+  } = {},
+) {
+  const uid = assertAuthed();
+  const resolvedSettings =
+    settings || (await getLatestMergedSettings(festivalId, null));
+  const safePrograms =
+    programs.length > 0
+      ? programs
+      : await listCollectionOnce(festivalId, "programs", [], 500);
+  const safeMarks =
+    markEntries.length > 0
+      ? markEntries
+      : await listCollectionOnce(festivalId, "markEntries", [], 2000);
+  const safeResults =
+    results.length > 0
+      ? results
+      : await listCollectionOnce(festivalId, "results", [], 500);
+  const safeTeams =
+    teams.length > 0
+      ? teams
+      : await listCollectionOnce(festivalId, "teams", [], 100);
+  const safeStudents =
+    students.length > 0
+      ? students
+      : await listCollectionOnce(festivalId, "students", [], 2000);
+  const safeRegs =
+    registrations.length > 0
+      ? registrations
+      : await listCollectionOnce(festivalId, "registrations", [], 2000);
+
+  const marksByProgram = new Map();
+  safeMarks.forEach((m) => {
+    if (!m?.programId) return;
+    if (!marksByProgram.has(m.programId)) marksByProgram.set(m.programId, []);
+    marksByProgram.get(m.programId).push(m);
+  });
+
+  const regsByProgram = new Map();
+  safeRegs.forEach((r) => {
+    if (!r?.programId) return;
+    if (!regsByProgram.has(r.programId)) regsByProgram.set(r.programId, []);
+    regsByProgram.get(r.programId).push(r);
+  });
+
+  const resultMap = new Map(
+    safeResults.map((r) => [r.programId || r.id, r]),
+  );
+  const programMap = new Map(safePrograms.map((p) => [p.id, p]));
+  const targetProgramIds = Array.from(
+    new Set([...resultMap.keys(), ...marksByProgram.keys()]),
+  ).filter(Boolean);
+
+  const ops = [];
+  let updatedMarks = 0;
+  let updatedResults = 0;
+
+  targetProgramIds.forEach((programId) => {
+    const prog = programMap.get(programId) || null;
+    const existingResult = resultMap.get(programId) || null;
+    const progMarks = marksByProgram.get(programId) || [];
+    const progRegs = regsByProgram.get(programId) || [];
+
+    const { markUpdates, winners } = recomputeProgramMarksAndWinners({
+      program: prog,
+      programMarks: progMarks,
+      existingResult,
+      registrations: progRegs,
+      students: safeStudents,
+      settings: resolvedSettings,
+      teams: safeTeams,
+    });
+
+    markUpdates.forEach((mu) => {
+      const cleanId = sanitizeId(mu.id);
+      if (!cleanId) return;
+      ops.push({
+        type: "update",
+        ref: festDoc(festivalId, "markEntries", cleanId),
+        data: {
+          grade: ["A+", "A", "B", "C", "None"].includes(mu.grade)
+            ? mu.grade
+            : "None",
+          rank: Math.max(0, Math.min(500, Number(mu.rank ?? 0))),
+          points: Math.max(0, Math.min(500, Number(mu.points ?? 0))),
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        },
+      });
+      updatedMarks += 1;
+    });
+
+    if (existingResult) {
+      ops.push({
+        type: "update",
+        ref: festDoc(festivalId, "results", sanitizeId(programId)),
+        data: {
+          winners: winners.slice(0, 20),
+          publishedBy: uid,
+          updatedAt: serverTimestamp(),
+        },
+      });
+      updatedResults += 1;
+    }
+  });
+
+  if (ops.length > 0) {
+    await commitChunkedOps(ops, `festivals/${festivalId}/results-sync`);
+  }
+
+  return { updatedMarks, updatedResults };
+}
+
 export async function deleteResult(festivalId, programId) {
+  assertAuthed();
   const id = sanitizeId(programId);
   try {
-    await deleteDoc(festDoc(festivalId, "results", id));
+    const [markSnap, progSnap] = await Promise.all([
+      getDocs(query(festCollection(festivalId, "markEntries"), where("programId", "==", id), limit(5))),
+      getDoc(festDoc(festivalId, "programs", id)),
+    ]);
+    const ops = [
+      {
+        type: "delete",
+        ref: festDoc(festivalId, "results", id),
+      },
+    ];
+    if (progSnap.exists()) {
+      ops.push({
+        type: "update",
+        ref: festDoc(festivalId, "programs", id),
+        data: {
+          status: markSnap.empty ? "upcoming" : "completed",
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+    await commitChunkedOps(ops, `festivals/${festivalId}/results/${id}`);
   } catch (err) {
     handleFirestoreError(
       err,

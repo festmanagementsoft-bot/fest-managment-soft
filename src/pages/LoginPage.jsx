@@ -217,8 +217,6 @@ export default function LoginPage() {
     }
   };
 
-  const hasCustomLogos = Boolean(settings?.logoUrl) || logos.length > 0;
-
   return (
     <div className="min-h-screen flex flex-col justify-between px-4 sm:px-6 py-8 text-[var(--color-ink)] overflow-x-clip">
       <div className="mx-auto w-full max-w-4xl">
@@ -233,13 +231,17 @@ export default function LoginPage() {
 
       <LiquidGlassPanel className="mx-auto my-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden items-stretch">
         <div className="md:col-span-5 relative min-h-[240px] flex flex-col justify-between border-b md:border-b-0 md:border-r border-[var(--color-line)] bg-[var(--color-surface-muted)]/75 p-6 sm:p-8">
-          {hasCustomLogos ? (
-            <LogoStrip settings={settings} logos={logos} size="sm" />
-          ) : (
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-sky-700)]">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-          )}
+          <div className="space-y-4">
+            <LogoStrip
+              settings={settings}
+              logos={logos}
+              size="lg"
+              showFallbackEmblem
+            />
+            <p className="text-xs font-semibold text-[var(--color-ink-soft)]">
+              Committee &amp; Super Admin Console
+            </p>
+          </div>
 
           <div className="pt-8">
             <p className="font-mono text-[11px] font-medium text-[var(--color-sky-700)]">

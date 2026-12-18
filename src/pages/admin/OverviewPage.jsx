@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Award,
+  BarChart3,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Circle,
+  Copy,
   Database,
   ExternalLink,
   FileText,
   Layers,
+  PieChart,
   Trophy,
 } from "lucide-react";
 import { LiquidGlassPanel, ProgressRing } from "../../components/LiquidGlass.jsx";
@@ -16,46 +21,52 @@ import { LogoStrip } from "../../components/PublicIdentityHeader.jsx";
 import SecurityMonitorPanel from "../../components/SecurityMonitorPanel.jsx";
 import StarPenAwardsCard from "../../components/StarPenAwardsCard.jsx";
 import { ActionFeedbackBanner, EmptyState } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   computeStarAndPenAwards,
-  computeTeamLeaderboard,
-  computeTopScorers,
   FESTIVAL_EDITIONS,
   formatPoints,
-  getDefaultSettings,
-  listCollectionOnce,
-  resolveFestivalZones,
   seedSampleFestivalData,
-  subscribeLogos,
-  subscribePublicCollection,
-  subscribePublishedResults,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
+import { computeTeamProgramCoverage } from "../../lib/meladAdminAnalytics.ts";
 import { exportResultsSummaryPdf } from "../../lib/festivalExports.js";
 
+const ZONE_PALETTE = [
+  "#0284C7",
+  "#7C3AED",
+  "#059669",
+  "#D97706",
+  "#E11D48",
+  "#0891B2",
+  "#4F46E5",
+  "#65A30D",
+];
+
 export default function OverviewPage() {
-  const { activeFestival } = useAuth();
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [teams, setTeams] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [programs, setPrograms] = useState([]);
-  const [schedules, setSchedules] = useState([]);
-  const [results, setResults] = useState([]);
-  const [studentsList, setStudentsList] = useState([]);
-  const [studentCount, setStudentCount] = useState(0);
-  const [registrationCount, setRegistrationCount] = useState(0);
-  const [logos, setLogos] = useState([]);
+  const {
+    activeFestival,
+    settings,
+    logos,
+    teams,
+    categories,
+    programs,
+    schedules,
+    students,
+    registrations,
+    publishedResults,
+    leaderboard,
+    allScorers,
+    zonesList,
+    refresh,
+  } = useAdminFestivalData();
+
   const [seeding, setSeeding] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
+  const [copiedPublicLink, setCopiedPublicLink] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [awardScopeMode, setAwardScopeMode] = useState("all");
-  const [awardSelectedZones, setAwardSelectedZones] = useState(() =>
-    resolveFestivalZones(settings),
-  );
+  const [awardSelectedZones, setAwardSelectedZones] = useState(() => zonesList);
 
   useEffect(() => {
     setAwardScopeMode(settings?.awardScopeMode || "all");
@@ -66,6 +77,12 @@ export default function OverviewPage() {
         : zonesList;
     setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
   }, [settings?.awardScopeMode, settings?.awardSelectedZones, zonesList]);
+
+  useEffect(() => {
+    if (teams.length === 0 || programs.length === 0) {
+      setGuideOpen(true);
+    }
+  }, [teams.length, programs.length]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -87,75 +104,6 @@ export default function OverviewPage() {
     setAwardSelectedZones(zones.length > 0 ? zones : zonesList);
   };
 
-  const loadProtectedCounts = useCallback(async () => {
-    setErrorMsg("");
-    try {
-      const [stuRows, regRows] = await Promise.all([
-        listCollectionOnce(activeFestival, "students", [], 500),
-        listCollectionOnce(activeFestival, "registrations", [], 500),
-      ]);
-      setStudentsList(stuRows);
-      setStudentCount(stuRows.length);
-      setRegistrationCount(regRows.length);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load student and registration counts.");
-    }
-  }, [activeFestival]);
-
-  useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setLogos([]);
-    setTeams([]);
-    setCategories([]);
-    setPrograms([]);
-    setSchedules([]);
-    setResults([]);
-    setStudentsList([]);
-    setStudentCount(0);
-    setRegistrationCount(0);
-    setStatusMsg("");
-    setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-    const u0 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const uLogos = subscribeLogos(activeFestival, setLogos, onSubErr);
-    const u1 = subscribePublicCollection(activeFestival, "teams", setTeams, 50, onSubErr);
-    const u2 = subscribePublicCollection(activeFestival, "categories", setCategories, 50, onSubErr);
-    const u3 = subscribePublicCollection(
-      activeFestival,
-      "programs",
-      setPrograms,
-      250,
-      onSubErr,
-    );
-    const u4 = subscribePublicCollection(activeFestival, "schedules", setSchedules, 200, onSubErr);
-    const u5 = subscribePublishedResults(activeFestival, setResults, 250, onSubErr);
-
-    loadProtectedCounts();
-
-    return () => {
-      u0();
-      uLogos();
-      u1();
-      u2();
-      u3();
-      u4();
-      u5();
-    };
-  }, [activeFestival, loadProtectedCounts]);
-
-  const leaderboard = useMemo(
-    () => computeTeamLeaderboard(teams, results),
-    [teams, results],
-  );
-
-  const allScorers = useMemo(
-    () => computeTopScorers(results, studentsList, programs, categories),
-    [results, studentsList, programs, categories],
-  );
-
   const topScorers = useMemo(() => allScorers.slice(0, 6), [allScorers]);
 
   const starAndPen = useMemo(
@@ -169,6 +117,61 @@ export default function OverviewPage() {
     [allScorers, activeFestival, awardScopeMode, awardSelectedZones, zonesList],
   );
 
+  const teamCoverage = useMemo(
+    () => computeTeamProgramCoverage(teams, programs, registrations, students),
+    [teams, programs, registrations, students],
+  );
+
+  const maxChartTeamCount = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...teamCoverage.map((row) => Math.max(row.studentCount, row.entryCount)),
+      ),
+    [teamCoverage],
+  );
+
+  const zoneDistribution = useMemo(() => {
+    const catById = new Map(categories.map((c) => [c.id, c]));
+    const studentMap = new Map();
+    const programMap = new Map();
+
+    zonesList.forEach((z) => {
+      studentMap.set(z, 0);
+      programMap.set(z, 0);
+    });
+
+    students.forEach((s) => {
+      const cat = catById.get(s.categoryId);
+      const zone = cat?.zoneType || cat?.name || s.zoneType || zonesList[0] || "Other";
+      studentMap.set(zone, (studentMap.get(zone) || 0) + 1);
+    });
+
+    programs.forEach((p) => {
+      const cat = catById.get(p.categoryId);
+      const zone = p.zoneType || cat?.zoneType || cat?.name || "General";
+      programMap.set(zone, (programMap.get(zone) || 0) + 1);
+    });
+
+    const keys = Array.from(
+      new Set([...zonesList, ...studentMap.keys(), ...programMap.keys()]),
+    );
+    const totalStudents = Math.max(1, students.length);
+    return keys
+      .map((zone, idx) => {
+        const stuCount = studentMap.get(zone) || 0;
+        const progCount = programMap.get(zone) || 0;
+        return {
+          zone,
+          stuCount,
+          progCount,
+          pct: students.length > 0 ? Math.round((stuCount / totalStudents) * 100) : 0,
+          color: ZONE_PALETTE[idx % ZONE_PALETTE.length],
+        };
+      })
+      .filter((item) => item.stuCount > 0 || item.progCount > 0 || zonesList.includes(item.zone));
+  }, [categories, programs, students, zonesList]);
+
   const maxPoints = useMemo(
     () => Math.max(1, ...leaderboard.map((t) => Number(t.totalPoints || 0))),
     [leaderboard],
@@ -176,92 +179,112 @@ export default function OverviewPage() {
 
   const completionPct = useMemo(() => {
     if (!programs.length) return 0;
-    return Math.min(100, Math.round((results.length / programs.length) * 100));
-  }, [programs.length, results.length]);
+    return Math.min(100, Math.round((publishedResults.length / programs.length) * 100));
+  }, [programs.length, publishedResults.length]);
 
   const editionLabel =
     FESTIVAL_EDITIONS[activeFestival]?.label || activeFestival;
 
-  const workflowSteps = [
-    {
-      step: "Step 1",
-      title: "Teams, Zones & Categories",
-      desc: "Create competing teams, customize Zone names, and link classes to each Zone.",
-      status:
-        teams.length > 0 && categories.length > 0
-          ? `${teams.length} teams · ${categories.length} categories`
-          : "Not set up yet",
-      done: teams.length > 0 && categories.length > 0,
-      to: "/admin/teams",
-      cta: "Set up Teams",
-    },
-    {
-      step: "Step 2",
-      title: "Students & Chest Numbers",
-      desc: "Add students (Class 1–12), import Excel/CSV, assign Zone chest numbers, and print chest cards.",
-      status: studentCount > 0 ? `${studentCount} students added` : "No students yet",
-      done: studentCount > 0,
-      to: "/admin/students",
-      cta: "Add Students",
-    },
-    {
-      step: "Step 3",
-      title: "Programs & Entries",
-      desc: "Add competition items, assign students to each event, and shuffle blind judging letters (A, B, C).",
-      status:
-        programs.length > 0
-          ? `${programs.length} programs · ${registrationCount} entries`
-          : "No programs yet",
-      done: programs.length > 0 && registrationCount > 0,
-      to: "/admin/programs",
-      cta: "Manage Programs",
-    },
-    {
-      step: "Step 4",
-      title: "Stage Schedule",
-      desc:
-        activeFestival === "prathibothsava"
-          ? "Set Stage 1/2/3 & Off-Stage times, break slots, and live stage status."
-          : "Set DD/MM/YYYY date, Zone, Off-Stage between classes, and sequential stage order.",
-      status: schedules.length > 0 ? `${schedules.length} time slots` : "Optional — no slots yet",
-      done: schedules.length > 0,
-      to: "/admin/schedule",
-      cta: "Open Schedule",
-    },
-    {
-      step: "Step 5",
-      title: "Public Notices",
-      desc: "Publish urgent green-room calls, schedule updates, or pinned announcements.",
-      status: "Live announcements",
-      done: true,
-      to: "/admin/announcements",
-      cta: "Manage Notices",
-    },
-    {
-      step: "Step 6",
-      title: "Enter Marks & Publish",
-      desc: "Type scores up to Max Marks, run AI Score Check, and publish results live.",
-      status:
-        results.length > 0
-          ? `${results.length} of ${programs.length} published`
-          : "Waiting for marks",
-      done: results.length > 0,
-      to: "/admin/mark-entry",
-      cta: "Enter Marks",
-    },
-    {
-      step: "Step 7",
-      title: "Certificates, Posters & PDFs",
-      desc: "Manage draft/published results, run AI audit, and download A4 PDFs & certificates.",
-      status:
-        results.length > 0
-          ? "Ready to download"
-          : "Available after publishing results",
-      done: results.length > 0,
-      to: "/admin/results",
-      cta: "Open Results & PDFs",
-    },
-  ];
+  const workflowSteps = useMemo(
+    () => [
+      {
+        step: "Step 1",
+        title: "Teams, Zones & Categories",
+        desc: "Create competing teams, customize Zone names, and link classes to each Zone.",
+        status:
+          teams.length > 0 && categories.length > 0
+            ? `${teams.length} teams · ${categories.length} categories`
+            : "Not set up yet",
+        done: teams.length > 0 && categories.length > 0,
+        to: "/admin/teams",
+        cta: "Set up Teams",
+      },
+      {
+        step: "Step 2",
+        title: "Students & Chest Numbers",
+        desc: "Quick paste enroll, import Excel/CSV, assign Zone chest numbers, and print chest cards.",
+        status:
+          students.length > 0
+            ? `${students.length} students added`
+            : "No students yet",
+        done: students.length > 0,
+        to: "/admin/students",
+        cta: "Add Students",
+      },
+      {
+        step: "Step 3",
+        title: "Programs & Entries",
+        desc: "Use quick presets or add custom programs, assign entries, and shuffle blind codes (A, B, C).",
+        status:
+          programs.length > 0
+            ? `${programs.length} programs · ${registrations.length} entries`
+            : "No programs yet",
+        done: programs.length > 0 && registrations.length > 0,
+        to: "/admin/programs",
+        cta: "Manage Programs",
+      },
+      {
+        step: "Step 4",
+        title: "Stage Schedule",
+        desc:
+          activeFestival === "prathibothsava"
+            ? "Set Stage 1/2/3 & Off-Stage times, break slots, and live stage status."
+            : "Set DD/MM/YYYY date, Zone, Off-Stage between classes, and sequential stage order.",
+        status:
+          schedules.length > 0
+            ? `${schedules.length} time slots`
+            : "Optional — no slots yet",
+        done: schedules.length > 0,
+        to: "/admin/schedule",
+        cta: "Open Schedule",
+      },
+      {
+        step: "Step 5",
+        title: "Public Notices",
+        desc: "Publish urgent green-room calls, schedule updates, or pinned announcements.",
+        status: "Live announcements",
+        done: true,
+        to: "/admin/announcements",
+        cta: "Manage Notices",
+      },
+      {
+        step: "Step 6",
+        title: "Enter Marks & Publish",
+        desc: "Type scores up to Max Marks, run AI Score Check, and publish results live.",
+        status:
+          publishedResults.length > 0
+            ? `${publishedResults.length} of ${programs.length} published`
+            : "Waiting for marks",
+        done: publishedResults.length > 0,
+        to: "/admin/mark-entry",
+        cta: "Enter Marks",
+      },
+      {
+        step: "Step 7",
+        title: "Certificates, Posters & PDFs",
+        desc: "Manage draft/published results, Top Scorers, Star & Pen, and bulk A4 PDFs.",
+        status:
+          publishedResults.length > 0
+            ? "Ready to download"
+            : "Available after publishing results",
+        done: publishedResults.length > 0,
+        to: "/admin/results",
+        cta: "Open Results & PDFs",
+      },
+    ],
+    [
+      activeFestival,
+      categories.length,
+      programs.length,
+      publishedResults.length,
+      registrations.length,
+      schedules.length,
+      students.length,
+      teams.length,
+    ],
+  );
+
+  const completedStepCount = workflowSteps.filter((s) => s.done).length;
 
   const handleSeedSample = async () => {
     setSeeding(true);
@@ -272,11 +295,23 @@ export default function OverviewPage() {
       setStatusMsg(
         `Sample ${editionLabel} data loaded. Explore every step below or edit any record.`,
       );
-      await loadProtectedCounts();
+      refresh();
     } catch (err) {
       setErrorMsg(err?.message || "Failed to load sample data.");
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleCopyPublicLink = async () => {
+    try {
+      const publicUrl = `${window.location.origin}/`;
+      await navigator.clipboard.writeText(publicUrl);
+      setCopiedPublicLink(true);
+      setStatusMsg(`Public Results Hub link copied: ${publicUrl}`);
+      setTimeout(() => setCopiedPublicLink(false), 2500);
+    } catch {
+      setErrorMsg("Could not copy public link to clipboard.");
     }
   };
 
@@ -288,14 +323,15 @@ export default function OverviewPage() {
             settings={settings}
             logos={logos}
             size="sm"
+            showFallbackEmblem
             className="hidden sm:flex"
           />
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
-              {editionLabel} · Festival Dashboard
+              {editionLabel} · Control Center
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
-              Follow Steps 1 to 7 below to run your festival. Changes publish live to visitors immediately.
+              Unified real-time festival analytics, team coverage, and live publishing hub.
             </p>
           </div>
         </div>
@@ -314,10 +350,26 @@ export default function OverviewPage() {
           )}
           <button
             type="button"
+            onClick={handleCopyPublicLink}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+          >
+            {copiedPublicLink ? (
+              <Check className="h-3.5 w-3.5 text-[#16A34A]" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            <span>{copiedPublicLink ? "Copied Link" : "Copy Public Link"}</span>
+          </button>
+          <button
+            type="button"
             onClick={async () => {
               setErrorMsg("");
               try {
-                await exportResultsSummaryPdf(results, leaderboard, settings);
+                await exportResultsSummaryPdf(
+                  publishedResults,
+                  leaderboard,
+                  settings,
+                );
               } catch (err) {
                 setErrorMsg(err?.message || "Failed to generate Official PDF.");
               }
@@ -332,7 +384,7 @@ export default function OverviewPage() {
             className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            <span>View Public Site</span>
+            <span>Public Site</span>
           </Link>
           <Link
             to="/admin/mark-entry"
@@ -349,13 +401,13 @@ export default function OverviewPage() {
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={loadProtectedCounts}
+        onRetry={refresh}
       />
 
-      {/* Unified Executive Telemetry Strip */}
+      {/* Unified Executive Telemetry Strip (5 KPI columns) */}
       <LiquidGlassPanel className="rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
-          <div className="p-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
+          <div className="p-4 sm:p-5">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Competing Teams
             </p>
@@ -363,15 +415,15 @@ export default function OverviewPage() {
               {teams.length}
             </p>
           </div>
-          <div className="p-5 border-l border-[var(--color-line)] lg:border-l-0">
+          <div className="p-4 sm:p-5 border-l border-[var(--color-line)] lg:border-l-0">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Students
             </p>
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
-              {studentCount}
+              {students.length}
             </p>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Programs
             </p>
@@ -379,84 +431,347 @@ export default function OverviewPage() {
               {programs.length}
             </p>
           </div>
-          <div className="p-5 border-l border-[var(--color-line)] lg:border-l-0 flex items-center justify-between gap-3">
+          <div className="p-4 sm:p-5 border-l border-[var(--color-line)] lg:border-l-0">
+            <p className="text-xs font-medium text-[var(--color-ink-soft)]">
+              Event Entries
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
+              {registrations.length}
+            </p>
+          </div>
+          <div className="col-span-2 sm:col-span-1 p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-[var(--color-ink-soft)]">
                 Published Results
               </p>
               <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-700)]">
-                {results.length}
+                {publishedResults.length}
               </p>
             </div>
-            <ProgressRing value={completionPct} size={50} strokeWidth={4.5} />
+            <ProgressRing value={completionPct} size={48} strokeWidth={4.5} />
           </div>
         </div>
       </LiquidGlassPanel>
 
-      {/* Step-by-Step Festival Guide */}
-      <LiquidGlassPanel as="section" className="rounded-2xl overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-4">
-          <div>
-            <h3 className="text-sm font-bold text-[var(--color-ink)]">
-              How It Works · Step-by-Step Setup
-            </h3>
-            <p className="text-xs text-[var(--color-ink-soft)]">
-              Tap any step below to open that screen. You can also customize your festival name, date, logo, and point rules in{" "}
-              <Link
-                to="/admin/settings"
-                className="font-semibold text-[var(--color-sky-700)] hover:underline"
-              >
-                Settings &amp; Logos
-              </Link>
-              .
-            </p>
+      {/* Melad-Style Visual Analytics Row */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Participants & Entries by Team Chart */}
+        <LiquidGlassPanel className="lg:col-span-7 rounded-2xl overflow-hidden self-start">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--color-line)] px-5 py-3.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <BarChart3 className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+              <h3 className="text-sm font-bold text-[var(--color-ink)] truncate">
+                Participants &amp; Entries by Team
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--color-ink-soft)] shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[var(--color-sky-700)]" />
+                Students
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#10B981]" />
+                Entries
+              </span>
+            </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-px bg-[var(--color-line)]">
-          {workflowSteps.map((item) => (
-            <div
-              key={item.step}
-              className="bg-[var(--color-surface)] p-5 flex flex-col justify-between gap-3"
+          {teamCoverage.length === 0 ? (
+            <EmptyState
+              icon={BarChart3}
+              title="No teams to chart yet"
+              description="Create competing teams in Step 1 to see student and program entry volume per team."
+            />
+          ) : (
+            <div className="p-5 space-y-4">
+              {teamCoverage.map((row) => {
+                const stuPct = Math.round(
+                  (row.studentCount / maxChartTeamCount) * 100,
+                );
+                const entPct = Math.round(
+                  (row.entryCount / maxChartTeamCount) * 100,
+                );
+                return (
+                  <div key={row.teamId} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-sm shrink-0"
+                          style={{ backgroundColor: row.color || "#0284C7" }}
+                        />
+                        <span className="font-semibold text-[var(--color-ink)] truncate">
+                          {row.teamName}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--color-ink-soft)] shrink-0">
+                        {row.studentCount} students · {row.entryCount} entries
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="h-2 w-full rounded-sm bg-[var(--color-line)] overflow-hidden">
+                        <div
+                          className="h-full rounded-sm transition-all duration-300"
+                          style={{
+                            width: `${stuPct}%`,
+                            backgroundColor: row.color || "var(--color-sky-700)",
+                          }}
+                        />
+                      </div>
+                      <div className="h-2 w-full rounded-sm bg-[var(--color-line)] overflow-hidden">
+                        <div
+                          className="h-full rounded-sm bg-[#10B981] transition-all duration-300"
+                          style={{ width: `${entPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </LiquidGlassPanel>
+
+        {/* Zone Distribution */}
+        <LiquidGlassPanel className="lg:col-span-5 rounded-2xl overflow-hidden self-start">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <PieChart className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                Students &amp; Programs by Zone
+              </h3>
+            </div>
+            <Link
+              to="/admin/teams"
+              className="text-xs font-semibold text-[var(--color-sky-700)] hover:underline"
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[var(--color-sky-700)]">
-                    {item.step}
-                  </span>
-                  {item.done ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-[var(--color-ink-soft)] opacity-50 shrink-0" />
-                  )}
-                </div>
-                <h4 className="font-display text-base font-bold text-[var(--color-sky-950)]">
-                  {item.title}
-                </h4>
-                <p className="text-xs leading-relaxed text-[var(--color-ink-soft)]">
-                  {item.desc}
-                </p>
-              </div>
+              Manage Zones
+            </Link>
+          </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--color-line)]">
-                <span className="font-mono text-[11px] text-[var(--color-ink-soft)] truncate">
-                  {item.status}
-                </span>
-                <Link
-                  to={item.to}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap shrink-0"
-                >
-                  <span>{item.cta}</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
+          {zoneDistribution.length === 0 ? (
+            <EmptyState
+              icon={PieChart}
+              title="No zones configured"
+              description="Configure festival zones and categories in Step 1."
+            />
+          ) : (
+            <div className="p-5 space-y-3">
+              {/* Segmented SVG proportion bar */}
+              {students.length > 0 && (
+                <div className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--color-line)]">
+                  {zoneDistribution
+                    .filter((z) => z.stuCount > 0)
+                    .map((z) => (
+                      <div
+                        key={z.zone}
+                        title={`${z.zone}: ${z.stuCount} students (${z.pct}%)`}
+                        style={{
+                          width: `${Math.max(4, z.pct)}%`,
+                          backgroundColor: z.color,
+                        }}
+                        className="h-full transition-all duration-300"
+                      />
+                    ))}
+                </div>
+              )}
+
+              <div className="divide-y divide-[var(--color-line)]">
+                {zoneDistribution.map((z) => (
+                  <div
+                    key={z.zone}
+                    className="flex items-center justify-between gap-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: z.color }}
+                      />
+                      <span className="font-semibold text-[var(--color-ink)] truncate">
+                        {z.zone}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-[var(--color-ink-soft)] shrink-0">
+                      <span>{z.stuCount} students</span>
+                      <span>·</span>
+                      <span>{z.progCount} items</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          ))}
+          )}
+        </LiquidGlassPanel>
+      </div>
+
+      {/* Team Program Coverage Matrix (Melad-style operational readiness tracker) */}
+      {teams.length > 0 && programs.length > 0 && (
+        <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                Team Program Coverage Matrix
+              </h3>
+              <p className="text-xs text-[var(--color-ink-soft)]">
+                Spot immediately which teams have filled their program entries and how many events still remain.
+              </p>
+            </div>
+            <Link
+              to="/admin/programs"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
+            >
+              <span>Assign Entries</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
+                <tr>
+                  <th className="px-5 py-2.5">Team</th>
+                  <th className="px-4 py-2.5 text-right">Students</th>
+                  <th className="px-4 py-2.5 text-right">Entries</th>
+                  <th className="px-4 py-2.5 text-right">Covered Items</th>
+                  <th className="px-4 py-2.5 text-right">Pending Items</th>
+                  <th className="px-5 py-2.5 w-44">Program Coverage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-line)]">
+                {teamCoverage.map((row) => (
+                  <tr
+                    key={row.teamId}
+                    className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                  >
+                    <td className="px-5 py-3 font-semibold">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-sm shrink-0"
+                          style={{ backgroundColor: row.color || "#0284C7" }}
+                        />
+                        <span>{row.teamName}</span>
+                        {row.teamCode && (
+                          <span className="font-mono text-[11px] text-[var(--color-ink-soft)]">
+                            {row.teamCode}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      {row.studentCount}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      {row.entryCount}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-[#16A34A] font-semibold">
+                      {row.coveredPrograms} / {row.totalPrograms}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-[var(--color-ink-soft)]">
+                      {row.pendingPrograms}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-2 flex-1 rounded-sm bg-[var(--color-line)] overflow-hidden">
+                          <div
+                            className="h-full rounded-sm transition-all duration-300"
+                            style={{
+                              width: `${row.coveragePct}%`,
+                              backgroundColor:
+                                row.coveragePct >= 80
+                                  ? "#16A34A"
+                                  : row.color || "var(--color-sky-700)",
+                            }}
+                          />
+                        </div>
+                        <span className="font-mono text-xs font-semibold tabular-nums w-9 text-right">
+                          {row.coveragePct}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </LiquidGlassPanel>
+      )}
+
+      {/* Collapsible Step-by-Step Setup Guide */}
+      <LiquidGlassPanel as="section" className="rounded-2xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-sky-700)]">
+              {completedStepCount} / {workflowSteps.length}
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                Festival Setup Workflow · Steps 1–7
+              </h3>
+              <p className="text-xs text-[var(--color-ink-soft)]">
+                Quick-launch checklist across Teams, Students, Programs, Stage Schedule, Marks, and PDFs.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setGuideOpen((prev) => !prev)}
+            aria-expanded={guideOpen}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold whitespace-nowrap shrink-0"
+          >
+            <span>{guideOpen ? "Hide Workflow" : "Open Steps 1–7"}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${
+                guideOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
         </div>
+
+        {guideOpen && (
+          <div className="border-t border-[var(--color-line)] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 p-4 sm:p-5">
+            {workflowSteps.map((item) => (
+              <div
+                key={item.step}
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/45 hover:bg-[var(--color-surface)] hover:border-[var(--color-sky-700)]/45 transition-all p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-[var(--color-sky-700)]">
+                      {item.step}
+                    </span>
+                    {item.done ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
+                    ) : (
+                      <Circle className="h-4 w-4 text-[var(--color-ink-soft)] opacity-50 shrink-0" />
+                    )}
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-[var(--color-sky-950)]">
+                    {item.title}
+                  </h4>
+                  <p className="text-xs leading-relaxed text-[var(--color-ink-soft)]">
+                    {item.desc}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--color-line)]">
+                  <span className="font-mono text-[11px] text-[var(--color-ink-soft)] truncate">
+                    {item.status}
+                  </span>
+                  <Link
+                    to={item.to}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    <span>{item.cta}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </LiquidGlassPanel>
 
+      {/* Live Team Standings + Star/Pen & Top Scorers */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Standings & Momentum Bars */}
         <LiquidGlassPanel className="lg:col-span-7 rounded-2xl overflow-hidden self-start">
           <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
             <h3 className="text-sm font-bold text-[var(--color-ink)]">
@@ -549,7 +864,6 @@ export default function OverviewPage() {
           )}
         </LiquidGlassPanel>
 
-        {/* Star & Pen Explainability + Top Scorers */}
         <LiquidGlassPanel className="lg:col-span-5 rounded-2xl overflow-hidden self-start">
           <StarPenAwardsCard
             compact

@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ClipboardPaste,
   Download,
   FileSpreadsheet,
   IdCard,
   ListOrdered,
   Pencil,
   Plus,
+  Printer,
   Search,
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
@@ -23,7 +27,7 @@ import {
   ConfirmModal,
   EmptyState,
 } from "../../components/UiPrimitives.jsx";
-import { useAuth } from "../../lib/authContext.jsx";
+import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   CLASS_OPTIONS,
   autoAlignStudentsChestNumbers,
@@ -31,16 +35,14 @@ import {
   computeAlignedChestNumber,
   deleteStudent,
   getCategorySeriesBase,
-  getDefaultSettings,
-  listCollectionOnce,
   reorderStudentInGroup,
-  resolveFestivalZones,
   saveStudent,
-  sortCategoriesZoneFirst,
   sortStudentsZoneClassOrder,
-  subscribePublicCollection,
-  subscribeSettings,
 } from "../../lib/festivalService.js";
+import {
+  buildStudentParticipationIndex,
+  parseBulkStudentsPaste,
+} from "../../lib/meladAdminAnalytics.ts";
 import {
   exportChestCardsPdf,
   exportChestNumberRosterPdf,
@@ -62,22 +64,31 @@ const EMPTY_STUDENT = {
 };
 
 export default function StudentsPortalPage() {
-  const { activeFestival } = useAuth();
+  const {
+    activeFestival,
+    settings,
+    teams,
+    categories,
+    students,
+    programs,
+    registrations,
+    zonesList,
+    teamsMap,
+    catsMap,
+    programsMap,
+    refresh,
+  } = useAdminFestivalData();
+
   const isPrathibothsava = activeFestival === "prathibothsava";
-  const [settings, setSettings] = useState(() =>
-    getDefaultSettings(activeFestival),
-  );
-  const [teams, setTeams] = useState([]);
-  const [rawCategories, setRawCategories] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [programs, setPrograms] = useState([]);
-  const [registrations, setRegistrations] = useState([]);
   const [form, setForm] = useState(EMPTY_STUDENT);
   const [editing, setEditing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [teamFilter, setTeamFilter] = useState("all");
   const [catFilter, setCatFilter] = useState("all");
+  const [classFilter, setClassFilter] = useState("all");
+  const [genderFilter, setGenderFilter] = useState("all");
   const [exportTeamId, setExportTeamId] = useState("all");
+  const [exportsOpen, setExportsOpen] = useState(false);
   const [showIdCards, setShowIdCards] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -89,73 +100,37 @@ export default function StudentsPortalPage() {
   const [confirmBusy, setConfirmBusy] = useState(false);
   const fileInputRef = useRef(null);
 
-  const loadStudents = useCallback(async () => {
-    try {
-      const [rows, regRows] = await Promise.all([
-        listCollectionOnce(activeFestival, "students", [], 500),
-        listCollectionOnce(activeFestival, "registrations", [], 500),
-      ]);
-      rows.sort((a, b) =>
-        String(a.chestNo || "").localeCompare(String(b.chestNo || ""), undefined, {
-          numeric: true,
-        }),
-      );
-      setStudents(rows);
-      setRegistrations(regRows);
-    } catch (err) {
-      setErrorMsg(err?.message || "Failed to load student records.");
-    }
-  }, [activeFestival]);
+  // Quick Paste Enroll modal state
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteTeamId, setPasteTeamId] = useState("");
+  const [pasteCategoryId, setPasteCategoryId] = useState("");
+  const [pasteClass, setPasteClass] = useState("Class 1");
+  const [pasteGender, setPasteGender] = useState("Boys");
+  const [pasteText, setPasteText] = useState("");
+  const [pasteBusy, setPasteBusy] = useState(false);
 
   useEffect(() => {
-    setSettings(getDefaultSettings(activeFestival));
-    setTeams([]);
-    setRawCategories([]);
-    setStudents([]);
-    setPrograms([]);
-    setRegistrations([]);
     setForm(EMPTY_STUDENT);
     setEditing(false);
+    setSearchQuery("");
     setTeamFilter("all");
     setCatFilter("all");
+    setClassFilter("all");
+    setGenderFilter("all");
+    setExportTeamId("all");
+    setExportsOpen(false);
+    setShowIdCards(false);
     setPendingImport(null);
+    setConfirmState(null);
+    setPasteOpen(false);
+    setPasteTeamId("");
+    setPasteCategoryId("");
+    setPasteClass("Class 1");
+    setPasteGender(activeFestival === "prathibothsava" ? "Boys" : "Boys");
+    setPasteText("");
     setStatusMsg("");
     setErrorMsg("");
-
-    const onSubErr = (err) => {
-      if (err?.message) setErrorMsg(err.message);
-    };
-    const u1 = subscribeSettings(activeFestival, setSettings, onSubErr);
-    const u2 = subscribePublicCollection(activeFestival, "teams", setTeams, 50, onSubErr);
-    const u3 = subscribePublicCollection(
-      activeFestival,
-      "categories",
-      setRawCategories,
-      50,
-      onSubErr,
-    );
-    const u4 = subscribePublicCollection(
-      activeFestival,
-      "programs",
-      setPrograms,
-      250,
-      onSubErr,
-    );
-    loadStudents();
-    return () => {
-      u1();
-      u2();
-      u3();
-      u4();
-    };
-  }, [activeFestival, loadStudents]);
-
-  const zonesList = useMemo(() => resolveFestivalZones(settings), [settings]);
-
-  const categories = useMemo(
-    () => sortCategoriesZoneFirst(rawCategories, zonesList),
-    [rawCategories, zonesList],
-  );
+  }, [activeFestival]);
 
   const seriesSummary = useMemo(
     () => zonesList.map((z, i) => `${z}: ${(i + 1) * 100}s`).join(" · "),
@@ -167,29 +142,37 @@ export default function StudentsPortalPage() {
     [zonesList],
   );
 
-  const teamsMap = useMemo(
-    () => new Map(teams.map((t) => [t.id, t])),
-    [teams],
-  );
-  const catsMap = useMemo(
-    () => new Map(categories.map((c) => [c.id, c])),
-    [categories],
-  );
-  const programsMap = useMemo(
-    () => new Map(programs.map((p) => [p.id, p])),
-    [programs],
-  );
-
   const orderedStudents = useMemo(
     () => sortStudentsZoneClassOrder(students, categories, zonesList),
     [students, categories, zonesList],
   );
+
+  const participationIndex = useMemo(
+    () => buildStudentParticipationIndex(registrations, programs),
+    [registrations, programs],
+  );
+
+  const genderBreakdown = useMemo(() => {
+    let boys = 0;
+    let girls = 0;
+    students.forEach((s) => {
+      if (s.gender === "Girls") girls += 1;
+      else boys += 1;
+    });
+    return { boys, girls };
+  }, [students]);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orderedStudents.filter((s) => {
       if (teamFilter !== "all" && s.teamId !== teamFilter) return false;
       if (catFilter !== "all" && s.categoryId !== catFilter) return false;
+      if (classFilter !== "all" && (s.className || "Class 1") !== classFilter) {
+        return false;
+      }
+      if (genderFilter !== "all" && (s.gender || "Boys") !== genderFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         s.name?.toLowerCase().includes(q) ||
@@ -197,12 +180,21 @@ export default function StudentsPortalPage() {
         s.className?.toLowerCase().includes(q)
       );
     });
-  }, [orderedStudents, teamFilter, catFilter, searchQuery]);
+  }, [
+    orderedStudents,
+    teamFilter,
+    catFilter,
+    classFilter,
+    genderFilter,
+    searchQuery,
+  ]);
 
   const groupIndexLookup = useMemo(() => {
     const groups = new Map();
     orderedStudents.forEach((s) => {
-      const key = `${s.categoryId || ""}__${String(s.className || "").trim().toLowerCase()}`;
+      const key = `${s.categoryId || ""}__${String(s.className || "")
+        .trim()
+        .toLowerCase()}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(s.id);
     });
@@ -219,6 +211,38 @@ export default function StudentsPortalPage() {
     const cid = form.categoryId || categories[0]?.id;
     return cid ? getCategorySeriesBase(cid, categories, zonesList) : 100;
   }, [form.categoryId, categories, zonesList]);
+
+  const resolvedPasteTeamId = pasteTeamId || teams[0]?.id || "";
+  const resolvedPasteCategoryId = pasteCategoryId || categories[0]?.id || "";
+
+  const parsedPastePreview = useMemo(() => {
+    if (!pasteOpen || !pasteText.trim()) {
+      return { rows: [], duplicates: [] };
+    }
+    const seriesBase = resolvedPasteCategoryId
+      ? getCategorySeriesBase(resolvedPasteCategoryId, categories, zonesList)
+      : 100;
+    return parseBulkStudentsPaste(pasteText, {
+      defaultTeamId: resolvedPasteTeamId,
+      defaultCategoryId: resolvedPasteCategoryId,
+      defaultClassName: pasteClass,
+      defaultGender: isPrathibothsava ? "Boys" : pasteGender,
+      isPrathibothsava,
+      existingStudents: students,
+      startingChestNo: seriesBase + 1,
+    });
+  }, [
+    pasteOpen,
+    pasteText,
+    resolvedPasteTeamId,
+    resolvedPasteCategoryId,
+    pasteClass,
+    pasteGender,
+    isPrathibothsava,
+    students,
+    categories,
+    zonesList,
+  ]);
 
   const generateNextChestNo = () => {
     const targetCategoryId = form.categoryId || categories[0]?.id || "";
@@ -252,7 +276,6 @@ export default function StudentsPortalPage() {
       );
       if (moved) {
         setStatusMsg(`Student moved ${direction} within the same Zone & Class.`);
-        await loadStudents();
       }
     } catch (err) {
       setErrorMsg(err?.message || "Failed to reorder student.");
@@ -273,10 +296,45 @@ export default function StudentsPortalPage() {
       await saveStudent(activeFestival, form.id, payload, !editing);
       setForm(EMPTY_STUDENT);
       setEditing(false);
-      setStatusMsg("Student record saved.");
-      await loadStudents();
+      setStatusMsg(
+        editing
+          ? "Student updated (and synced to program entries)."
+          : "Student record saved.",
+      );
     } catch (err) {
       setErrorMsg(err?.message || "Could not save student record.");
+    }
+  };
+
+  const handleConfirmQuickPaste = async (e) => {
+    e.preventDefault();
+    if (
+      pasteBusy ||
+      !resolvedPasteTeamId ||
+      !resolvedPasteCategoryId ||
+      parsedPastePreview.rows.length === 0
+    ) {
+      return;
+    }
+    setPasteBusy(true);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const savedCount = await bulkCreateStudents(
+        activeFestival,
+        parsedPastePreview.rows,
+      );
+      setStatusMsg(
+        `Enrolled ${savedCount} students cleanly into ${
+          teamsMap.get(resolvedPasteTeamId)?.name || "team"
+        } (${catsMap.get(resolvedPasteCategoryId)?.name || "Zone"}).`,
+      );
+      setPasteText("");
+      setPasteOpen(false);
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to enroll pasted students.");
+    } finally {
+      setPasteBusy(false);
     }
   };
 
@@ -292,8 +350,9 @@ export default function StudentsPortalPage() {
           setForm(EMPTY_STUDENT);
           setEditing(false);
         }
-        setStatusMsg(`Deleted student "${confirmState.name}".`);
-        await loadStudents();
+        setStatusMsg(
+          `Deleted student "${confirmState.name}" and cleaned linked entries.`,
+        );
       } else if (confirmState.type === "alignAll") {
         setAligning(true);
         const updatedCount = await autoAlignStudentsChestNumbers(
@@ -304,10 +363,9 @@ export default function StudentsPortalPage() {
         );
         setStatusMsg(
           updatedCount > 0
-            ? `Aligned ${updatedCount} chest numbers (${seriesSummary}, class-wise).`
+            ? `Aligned ${updatedCount} chest numbers (${seriesSummary}, class-wise) and synced registrations.`
             : "All chest numbers are already aligned by Zone & Class.",
         );
-        await loadStudents();
       }
       setConfirmState(null);
     } catch (err) {
@@ -341,13 +399,19 @@ export default function StudentsPortalPage() {
         const cleanName = String(r.Name || r.name || "").trim();
         const teamMatch = teams.find(
           (t) =>
-            t.name.toLowerCase() === String(r.Team || r.team || "").toLowerCase() ||
-            (t.code && t.code.toLowerCase() === String(r.Team || r.team || "").toLowerCase()),
+            t.name.toLowerCase() ===
+              String(r.Team || r.team || "").toLowerCase() ||
+            (t.code &&
+              t.code.toLowerCase() ===
+                String(r.Team || r.team || "").toLowerCase()),
         );
         const catMatch = categories.find(
           (c) =>
-            c.name.toLowerCase() === String(r.Category || r.category || "").toLowerCase() ||
-            (c.code && c.code.toLowerCase() === String(r.Category || r.category || "").toLowerCase()),
+            c.name.toLowerCase() ===
+              String(r.Category || r.category || "").toLowerCase() ||
+            (c.code &&
+              c.code.toLowerCase() ===
+                String(r.Category || r.category || "").toLowerCase()),
         );
         const targetTeamId = teamMatch?.id || defaultTeamId;
         const targetCatId = catMatch?.id || defaultCatId;
@@ -406,7 +470,6 @@ export default function StudentsPortalPage() {
       const count = await bulkCreateStudents(activeFestival, pendingImport.rows);
       setStatusMsg(`Imported ${count} students from ${pendingImport.fileName}.`);
       setPendingImport(null);
-      await loadStudents();
     } catch (err) {
       setErrorMsg(err?.message || "Failed to import students.");
     } finally {
@@ -422,22 +485,46 @@ export default function StudentsPortalPage() {
       Category: catsMap.get(s.categoryId)?.name || s.categoryId,
       Class: s.className || "",
       Gender: s.gender,
+      Programs: participationIndex.get(s.id)?.totalCount || 0,
     }));
     exportRowsToExcel(rows, "Students_Roster.xlsx", "Students");
   };
 
-  const hasFilters = Boolean(searchQuery || teamFilter !== "all" || catFilter !== "all");
+  const hasFilters = Boolean(
+    searchQuery ||
+      teamFilter !== "all" ||
+      catFilter !== "all" ||
+      classFilter !== "all" ||
+      genderFilter !== "all",
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <AdminPageGuide
+        stepLabel="Step 2 · Students & Chest Numbers"
+        summary={`Register Class 1–12 students, Quick Paste lists, or import Excel (${seriesSummaryCompact}).`}
+        tips={[
+          "Use Quick Paste Enroll to batch-register a list of names with automatic duplicate checking and Zone chest numbers.",
+          "Tap Align All Chest Nos anytime to renumber students cleanly inside their Zone series (100s, 200s, 300s...) ordered by Class 1–12.",
+          "Editing a student's name or chest number automatically updates linked entries in Programs & Results.",
+        ]}
+        prevTo="/admin/teams"
+        prevLabel="1. Teams"
+        nextTo="/admin/programs"
+        nextLabel="3. Programs & Entries"
+      />
+
+      {/* Compact Action + KPI Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
-            Students &amp; Chest Numbers
-          </h2>
-          <p className="text-xs text-[var(--color-ink-soft)]">
-            Add students (Class 1–12), preview Excel/CSV imports safely, align Zone chest numbers, and print B&amp;W rosters.
-          </p>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+          <span className="font-mono font-bold text-sm tabular-nums text-[var(--color-sky-950)]">
+            {students.length} Students
+          </span>
+          <span className="text-[var(--color-ink-soft)] font-mono tabular-nums">
+            Boys: {genderBreakdown.boys}
+            {!isPrathibothsava ? ` · Girls: ${genderBreakdown.girls}` : ""} ·{" "}
+            {zonesList.length} Zones
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -450,11 +537,24 @@ export default function StudentsPortalPage() {
           />
           <button
             type="button"
+            disabled={teams.length === 0 || categories.length === 0}
+            onClick={() => {
+              setPasteTeamId((prev) => prev || teams[0]?.id || "");
+              setPasteCategoryId((prev) => prev || categories[0]?.id || "");
+              setPasteOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <ClipboardPaste className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Quick Paste Enroll</span>
+          </button>
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>Import Excel/CSV</span>
+            <span>Import Excel</span>
           </button>
           <button
             type="button"
@@ -463,26 +563,252 @@ export default function StudentsPortalPage() {
               setConfirmState({
                 type: "alignAll",
                 title: "Align All Chest Numbers by Zone & Class?",
-                message: `This renumbers all students sequentially inside ${seriesSummaryCompact} ordered by Class 1–12. Already-aligned numbers remain unchanged.`,
+                message: `This renumbers all students sequentially inside ${seriesSummaryCompact} ordered by Class 1–12 and syncs linked registrations.`,
                 confirmLabel: "Align Chest Numbers",
                 variant: "primary",
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <ListOrdered className="h-3.5 w-3.5" />
-            <span>{aligning ? "Aligning..." : "Align All Chest Nos"}</span>
+            <span>{aligning ? "Aligning..." : "Align Chest Nos"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setExportsOpen((prev) => !prev)}
+            aria-expanded={exportsOpen}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print &amp; Exports</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${
+                exportsOpen ? "rotate-180" : ""
+              }`}
+            />
           </button>
           <button
             type="button"
             onClick={() => setShowIdCards(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[38px] text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
           >
             <IdCard className="h-3.5 w-3.5" />
-            <span>Preview Chest Cards ({filteredStudents.length})</span>
+            <span>Chest Cards ({filteredStudents.length})</span>
           </button>
         </div>
       </div>
+
+      {/* Collapsible Print & Roster Exports Drawer */}
+      {exportsOpen && (
+        <LiquidGlassPanel className="animate-surface-in rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
+              Monochrome Print PDFs &amp; Excel Exports
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Roster Excel</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredStudents.length === 0}
+                onClick={() =>
+                  exportChestCardsPdf(
+                    filteredStudents,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                    registrations,
+                    programsMap,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Chest Cards PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredStudents.length === 0}
+                onClick={() =>
+                  exportChestNumberRosterPdf(
+                    filteredStudents,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                    "category",
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Chest List (Zone) PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredStudents.length === 0}
+                onClick={() =>
+                  exportChestNumberRosterPdf(
+                    filteredStudents,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                    "class",
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Chest List (Class) PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={filteredStudents.length === 0}
+                onClick={() =>
+                  exportStudentParticipationSummaryPdf(
+                    filteredStudents,
+                    registrations,
+                    programsMap,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Student Summary PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={exportTeamId}
+                onChange={(e) => setExportTeamId(e.target.value)}
+                aria-label="Choose team for Zone-Class Roster PDF"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold"
+              >
+                <option value="all">All Teams (1 PDF Each)</option>
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={orderedStudents.length === 0 || teams.length === 0}
+                onClick={() =>
+                  exportTeamZoneClassRosterPdf(
+                    orderedStudents,
+                    categories,
+                    teams,
+                    registrations,
+                    programsMap,
+                    settings,
+                    exportTeamId,
+                    activeFestival,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Team Zone &amp; Class PDF</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={orderedStudents.length === 0}
+                onClick={() =>
+                  exportGenderParticipationPdf(
+                    "Boys",
+                    orderedStudents,
+                    registrations,
+                    programsMap,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Boys Programs PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={orderedStudents.length === 0}
+                onClick={() =>
+                  exportGenderParticipationExcel(
+                    "Boys",
+                    orderedStudents,
+                    registrations,
+                    programsMap,
+                    teamsMap,
+                    catsMap,
+                    settings,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Boys Excel</span>
+              </button>
+              {!isPrathibothsava && (
+                <>
+                  <button
+                    type="button"
+                    disabled={orderedStudents.length === 0}
+                    onClick={() =>
+                      exportGenderParticipationPdf(
+                        "Girls",
+                        orderedStudents,
+                        registrations,
+                        programsMap,
+                        teamsMap,
+                        catsMap,
+                        settings,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Girls Programs PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={orderedStudents.length === 0}
+                    onClick={() =>
+                      exportGenderParticipationExcel(
+                        "Girls",
+                        orderedStudents,
+                        registrations,
+                        programsMap,
+                        teamsMap,
+                        catsMap,
+                        settings,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Girls Excel</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </LiquidGlassPanel>
+      )}
 
       {/* Excel/CSV Safe Import Preview Drawer */}
       {pendingImport && (
@@ -502,9 +828,6 @@ export default function StudentsPortalPage() {
                   students
                   {pendingImport.skipped > 0
                     ? ` · ${pendingImport.skipped} row(s) skipped due to missing Name/Team/Category`
-                    : ""}
-                  {pendingImport.rows.length > 100
-                    ? " · First 100 rows will be saved per batch"
                     : ""}
                   .
                 </p>
@@ -529,7 +852,7 @@ export default function StudentsPortalPage() {
                 <span>
                   {importing
                     ? "Importing..."
-                    : `Confirm Import (${Math.min(100, pendingImport.rows.length)})`}
+                    : `Confirm Import (${pendingImport.rows.length})`}
                 </span>
               </button>
             </div>
@@ -575,236 +898,12 @@ export default function StudentsPortalPage() {
         </LiquidGlassPanel>
       )}
 
-      {/* Tier 2: Roster, Team Zone-Class & Gender PDF/Excel Exports */}
-      <LiquidGlassPanel className="rounded-xl px-4 py-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
-            Monochrome Print PDFs &amp; Excel Exports
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export Roster Excel</span>
-            </button>
-            <button
-              type="button"
-              disabled={filteredStudents.length === 0}
-              onClick={() =>
-                exportChestCardsPdf(
-                  filteredStudents,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                  registrations,
-                  programsMap,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Chest Cards PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={filteredStudents.length === 0}
-              onClick={() =>
-                exportChestNumberRosterPdf(
-                  filteredStudents,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                  "category",
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Chest List (Zone) PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={filteredStudents.length === 0}
-              onClick={() =>
-                exportChestNumberRosterPdf(
-                  filteredStudents,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                  "class",
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Chest List (Class) PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={filteredStudents.length === 0}
-              onClick={() =>
-                exportStudentParticipationSummaryPdf(
-                  filteredStudents,
-                  registrations,
-                  programsMap,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Student Summary PDF</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <select
-              value={exportTeamId}
-              onChange={(e) => setExportTeamId(e.target.value)}
-              aria-label="Choose team for Zone-Class Roster PDF"
-              className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold"
-            >
-              <option value="all">All Teams (1 PDF Each)</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={orderedStudents.length === 0 || teams.length === 0}
-              onClick={() =>
-                exportTeamZoneClassRosterPdf(
-                  orderedStudents,
-                  categories,
-                  teams,
-                  registrations,
-                  programsMap,
-                  settings,
-                  exportTeamId,
-                  activeFestival,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Team Zone &amp; Class PDF</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={orderedStudents.length === 0}
-              onClick={() =>
-                exportGenderParticipationPdf(
-                  "Boys",
-                  orderedStudents,
-                  registrations,
-                  programsMap,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Boys Programs PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={orderedStudents.length === 0}
-              onClick={() =>
-                exportGenderParticipationExcel(
-                  "Boys",
-                  orderedStudents,
-                  registrations,
-                  programsMap,
-                  teamsMap,
-                  catsMap,
-                  settings,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Boys Excel</span>
-            </button>
-            {!isPrathibothsava && (
-              <>
-                <button
-                  type="button"
-                  disabled={orderedStudents.length === 0}
-                  onClick={() =>
-                    exportGenderParticipationPdf(
-                      "Girls",
-                      orderedStudents,
-                      registrations,
-                      programsMap,
-                      teamsMap,
-                      catsMap,
-                      settings,
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Girls Programs PDF</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={orderedStudents.length === 0}
-                  onClick={() =>
-                    exportGenderParticipationExcel(
-                      "Girls",
-                      orderedStudents,
-                      registrations,
-                      programsMap,
-                      teamsMap,
-                      catsMap,
-                      settings,
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Girls Excel</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </LiquidGlassPanel>
-
-      <AdminPageGuide
-        stepLabel="Step 2 · Students & Chest Numbers"
-        summary={`Every participant needs a student record (Class 1 – Class 12) and Zone-aligned chest number (${seriesSummaryCompact}).`}
-        tips={[
-          "Select Class 1–12 and tap Auto-assign or Align All Chest Nos to assign Zone chest numbers sequentially.",
-          "Use the Up / Down arrows on any row to reorder students inside the same Zone & Class if there is a misalignment.",
-          isPrathibothsava
-            ? "Print monochrome black-and-white Team Zone & Class PDFs (1 PDF per team) and Boys Program lists."
-            : "Print monochrome black-and-white Team Zone & Class PDFs (1 PDF per team) and separate Boys / Girls Program lists.",
-        ]}
-        nextTo="/admin/programs"
-        nextLabel="3. Programs & Entries"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
         onDismissStatus={() => setStatusMsg("")}
         onDismissError={() => setErrorMsg("")}
-        onRetry={loadStudents}
+        onRetry={refresh}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -926,7 +1025,11 @@ export default function StudentsPortalPage() {
                 Gender
               </label>
               <select
-                value={isPrathibothsava && form.gender === "Girls" ? "Boys" : form.gender}
+                value={
+                  isPrathibothsava && form.gender === "Girls"
+                    ? "Boys"
+                    : form.gender
+                }
                 onChange={(e) => setForm({ ...form, gender: e.target.value })}
                 className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-medium"
               >
@@ -960,10 +1063,10 @@ export default function StudentsPortalPage() {
           </div>
         </LiquidGlassPanel>
 
-        {/* Table */}
+        {/* Roster Table */}
         <LiquidGlassPanel className="lg:col-span-8 rounded-2xl overflow-hidden self-start">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] px-5 py-3.5">
-            <div className="relative w-full sm:w-56">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-line)] px-5 py-3.5">
+            <div className="relative w-full sm:w-52">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
               <input
                 type="search"
@@ -974,10 +1077,11 @@ export default function StudentsPortalPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <select
                 value={teamFilter}
                 onChange={(e) => setTeamFilter(e.target.value)}
+                aria-label="Filter by team"
                 className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] text-xs"
               >
                 <option value="all">All Teams</option>
@@ -990,15 +1094,42 @@ export default function StudentsPortalPage() {
               <select
                 value={catFilter}
                 onChange={(e) => setCatFilter(e.target.value)}
+                aria-label="Filter by category"
                 className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] text-xs"
               >
-                <option value="all">All Categories</option>
+                <option value="all">All Zones</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </select>
+              <select
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                aria-label="Filter by class"
+                className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] text-xs"
+              >
+                <option value="all">All Classes</option>
+                {CLASS_OPTIONS.map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
+              </select>
+              {!isPrathibothsava && (
+                <select
+                  value={genderFilter}
+                  onChange={(e) => setGenderFilter(e.target.value)}
+                  aria-label="Filter by wing"
+                  className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[36px] text-xs"
+                >
+                  <option value="all">All Wings</option>
+                  <option value="Boys">Boys</option>
+                  <option value="Girls">Girls</option>
+                  <option value="Other">Other</option>
+                </select>
+              )}
             </div>
           </div>
 
@@ -1012,8 +1143,8 @@ export default function StudentsPortalPage() {
               }
               description={
                 hasFilters
-                  ? "Try clearing your search or category filter."
-                  : "Register students using the form on the left or import an Excel/CSV sheet."
+                  ? "Try clearing your search or filters."
+                  : "Register students using the form on the left, Quick Paste Enroll, or import an Excel sheet."
               }
               actionLabel={hasFilters ? "Clear Filters" : ""}
               onAction={
@@ -1022,20 +1153,23 @@ export default function StudentsPortalPage() {
                       setSearchQuery("");
                       setTeamFilter("all");
                       setCatFilter("all");
+                      setClassFilter("all");
+                      setGenderFilter("all");
                     }
                   : undefined
               }
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[540px]">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
                   <tr>
                     <th className="px-4 py-2.5">Chest No</th>
                     <th className="px-4 py-2.5">Name</th>
                     <th className="px-4 py-2.5">Team</th>
-                    <th className="px-4 py-2.5">Category</th>
+                    <th className="px-4 py-2.5">Zone</th>
                     <th className="px-4 py-2.5">Class</th>
+                    <th className="px-4 py-2.5 text-right">Entries</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1045,6 +1179,7 @@ export default function StudentsPortalPage() {
                       canUp: false,
                       canDown: false,
                     };
+                    const loadCount = participationIndex.get(s.id)?.totalCount || 0;
                     return (
                       <tr
                         key={s.id}
@@ -1062,6 +1197,9 @@ export default function StudentsPortalPage() {
                         </td>
                         <td className="px-4 py-2.5 text-xs text-[var(--color-ink-soft)]">
                           {s.className || "Class 1"} · {s.gender}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
+                          {loadCount > 0 ? `${loadCount}` : "0"}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           <div className="inline-flex items-center gap-0.5">
@@ -1110,7 +1248,7 @@ export default function StudentsPortalPage() {
                                   id: s.id,
                                   name: s.name,
                                   title: `Delete Student "${s.name}"?`,
-                                  message: `Chest No ${s.chestNo} will be permanently deleted from this festival edition.`,
+                                  message: `Chest No ${s.chestNo} and any linked program registrations will be removed from this festival edition.`,
                                   confirmLabel: "Delete Student",
                                   variant: "danger",
                                 })
@@ -1131,6 +1269,203 @@ export default function StudentsPortalPage() {
           )}
         </LiquidGlassPanel>
       </div>
+
+      {/* Quick Paste Enroll Modal */}
+      {pasteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Paste Enroll Students"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !pasteBusy) setPasteOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
+        >
+          <form
+            onSubmit={handleConfirmQuickPaste}
+            className="liquid-glass animate-surface-in w-full max-w-2xl rounded-2xl p-6 space-y-4 text-[var(--color-ink)] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-line)] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[var(--color-sky-950)]">
+                  Quick Paste Enroll Students
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
+                  Paste student names one per line (or{" "}
+                  <span className="font-mono">Name, Class 4, Girls</span> or{" "}
+                  <span className="font-mono">Chest | Name | Class | Gender</span>).
+                  Chest numbers assign automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={pasteBusy}
+                onClick={() => setPasteOpen(false)}
+                aria-label="Close Quick Paste modal"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                  Team
+                </label>
+                <select
+                  required
+                  value={resolvedPasteTeamId}
+                  onChange={(e) => setPasteTeamId(e.target.value)}
+                  className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[38px] text-xs font-semibold"
+                >
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                  Zone / Category
+                </label>
+                <select
+                  required
+                  value={resolvedPasteCategoryId}
+                  onChange={(e) => setPasteCategoryId(e.target.value)}
+                  className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[38px] text-xs font-semibold"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                  Default Class
+                </label>
+                <select
+                  value={pasteClass}
+                  onChange={(e) => setPasteClass(e.target.value)}
+                  className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[38px] text-xs font-semibold"
+                >
+                  {CLASS_OPTIONS.map((cls) => (
+                    <option key={cls} value={cls}>
+                      {cls}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                  Default Wing
+                </label>
+                <select
+                  value={isPrathibothsava ? "Boys" : pasteGender}
+                  onChange={(e) => setPasteGender(e.target.value)}
+                  className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[38px] text-xs font-semibold"
+                >
+                  <option value="Boys">Boys</option>
+                  {!isPrathibothsava && <option value="Girls">Girls</option>}
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-paste-students-textarea"
+                className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+              >
+                Student List (1 per line)
+              </label>
+              <textarea
+                id="quick-paste-students-textarea"
+                rows={6}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                placeholder={"Muhammed Ali\nFathima Z, Class 4, Girls\n205 | Rashid K | Class 5 | Boys"}
+                className="mt-1 w-full rounded-xl liquid-glass-input p-3 font-mono text-xs leading-relaxed"
+              />
+            </div>
+
+            {pasteText.trim() && (
+              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/40 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[var(--color-sky-900)]">
+                    Preview: {parsedPastePreview.rows.length} ready to enroll
+                  </span>
+                  {parsedPastePreview.duplicates.length > 0 && (
+                    <span className="font-mono text-[11px] text-amber-600">
+                      Skipped duplicates: {parsedPastePreview.duplicates.join(", ")}
+                    </span>
+                  )}
+                </div>
+
+                {parsedPastePreview.rows.length > 0 && (
+                  <div className="max-h-36 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[var(--color-line)] text-[var(--color-ink-soft)]">
+                        <tr>
+                          <th className="py-1.5 pr-3">Chest No</th>
+                          <th className="py-1.5 pr-3">Name</th>
+                          <th className="py-1.5 pr-3">Class</th>
+                          <th className="py-1.5">Wing</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-line)]">
+                        {parsedPastePreview.rows.slice(0, 8).map((r, i) => (
+                          <tr key={i}>
+                            <td className="py-1 pr-3 font-mono font-bold tabular-nums">
+                              {r.chestNo}
+                            </td>
+                            <td className="py-1 pr-3 font-medium">{r.name}</td>
+                            <td className="py-1 pr-3">{r.className}</td>
+                            <td className="py-1">{r.gender}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {parsedPastePreview.rows.length > 8 && (
+                      <p className="mt-1 text-[11px] text-[var(--color-ink-soft)]">
+                        + {parsedPastePreview.rows.length - 8} more students
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={pasteBusy}
+                onClick={() => setPasteOpen(false)}
+                className="rounded-lg liquid-glass-input px-4 py-2 min-h-[38px] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={pasteBusy || parsedPastePreview.rows.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[38px] text-xs font-semibold hover:brightness-105 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>
+                  {pasteBusy
+                    ? "Enrolling..."
+                    : `Enroll ${parsedPastePreview.rows.length} Student${
+                        parsedPastePreview.rows.length === 1 ? "" : "s"
+                      }`}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <IdCardsPreviewModal
         open={showIdCards}

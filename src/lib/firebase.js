@@ -3,6 +3,8 @@ import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import {
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   getDocFromServer,
 } from "firebase/firestore";
@@ -32,12 +34,26 @@ function initDb() {
     return initializeFirestore(
       app,
       {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
         experimentalAutoDetectLongPolling: true,
       },
       dbId,
     );
   } catch {
-    return getFirestore(app, dbId);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache({}),
+          experimentalAutoDetectLongPolling: true,
+        },
+        dbId,
+      );
+    } catch {
+      return getFirestore(app, dbId);
+    }
   }
 }
 

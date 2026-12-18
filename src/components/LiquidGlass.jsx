@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { getLiquidGlassDisplacementMapDataUrl } from "../lib/liquidGlassOptics.ts";
 
 /**
  * Layered architectural optical backdrop behind transparent Liquid Glass surfaces.
@@ -6,11 +7,82 @@ import { useLayoutEffect, useRef, useState } from "react";
  * and docks visibly refract underlying color and depth without visual noise.
  */
 export function AmbientLiquidCanvas() {
+  const standardLensHref = getLiquidGlassDisplacementMapDataUrl("standard");
+  const strongLensHref = getLiquidGlassDisplacementMapDataUrl("strong");
+
   return (
     <div
       aria-hidden="true"
       className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[var(--color-canvas)]"
     >
+      {/* Hidden-layout SVG Optical Light-Bending Filters (zero blur, Snell's-law squircle bezel refraction) */}
+      <svg
+        width="0"
+        height="0"
+        style={{
+          position: "fixed",
+          width: 0,
+          height: 0,
+          pointerEvents: "none",
+          overflow: "hidden",
+        }}
+        aria-hidden="true"
+      >
+        <defs>
+          <filter
+            id="liquid-glass-bend"
+            x="0%"
+            y="0%"
+            width="100%"
+            height="100%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feImage
+              href={standardLensHref}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+              result="opticalLens"
+            />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="opticalLens"
+              scale="22"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+
+          <filter
+            id="liquid-glass-bend-strong"
+            x="0%"
+            y="0%"
+            width="100%"
+            height="100%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feImage
+              href={strongLensHref}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+              result="opticalLensStrong"
+            />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="opticalLensStrong"
+              scale="28"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </defs>
+      </svg>
+
       <svg
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
@@ -58,7 +130,7 @@ export function AmbientLiquidCanvas() {
             cy="440"
             r="280"
             fill="none"
-            stroke="rgba(99, 102, 241, 0.22)"
+            stroke="rgba(99, 102, 241, 0.24)"
             strokeWidth="1.25"
           />
         </g>
@@ -80,39 +152,39 @@ export function AmbientLiquidCanvas() {
       {/* Light-bending optical side lines: subtle chromatic prism rays without opaque framing */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-75 dark:opacity-45 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-80 dark:opacity-50 z-0"
         style={{
           left: "max(10px, calc(50% - 37rem))",
           background:
-            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.95) 20%, rgba(56, 189, 248, 0.65) 46%, rgba(129, 140, 248, 0.45) 74%, transparent 96%)",
-          boxShadow: "0 0 8px rgba(56, 189, 248, 0.28)",
+            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.72) 46%, rgba(129, 140, 248, 0.5) 74%, transparent 96%)",
+          boxShadow: "0 0 10px rgba(56, 189, 248, 0.32)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-75 dark:opacity-45 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-80 dark:opacity-50 z-0"
         style={{
           right: "max(10px, calc(50% - 37rem))",
           background:
-            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.95) 20%, rgba(56, 189, 248, 0.65) 46%, rgba(129, 140, 248, 0.45) 74%, transparent 96%)",
-          boxShadow: "0 0 8px rgba(56, 189, 248, 0.28)",
+            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.72) 46%, rgba(129, 140, 248, 0.5) 74%, transparent 96%)",
+          boxShadow: "0 0 10px rgba(56, 189, 248, 0.32)",
         }}
       />
       {/* Viewport perimeter light-bending side seams */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 left-0 w-px opacity-55 dark:opacity-30 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 left-0 w-px opacity-60 dark:opacity-35 z-0"
         style={{
           background:
-            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.9) 22%, rgba(56, 189, 248, 0.48) 54%, transparent 100%)",
+            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.92) 22%, rgba(56, 189, 248, 0.55) 54%, transparent 100%)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 right-0 w-px opacity-55 dark:opacity-30 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 right-0 w-px opacity-60 dark:opacity-35 z-0"
         style={{
           background:
-            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.9) 22%, rgba(56, 189, 248, 0.48) 54%, transparent 100%)",
+            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.92) 22%, rgba(56, 189, 248, 0.55) 54%, transparent 100%)",
         }}
       />
     </div>

@@ -10,34 +10,74 @@ import {
 } from "../lib/headerFormatting.ts";
 import { safeImageSource } from "../lib/securityFirewall.js";
 
+export function FestivalMonogram({
+  title = "FMS",
+  size = "sm",
+  className = "",
+}) {
+  const initials = String(title || "FMS")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "FM";
+  const dims =
+    size === "lg"
+      ? "h-16 w-16 sm:h-20 sm:w-20 rounded-2xl text-xl"
+      : size === "xs"
+        ? "h-9 w-9 rounded-xl text-xs"
+        : "h-11 w-11 rounded-xl text-sm";
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 items-center justify-center font-display font-bold tracking-tight text-white shadow-sm ring-1 ring-white/50 dark:ring-white/20 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-600 ${dims} ${className}`}
+    >
+      {initials}
+    </span>
+  );
+}
+
 export function getLogoFrameClasses(shape = "circle", size = "lg") {
-  const isCompact = size === "sm";
+  const isCompact = size === "sm" || size === "xs";
+  const squareSmall = size === "xs" ? "h-9 w-9" : "h-12 w-12";
+  const rectSmall = size === "xs" ? "h-9 w-20 p-1" : "h-11 w-28 p-1";
+
   switch (shape) {
     case "square":
       return isCompact
-        ? "h-12 w-12 rounded-none object-cover"
+        ? `${squareSmall} rounded-none object-cover`
         : "h-16 w-16 sm:h-20 sm:w-20 rounded-none object-cover";
     case "rounded":
       return isCompact
-        ? "h-12 w-12 rounded-xl object-cover"
+        ? `${squareSmall} rounded-xl object-cover`
         : "h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover";
     case "rectangle":
       return isCompact
-        ? "h-11 w-28 rounded-none object-contain p-1"
+        ? `${rectSmall} rounded-none object-contain`
         : "h-16 w-40 sm:h-20 sm:w-48 rounded-none object-contain p-1.5";
     case "rounded_rectangle":
       return isCompact
-        ? "h-11 w-28 rounded-2xl object-contain p-1"
+        ? `${rectSmall} rounded-2xl object-contain`
         : "h-16 w-40 sm:h-20 sm:w-48 rounded-2xl object-contain p-1.5";
     case "circle":
     default:
       return isCompact
-        ? "h-12 w-12 rounded-full object-cover"
+        ? `${squareSmall} rounded-full object-cover`
         : "h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover";
   }
 }
 
-export function LogoStrip({ settings, logos = [], size = "lg", className = "" }) {
+export function LogoStrip({
+  settings,
+  logos = [],
+  size = "lg",
+  showFallbackEmblem = false,
+  maxLogos = null,
+  className = "",
+}) {
   const [logoError, setLogoError] = useState(false);
   const [brokenExtraIds, setBrokenExtraIds] = useState({});
 
@@ -52,27 +92,43 @@ export function LogoStrip({ settings, logos = [], size = "lg", className = "" })
   const shape = settings?.logoShape || "circle";
   const frameClasses = getLogoFrameClasses(shape, size);
   const customLogo = !logoError ? safeImageSource(settings?.logoUrl) : "";
-  const validExtraLogos = (logos || [])
+  const rawValidExtras = (logos || [])
     .map((item) => ({
       ...item,
       safeUrl: !brokenExtraIds[item.id] ? safeImageSource(item.url) : "",
     }))
     .filter((item) => Boolean(item.safeUrl));
+  const validExtraLogos =
+    typeof maxLogos === "number" && maxLogos >= 0
+      ? rawValidExtras.slice(0, Math.max(0, maxLogos - (customLogo ? 1 : 0)))
+      : rawValidExtras;
 
-  if (!customLogo && validExtraLogos.length === 0) return null;
+  if (!customLogo && validExtraLogos.length === 0) {
+    if (!showFallbackEmblem) return null;
+    return (
+      <div className={`flex items-center shrink-0 ${className}`}>
+        <FestivalMonogram
+          title={settings?.festivalTitle || settings?.instituteName || "FMS"}
+          size={size}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={`flex flex-wrap items-center gap-2.5 shrink-0 ${className}`}>
       {customLogo && (
         <div
-          className={`neon-logo-flicker-soft shrink-0 overflow-hidden border border-cyan-300/60 bg-[var(--color-surface)] ${frameClasses}`}
+          className={`shrink-0 overflow-hidden border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-slate-900/75 shadow-sm ring-1 ring-white/70 dark:ring-white/10 ${frameClasses}`}
         >
           <img
             src={customLogo}
             alt={`${settings?.instituteName || "Festival"} logo`}
             referrerPolicy="no-referrer"
+            draggable={false}
+            decoding="async"
             onError={() => setLogoError(true)}
-            className="h-full w-full"
+            className="h-full w-full select-none"
             style={{
               objectFit:
                 shape === "rectangle" || shape === "rounded_rectangle"
@@ -89,16 +145,18 @@ export function LogoStrip({ settings, logos = [], size = "lg", className = "" })
         return (
           <div
             key={item.id || idx}
-            className={`neon-logo-flicker-soft shrink-0 overflow-hidden border border-emerald-300/55 bg-[var(--color-surface)] ${itemFrame}`}
+            className={`shrink-0 overflow-hidden border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-slate-900/75 shadow-sm ring-1 ring-white/70 dark:ring-white/10 ${itemFrame}`}
           >
             <img
               src={item.safeUrl}
               alt={item.label || `Logo ${idx + 1}`}
               referrerPolicy="no-referrer"
+              draggable={false}
+              decoding="async"
               onError={() =>
                 setBrokenExtraIds((prev) => ({ ...prev, [item.id]: true }))
               }
-              className="h-full w-full"
+              className="h-full w-full select-none"
               style={{
                 objectFit:
                   itemShape === "rectangle" || itemShape === "rounded_rectangle"
@@ -144,7 +202,7 @@ export default function PublicIdentityHeader({
       <section className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-5 pb-4">
         <LiquidGlassPanel className="rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 min-w-0">
-            <LogoStrip settings={settings} logos={logos} size="sm" />
+            <LogoStrip settings={settings} logos={logos} size="sm" showFallbackEmblem />
 
             <div className="min-w-0">
               <p className="font-mono text-xs font-medium text-[var(--color-ink-soft)] tabular-nums truncate">
@@ -174,7 +232,7 @@ export default function PublicIdentityHeader({
             </p>
 
             <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
-              <LogoStrip settings={settings} logos={logos} size="lg" />
+              <LogoStrip settings={settings} logos={logos} size="lg" showFallbackEmblem />
 
               <div className="min-w-0">
                 <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-[var(--color-sky-950)] leading-[1.1] text-balance max-w-2xl">
@@ -219,7 +277,7 @@ export default function PublicIdentityHeader({
             </p>
             {orgLogoUrl ? (
               <div
-                className={`neon-logo-flicker-soft shrink-0 overflow-hidden border border-sky-400/55 bg-[var(--color-surface)] ${getLogoFrameClasses(
+                className={`shrink-0 overflow-hidden border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-slate-900/75 shadow-sm ring-1 ring-white/70 dark:ring-white/10 ${getLogoFrameClasses(
                   orgLogoShape,
                   "sm",
                 )}`}
@@ -228,8 +286,10 @@ export default function PublicIdentityHeader({
                   src={orgLogoUrl}
                   alt={`${organizationName} organization logo`}
                   referrerPolicy="no-referrer"
+                  draggable={false}
+                  decoding="async"
                   onError={() => setOrgLogoError(true)}
-                  className="h-full w-full"
+                  className="h-full w-full select-none"
                   style={{
                     objectFit:
                       orgLogoShape === "rectangle" ||

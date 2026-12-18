@@ -114,7 +114,7 @@ async function makeQrSvgMarkup(value, size = 56, monochrome = false) {
 
 /**
  * HTML-to-PDF engine (html2pdf.js -> html2canvas + jsPDF)
- * Renders crisp A4 documents with synchronized Plus Jakarta Sans + JetBrains Mono stacks.
+ * Renders crisp A4 documents with synchronized Apple San Francisco (SF Pro + SF Mono) stacks.
  */
 async function renderHtmlToPdf(
   bodyHtml,
@@ -147,7 +147,7 @@ async function renderHtmlToPdf(
         width: ${pageWidthPx}px;
         background: #ffffff;
         color: #0F172A;
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
         font-size: 12px;
         line-height: 1.45;
         box-sizing: border-box;
@@ -158,7 +158,7 @@ async function renderHtmlToPdf(
         print-color-adjust: exact !important;
       }
       .pdf-mono {
-        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
       }
       .pdf-header-banner {
         border: 1px solid #BAE6FD;
@@ -196,7 +196,7 @@ async function renderHtmlToPdf(
         flex-shrink: 0;
       }
       .pdf-domain-url {
-        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-family: 'SF Mono', ui-monospace, Menlo, monospace;
         font-size: 10px;
         font-weight: 700;
         color: #0284C7;
@@ -925,7 +925,7 @@ export async function buildCertificateSheetHtml(certItem, settings, forPdf = fal
   const sheetHeight = forPdf ? "793px" : "auto";
 
   return `
-    <article style="position:relative;width:${sheetWidth};${forPdf ? `height:${sheetHeight};` : "aspect-ratio:297/210;"}background:#FFFFFF;color:#0F172A;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:42px 58px 34px 58px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;box-sizing:border-box;">
+    <article style="position:relative;width:${sheetWidth};${forPdf ? `height:${sheetHeight};` : "aspect-ratio:297/210;"}background:#FFFFFF;color:#0F172A;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:42px 58px 34px 58px;font-family:'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;box-sizing:border-box;">
       <div style="position:absolute;top:-110px;left:-110px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle, rgba(219,234,254,0.75) 0%, rgba(255,255,255,0) 70%);pointer-events:none;"></div>
 
       <div style="position:absolute;inset:0;pointer-events:none;overflow:hidden;">
@@ -961,8 +961,8 @@ export async function buildCertificateSheetHtml(certItem, settings, forPdf = fal
           <circle cx="50" cy="45" r="30" fill="#FFFFFF"/>
           <circle cx="50" cy="45" r="27" fill="none" stroke="${badgeMainColor}" stroke-width="1.2"/>
           <circle cx="50" cy="45" r="24.5" fill="none" stroke="${badgeMainColor}" stroke-width="0.8" stroke-dasharray="1.5, 1.2"/>
-          <text x="50" y="44" font-family="'Plus Jakarta Sans',sans-serif" font-size="7.5" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeTop)}</text>
-          <text x="50" y="52" font-family="'Plus Jakarta Sans',sans-serif" font-size="7" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeBottom)}</text>
+          <text x="50" y="44" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7.5" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeTop)}</text>
+          <text x="50" y="52" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeBottom)}</text>
         </svg>
       </div>
 
@@ -1627,7 +1627,7 @@ export async function exportFourUpJudgeSheetsPdf(
       border-radius: 3px;
     }
     .slip-meta-chip {
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-family: 'SF Mono', ui-monospace, Menlo, monospace;
       font-size: 7.5px;
       font-weight: 700;
       color: #374151;
@@ -1653,7 +1653,7 @@ export async function exportFourUpJudgeSheetsPdf(
       word-break: break-word;
     }
     .slip-max-box {
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-family: 'SF Mono', ui-monospace, Menlo, monospace;
       font-size: 8.5px;
       font-weight: 800;
       color: #000000;
@@ -1737,7 +1737,7 @@ export async function exportFourUpJudgeSheetsPdf(
       background: #FFFFFF;
       color: #000000;
       border: 1px solid #111827;
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-family: 'SF Mono', ui-monospace, Menlo, monospace;
       font-size: 7px;
       font-weight: 800;
       padding: 1px 4px;

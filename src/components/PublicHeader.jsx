@@ -249,7 +249,7 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
 
 export function PublicFooter({ settings }) {
   return (
-    <footer className="no-print mt-auto border-t border-[var(--color-line)] bg-[var(--color-surface)] backdrop-blur-md pb-24 md:pb-8">
+    <footer className="no-print mt-auto border-t border-[var(--color-line)] bg-[var(--color-surface)] pb-24 md:pb-8">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-7 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <p className="font-display text-lg font-bold text-[var(--color-sky-950)]">
