@@ -152,9 +152,11 @@ export function computeTeamProgramCoverage(
     const entryCount = regCountByTeam.get(t.id) || 0;
     const coveredSet = programIdsByTeam.get(t.id) || new Set();
     const coveredPrograms = safePrograms.filter((p) => coveredSet.has(p.id)).length;
+    const pendingList = safePrograms.filter((p) => !coveredSet.has(p.id));
     const pendingPrograms = Math.max(0, totalPrograms - coveredPrograms);
     const coveragePct =
       totalPrograms > 0 ? Math.round((coveredPrograms / totalPrograms) * 100) : 0;
+    const nextPending = pendingList[0] || null;
 
     return {
       teamId: t.id,
@@ -167,6 +169,8 @@ export function computeTeamProgramCoverage(
       pendingPrograms,
       totalPrograms,
       coveragePct,
+      nextPendingProgramId: nextPending?.id || "",
+      nextPendingProgramCode: nextPending?.code || "",
     };
   });
 }
@@ -740,4 +744,78 @@ export function recomputeProgramMarksAndWinners({
   });
 
   return { markUpdates: [], winners };
+}
+
+/**
+ * Computes a live Melad-style operational action queue connecting Programs, Schedules, Marks, and Results.
+ */
+export function computeFestivalActionQueue({
+  programs = [],
+  registrations = [],
+  schedules = [],
+  markEntries = [],
+  results = [],
+} = {}) {
+  const safePrograms = Array.isArray(programs) ? programs : [];
+  const regCounts = new Map();
+  (Array.isArray(registrations) ? registrations : []).forEach((r) => {
+    if (!r?.programId) return;
+    regCounts.set(r.programId, (regCounts.get(r.programId) || 0) + 1);
+  });
+
+  const scheduledProgramIds = new Set(
+    (Array.isArray(schedules) ? schedules : [])
+      .filter((s) => !s?.isBreak && s?.programId)
+      .map((s) => s.programId),
+  );
+
+  const scoredProgramIds = new Set(
+    (Array.isArray(markEntries) ? markEntries : [])
+      .filter((m) => m?.programId)
+      .map((m) => m.programId),
+  );
+
+  const resultByProgramId = new Map(
+    (Array.isArray(results) ? results : [])
+      .filter((r) => r?.programId || r?.id)
+      .map((r) => [r.programId || r.id, r]),
+  );
+
+  const unassignedPrograms = [];
+  const unscheduledPrograms = [];
+  const readyToScorePrograms = [];
+  const draftResultPrograms = [];
+
+  safePrograms.forEach((p) => {
+    if (!p?.id) return;
+    const entryCount = regCounts.get(p.id) || 0;
+    const res = resultByProgramId.get(p.id);
+    const isPublished = p.status === "published" || res?.published === true;
+
+    if (entryCount === 0 && !isPublished) {
+      unassignedPrograms.push({ ...p, entryCount });
+    }
+    if (!scheduledProgramIds.has(p.id) && !isPublished) {
+      unscheduledPrograms.push({ ...p, entryCount });
+    }
+    if (entryCount > 0 && !isPublished && !res && !scoredProgramIds.has(p.id)) {
+      readyToScorePrograms.push({ ...p, entryCount });
+    }
+    if (res && res.published === false) {
+      draftResultPrograms.push({ ...p, entryCount });
+    }
+  });
+
+  return {
+    unassignedPrograms,
+    unscheduledPrograms,
+    readyToScorePrograms,
+    draftResultPrograms,
+    counts: {
+      unassigned: unassignedPrograms.length,
+      unscheduled: unscheduledPrograms.length,
+      readyToScore: readyToScorePrograms.length,
+      draftResults: draftResultPrograms.length,
+    },
+  };
 }

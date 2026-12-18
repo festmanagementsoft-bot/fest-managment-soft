@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   ADMIN_LOGIN_PATH,
   buildTearClipPolygons,
+  computeRemainingAssembleMs,
   ENTRANCE_TIMING,
   ENTRANCE_TOTAL_MS,
   getEntrancePhase,
@@ -114,4 +115,10 @@ test("shouldShowLoadingEffect respects admin login override, global settings, an
     }),
     false,
   );
+});
+
+test("computeRemainingAssembleMs subtracts elapsed time safely without resetting wait duration", () => {
+  assert.equal(computeRemainingAssembleMs(3600, 900), 2700);
+  assert.equal(computeRemainingAssembleMs(2000, 2500), 0);
+  assert.equal(computeRemainingAssembleMs(250, -100), 1000);
 });

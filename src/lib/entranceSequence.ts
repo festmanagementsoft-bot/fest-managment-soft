@@ -226,3 +226,15 @@ export function getEntrancePhase(
   }
   return "assemble";
 }
+
+export function computeRemainingAssembleMs(
+  targetAssembleMs: number,
+  elapsedMs: number,
+): number {
+  const safeTarget = Math.max(
+    1000,
+    Math.min(6000, Number(targetAssembleMs) || ENTRANCE_TIMING.assembleMs),
+  );
+  const safeElapsed = Math.max(0, Number(elapsedMs) || 0);
+  return Math.max(0, Math.round(safeTarget - safeElapsed));
+}

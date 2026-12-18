@@ -28,7 +28,10 @@ import {
   formatPoints,
   seedSampleFestivalData,
 } from "../../lib/festivalService.js";
-import { computeTeamProgramCoverage } from "../../lib/meladAdminAnalytics.ts";
+import {
+  computeFestivalActionQueue,
+  computeTeamProgramCoverage,
+} from "../../lib/meladAdminAnalytics.ts";
 import { exportResultsSummaryPdf } from "../../lib/festivalExports.js";
 
 const ZONE_PALETTE = [
@@ -53,6 +56,8 @@ export default function OverviewPage() {
     schedules,
     students,
     registrations,
+    markEntries,
+    results,
     publishedResults,
     leaderboard,
     allScorers,
@@ -120,6 +125,18 @@ export default function OverviewPage() {
   const teamCoverage = useMemo(
     () => computeTeamProgramCoverage(teams, programs, registrations, students),
     [teams, programs, registrations, students],
+  );
+
+  const actionQueue = useMemo(
+    () =>
+      computeFestivalActionQueue({
+        programs,
+        registrations,
+        schedules,
+        markEntries,
+        results,
+      }),
+    [programs, registrations, schedules, markEntries, results],
   );
 
   const maxChartTeamCount = useMemo(
@@ -406,8 +423,8 @@ export default function OverviewPage() {
 
       {/* Unified Executive Telemetry Strip (5 KPI columns) */}
       <LiquidGlassPanel className="rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
-          <div className="p-4 sm:p-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="p-4 sm:p-5 border-b border-r border-[var(--color-line)] lg:border-b-0">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Competing Teams
             </p>
@@ -415,7 +432,7 @@ export default function OverviewPage() {
               {teams.length}
             </p>
           </div>
-          <div className="p-4 sm:p-5 border-l border-[var(--color-line)] lg:border-l-0">
+          <div className="p-4 sm:p-5 border-b border-[var(--color-line)] sm:border-r lg:border-b-0">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Students
             </p>
@@ -423,7 +440,7 @@ export default function OverviewPage() {
               {students.length}
             </p>
           </div>
-          <div className="p-4 sm:p-5">
+          <div className="p-4 sm:p-5 border-b border-r border-[var(--color-line)] sm:border-r-0 lg:border-b-0 lg:border-r">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Programs
             </p>
@@ -431,7 +448,7 @@ export default function OverviewPage() {
               {programs.length}
             </p>
           </div>
-          <div className="p-4 sm:p-5 border-l border-[var(--color-line)] lg:border-l-0">
+          <div className="p-4 sm:p-5 border-b border-[var(--color-line)] sm:border-b-0 sm:border-r">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Event Entries
             </p>
@@ -439,7 +456,7 @@ export default function OverviewPage() {
               {registrations.length}
             </p>
           </div>
-          <div className="col-span-2 sm:col-span-1 p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div className="col-span-2 sm:col-span-2 lg:col-span-1 p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-[var(--color-ink-soft)]">
                 Published Results
@@ -452,6 +469,109 @@ export default function OverviewPage() {
           </div>
         </div>
       </LiquidGlassPanel>
+
+      {/* Connected Melad Operational Action Queue */}
+      {programs.length > 0 && (
+        <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3">
+            <h3 className="text-xs font-bold text-[var(--color-ink)]">
+              Live Action Queue · Next Workspaces
+            </h3>
+            <span className="font-mono text-[11px] text-[var(--color-ink-soft)] tabular-nums">
+              Jump directly to any pending item
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-line)]">
+            <Link
+              to={`/admin/programs${
+                actionQueue.unassignedPrograms[0]
+                  ? `?programId=${encodeURIComponent(actionQueue.unassignedPrograms[0].id)}`
+                  : ""
+              }`}
+              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                  Needs Entries
+                </p>
+                <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+                  {actionQueue.unassignedPrograms[0]
+                    ? `Next: ${actionQueue.unassignedPrograms[0].code} ${actionQueue.unassignedPrograms[0].name}`
+                    : "All programs have entries"}
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold tabular-nums text-[var(--color-sky-700)] shrink-0">
+                {actionQueue.counts.unassigned} →
+              </span>
+            </Link>
+
+            <Link
+              to={`/admin/schedule${
+                actionQueue.unscheduledPrograms[0]
+                  ? `?programId=${encodeURIComponent(actionQueue.unscheduledPrograms[0].id)}`
+                  : ""
+              }`}
+              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                  Needs Schedule
+                </p>
+                <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+                  {actionQueue.unscheduledPrograms[0]
+                    ? `Next: ${actionQueue.unscheduledPrograms[0].code} ${actionQueue.unscheduledPrograms[0].name}`
+                    : "All active items scheduled"}
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold tabular-nums text-[var(--color-sky-700)] shrink-0">
+                {actionQueue.counts.unscheduled} →
+              </span>
+            </Link>
+
+            <Link
+              to={`/admin/mark-entry${
+                actionQueue.readyToScorePrograms[0]
+                  ? `?programId=${encodeURIComponent(actionQueue.readyToScorePrograms[0].id)}`
+                  : ""
+              }`}
+              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                  Ready to Score
+                </p>
+                <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+                  {actionQueue.readyToScorePrograms[0]
+                    ? `Next: ${actionQueue.readyToScorePrograms[0].code} ${actionQueue.readyToScorePrograms[0].name}`
+                    : "No unscored active programs"}
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400 shrink-0">
+                {actionQueue.counts.readyToScore} →
+              </span>
+            </Link>
+
+            <Link
+              to="/admin/results?status=draft"
+              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                  Drafts to Publish
+                </p>
+                <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+                  {actionQueue.draftResultPrograms[0]
+                    ? `Ready: ${actionQueue.draftResultPrograms[0].code} ${actionQueue.draftResultPrograms[0].name}`
+                    : "No unpublished drafts"}
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold tabular-nums text-[#16A34A] shrink-0">
+                {actionQueue.counts.draftResults} →
+              </span>
+            </Link>
+          </div>
+        </LiquidGlassPanel>
+      )}
 
       {/* Melad-Style Visual Analytics Row */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -633,6 +753,7 @@ export default function OverviewPage() {
                   <th className="px-4 py-2.5 text-right">Covered Items</th>
                   <th className="px-4 py-2.5 text-right">Pending Items</th>
                   <th className="px-5 py-2.5 w-44">Program Coverage</th>
+                  <th className="px-5 py-2.5 text-right">Next Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-line)]">
@@ -685,6 +806,23 @@ export default function OverviewPage() {
                           {row.coveragePct}%
                         </span>
                       </div>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <Link
+                        to={`/admin/programs?teamId=${encodeURIComponent(row.teamId)}${
+                          row.nextPendingProgramId
+                            ? `&programId=${encodeURIComponent(row.nextPendingProgramId)}`
+                            : ""
+                        }`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
+                      >
+                        <span>
+                          {row.nextPendingProgramCode
+                            ? `Assign ${row.nextPendingProgramCode}`
+                            : "View Entries"}
+                        </span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
                     </td>
                   </tr>
                 ))}

@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildStudentParticipationIndex,
+  computeFestivalActionQueue,
   computeMarkEntryOverview,
   computeTeamProgramCoverage,
   computeUnsavedMarkChanges,
@@ -41,11 +42,13 @@ describe("computeTeamProgramCoverage", () => {
     assert.equal(cov[0].coveredPrograms, 2);
     assert.equal(cov[0].pendingPrograms, 2);
     assert.equal(cov[0].coveragePct, 50);
+    assert.equal(cov[0].nextPendingProgramId, "p3");
 
     assert.equal(cov[1].studentCount, 1);
     assert.equal(cov[1].entryCount, 1);
     assert.equal(cov[1].coveredPrograms, 1);
     assert.equal(cov[1].coveragePct, 25);
+    assert.equal(cov[1].nextPendingProgramId, "p1");
   });
 });
 
@@ -303,5 +306,41 @@ describe("recomputeProgramMarksAndWinners", () => {
     assert.equal(res.winners[0].individualPoints, 15);
     assert.equal(res.winners[0].teamName, "New House Name");
     assert.equal(res.winners[0].teamColor, "#0284C7");
+  });
+});
+
+describe("computeFestivalActionQueue", () => {
+  it("categorizes unassigned, unscheduled, ready-to-score, and draft-result programs cleanly", () => {
+    const programs = [
+      { id: "p1", code: "P-01", name: "Qira'at", status: "upcoming" }, // has entry, no schedule, no marks
+      { id: "p2", code: "P-02", name: "Elocution", status: "upcoming" }, // no entries, scheduled
+      { id: "p3", code: "P-03", name: "Essay", status: "completed" }, // draft result
+      { id: "p4", code: "P-04", name: "Quiz", status: "published" }, // fully published
+    ];
+    const registrations = [{ id: "r1", programId: "p1" }, { id: "r2", programId: "p3" }];
+    const schedules = [{ id: "s1", programId: "p2", isBreak: false }];
+    const markEntries = [{ id: "m1", programId: "p3", score: 80 }];
+    const results = [
+      { id: "p3", programId: "p3", published: false },
+      { id: "p4", programId: "p4", published: true },
+    ];
+
+    const queue = computeFestivalActionQueue({
+      programs,
+      registrations,
+      schedules,
+      markEntries,
+      results,
+    });
+
+    assert.deepEqual(queue.counts, {
+      unassigned: 1,
+      unscheduled: 2,
+      readyToScore: 1,
+      draftResults: 1,
+    });
+    assert.equal(queue.unassignedPrograms[0].id, "p2");
+    assert.equal(queue.readyToScorePrograms[0].id, "p1");
+    assert.equal(queue.draftResultPrograms[0].id, "p3");
   });
 });

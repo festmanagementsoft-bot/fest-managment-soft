@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
+  Award,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -93,6 +96,11 @@ export default function ProgramsEntriesPage() {
     refresh,
   } = useAdminFestivalData();
 
+  const [searchParams] = useSearchParams();
+  const requestedProgramId = searchParams.get("programId") || "";
+  const requestedTeamId = searchParams.get("teamId") || "";
+  const regSectionRef = useRef(null);
+
   const editionPolicy = useMemo(
     () => getEditionRegistrationPolicy(activeFestival),
     [activeFestival],
@@ -170,18 +178,42 @@ export default function ProgramsEntriesPage() {
   ]);
 
   useEffect(() => {
+    if (
+      requestedProgramId &&
+      programs.some((p) => p.id === requestedProgramId) &&
+      selectedProgramId !== requestedProgramId
+    ) {
+      setSelectedProgramId(requestedProgramId);
+      setSelectedStudentIds([]);
+      return;
+    }
     if (programs.length > 0 && !programs.some((p) => p.id === selectedProgramId)) {
       setSelectedProgramId(programs[0].id);
     } else if (programs.length === 0 && selectedProgramId) {
       setSelectedProgramId("");
     }
-  }, [programs, selectedProgramId]);
+  }, [programs, selectedProgramId, requestedProgramId]);
 
   useEffect(() => {
+    if (
+      requestedTeamId &&
+      teams.some((t) => t.id === requestedTeamId) &&
+      regTeamId !== requestedTeamId
+    ) {
+      setRegTeamId(requestedTeamId);
+      setSelectedStudentIds([]);
+      return;
+    }
     if (teams.length > 0 && !teams.some((t) => t.id === regTeamId)) {
       setRegTeamId(teams[0].id);
     }
-  }, [teams, regTeamId]);
+  }, [teams, regTeamId, requestedTeamId]);
+
+  useEffect(() => {
+    if ((requestedProgramId || requestedTeamId) && regSectionRef.current) {
+      regSectionRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [requestedProgramId, requestedTeamId]);
 
   const filteredPrograms = useMemo(
     () =>
@@ -574,6 +606,15 @@ export default function ProgramsEntriesPage() {
 
   return (
     <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
+          Programs &amp; Participant Entries
+        </h2>
+        <p className="text-xs text-[var(--color-ink-soft)]">
+          Configure competition items, enroll team participants, and assign shuffled blind code letters (A, B, C).
+        </p>
+      </div>
+
       <AdminPageGuide
         stepLabel="Step 3 · Programs & Participant Entries"
         summary={editionPolicy.policySummary}
@@ -603,7 +644,7 @@ export default function ProgramsEntriesPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSaveProgram}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start lg:sticky lg:top-20"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold">
@@ -1234,6 +1275,22 @@ export default function ProgramsEntriesPage() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center gap-1">
+                            <Link
+                              to={`/admin/schedule?programId=${encodeURIComponent(p.id)}`}
+                              title={`Schedule ${p.name}`}
+                              aria-label={`Schedule ${p.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
+                            >
+                              <Calendar className="h-3.5 w-3.5" />
+                            </Link>
+                            <Link
+                              to={`/admin/mark-entry?programId=${encodeURIComponent(p.id)}`}
+                              title={`Enter Marks for ${p.name}`}
+                              aria-label={`Enter marks for ${p.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
+                            >
+                              <Award className="h-3.5 w-3.5" />
+                            </Link>
                             <button
                               type="button"
                               onClick={() => {
@@ -1296,7 +1353,11 @@ export default function ProgramsEntriesPage() {
       </section>
 
       {/* Participant Registrations & Blind Code Letters */}
-      <LiquidGlassPanel as="section" className="rounded-2xl p-5 sm:p-6 space-y-5">
+      <LiquidGlassPanel
+        ref={regSectionRef}
+        as="section"
+        className="rounded-2xl p-5 sm:p-6 space-y-5 scroll-mt-24"
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--color-line)] pb-4">
           <div className="space-y-1.5 min-w-0">
             <h2 className="text-base font-bold flex items-center gap-2">

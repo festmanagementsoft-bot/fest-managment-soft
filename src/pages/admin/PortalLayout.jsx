@@ -580,13 +580,13 @@ function PortalLayoutShell() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 liquid-glass-nav border-x-0 border-t-0 px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 liquid-glass-topbar px-4 sm:px-6">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)] lg:hidden shrink-0"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)] lg:hidden shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -596,7 +596,7 @@ function PortalLayoutShell() {
               onClick={toggleSidebarCollapsed}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar for more table space"}
-              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] shrink-0"
+              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] shrink-0 transition-colors"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" />
@@ -613,8 +613,8 @@ function PortalLayoutShell() {
               <h1 className="font-semibold text-[var(--color-ink)] truncate">
                 {currentTitle}
               </h1>
-              <span className="hidden xl:inline-flex items-center rounded-md border border-[var(--color-line)] bg-[var(--color-surface-muted)]/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-sky-700)] ml-1.5 shrink-0">
-                {currentEdition.label}
+              <span className="hidden xl:inline font-mono text-[11px] font-semibold text-[var(--color-sky-700)] ml-1 whitespace-nowrap shrink-0">
+                · {currentEdition.label}
               </span>
             </div>
           </div>
@@ -628,7 +628,7 @@ function PortalLayoutShell() {
               }}
               aria-label="Quick jump to any page"
               title="Quick jump to any workspace page (⌘K)"
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
             >
               <Command className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
               <span className="hidden sm:inline">Quick Jump</span>
@@ -638,7 +638,7 @@ function PortalLayoutShell() {
             <button
               type="button"
               onClick={() => setAiOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
             >
               <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
               <span className="hidden sm:inline">Gemini AI</span>

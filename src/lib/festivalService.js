@@ -225,6 +225,14 @@ export function hasCachedPublicCollection(festivalId, colName, maxItems = 200) {
   return publicSnapshotCache.has(`pub:${festivalId}:${colName}:${maxItems}`);
 }
 
+export function getCachedAdminCollection(festivalId, colName, maxItems = 2000) {
+  return publicSnapshotCache.get(`admin:${festivalId}:${colName}:${maxItems}`) || [];
+}
+
+export function hasCachedAdminCollection(festivalId, colName, maxItems = 2000) {
+  return publicSnapshotCache.has(`admin:${festivalId}:${colName}:${maxItems}`);
+}
+
 export function getCachedPublishedResults(festivalId, maxItems = 250) {
   const key = `results:${festivalId}:${maxItems}`;
   return {
@@ -861,45 +869,56 @@ export async function saveTeam(festivalId, teamId, input, isNew = false) {
         createdAt: serverTimestamp(),
       });
     } else {
-      const ops = [
-        {
-          type: "update",
-          ref: festDoc(festivalId, "teams", id),
-          data: payload,
-        },
-      ];
-      // Cascade updated team name & color into any saved result winner cards
-      const resSnap = await getDocs(
-        query(festCollection(festivalId, "results"), limit(300)),
-      );
-      resSnap.docs.forEach((d) => {
-        const res = d.data();
-        const winners = Array.isArray(res?.winners) ? res.winners : [];
-        let touched = false;
-        const nextWinners = winners.map((w) => {
-          if (w?.teamId === id && (w.teamName !== nextName || w.teamColor !== nextColor)) {
-            touched = true;
-            return {
-              ...w,
-              teamName: nextName,
-              teamColor: nextColor,
-            };
-          }
-          return w;
-        });
-        if (touched) {
-          ops.push({
+      const cachedTeams = publicSnapshotCache.get(`pub:${festivalId}:teams:200`) || [];
+      const prevTeam = cachedTeams.find((t) => t.id === id);
+      const identityUnchanged =
+        prevTeam &&
+        String(prevTeam.name || "") === nextName &&
+        String(prevTeam.color || "#0284C7") === nextColor;
+
+      if (identityUnchanged) {
+        await updateDoc(festDoc(festivalId, "teams", id), payload);
+      } else {
+        const ops = [
+          {
             type: "update",
-            ref: festDoc(festivalId, "results", d.id),
-            data: {
-              winners: nextWinners,
-              publishedBy: uid,
-              updatedAt: serverTimestamp(),
-            },
+            ref: festDoc(festivalId, "teams", id),
+            data: payload,
+          },
+        ];
+        // Cascade updated team name & color into any saved result winner cards
+        const resSnap = await getDocs(
+          query(festCollection(festivalId, "results"), limit(300)),
+        );
+        resSnap.docs.forEach((d) => {
+          const res = d.data();
+          const winners = Array.isArray(res?.winners) ? res.winners : [];
+          let touched = false;
+          const nextWinners = winners.map((w) => {
+            if (w?.teamId === id && (w.teamName !== nextName || w.teamColor !== nextColor)) {
+              touched = true;
+              return {
+                ...w,
+                teamName: nextName,
+                teamColor: nextColor,
+              };
+            }
+            return w;
           });
-        }
-      });
-      await commitChunkedOps(ops, path);
+          if (touched) {
+            ops.push({
+              type: "update",
+              ref: festDoc(festivalId, "results", d.id),
+              data: {
+                winners: nextWinners,
+                publishedBy: uid,
+                updatedAt: serverTimestamp(),
+              },
+            });
+          }
+        });
+        await commitChunkedOps(ops, path);
+      }
     }
     return id;
   } catch (err) {
@@ -1832,16 +1851,17 @@ export async function publishProgramResult(
   });
 
   try {
-    await setDoc(
+    const batch = writeBatch(db);
+    batch.set(
       festDoc(festivalId, "results", progId),
       { ...docData, createdAt: serverTimestamp() },
       { merge: true },
     );
-
-    await updateDoc(festDoc(festivalId, "programs", progId), {
+    batch.update(festDoc(festivalId, "programs", progId), {
       status: published ? "published" : "completed",
       updatedAt: serverTimestamp(),
     });
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }

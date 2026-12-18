@@ -510,7 +510,7 @@ export default function LoginPage() {
                   </div>
                 </div>
                 <p className="text-[11px] text-[var(--color-ink-soft)]">
-                  Control whether the blur loading animation plays on this admin login page, or preview it anytime. Global blur and duration can be edited inside Admin Settings after sign-in.
+                  Control whether the Liquid Glass optical entrance plays on this admin login page, or preview it anytime. Global timing and visibility can be edited inside Admin Settings after sign-in.
                 </p>
               </div>
             );

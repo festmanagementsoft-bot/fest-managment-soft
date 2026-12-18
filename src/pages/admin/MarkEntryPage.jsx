@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   Award,
   CheckCircle2,
+  Clock,
   Download,
   Eye,
   EyeOff,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
@@ -441,19 +443,21 @@ export default function MarkEntryPage() {
 
     setSaving(true);
     try {
-      await saveProgramMarksBatch(
+      const marksPayload = computedPreview.map((item) => ({
+        registrationId: item.registrationId,
+        teamId: item.teamId,
+        codeLetter: item.codeLetter,
+        score: item.score,
+        grade: item.grade,
+        rank: item.rank,
+        points: item.points,
+        judgeNote: item.judgeNote,
+      }));
+
+      const savePromise = saveProgramMarksBatch(
         activeFestival,
         selectedProgram.id,
-        computedPreview.map((item) => ({
-          registrationId: item.registrationId,
-          teamId: item.teamId,
-          codeLetter: item.codeLetter,
-          score: item.score,
-          grade: item.grade,
-          rank: item.rank,
-          points: item.points,
-          judgeNote: item.judgeNote,
-        })),
+        marksPayload,
         progMaxMarks,
       );
 
@@ -499,15 +503,19 @@ export default function MarkEntryPage() {
             };
           });
 
-        await publishProgramResult(activeFestival, {
-          program: { ...selectedProgram, maxMarks: progMaxMarks },
-          winners,
-          published: true,
-        });
+        await Promise.all([
+          savePromise,
+          publishProgramResult(activeFestival, {
+            program: { ...selectedProgram, maxMarks: progMaxMarks },
+            winners,
+            published: true,
+          }),
+        ]);
         setStatusMsg(
           `Saved ${computedPreview.length} mark entries and published "${selectedProgram.name}" to Public Results Hub.`,
         );
       } else {
+        await savePromise;
         setStatusMsg(
           `Saved ${computedPreview.length} evaluation mark entries as draft.`,
         );
@@ -715,8 +723,8 @@ export default function MarkEntryPage() {
 
       {/* Festival-Wide Evaluation Progress Telemetry Strip */}
       <LiquidGlassPanel className="rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-line)]">
-          <div className="px-4 py-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-5">
+          <div className="px-4 py-3.5 border-b border-r border-[var(--color-line)] sm:border-b-0">
             <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
               Total Programs
             </p>
@@ -724,7 +732,7 @@ export default function MarkEntryPage() {
               {markOverview.totalPrograms}
             </p>
           </div>
-          <div className="px-4 py-3.5 border-l border-[var(--color-line)] sm:border-l-0">
+          <div className="px-4 py-3.5 border-b border-[var(--color-line)] sm:border-b-0 sm:border-r">
             <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
               Pending Scoring
             </p>
@@ -732,7 +740,7 @@ export default function MarkEntryPage() {
               {markOverview.pendingCount}
             </p>
           </div>
-          <div className="px-4 py-3.5">
+          <div className="px-4 py-3.5 border-b border-r border-[var(--color-line)] sm:border-b-0">
             <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
               Ongoing Stage
             </p>
@@ -740,7 +748,7 @@ export default function MarkEntryPage() {
               {markOverview.ongoingCount}
             </p>
           </div>
-          <div className="px-4 py-3.5 border-l border-[var(--color-line)] sm:border-l-0">
+          <div className="px-4 py-3.5 border-b border-[var(--color-line)] sm:border-b-0 sm:border-r">
             <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
               Draft Scored
             </p>
@@ -761,7 +769,7 @@ export default function MarkEntryPage() {
               <button
                 type="button"
                 onClick={() => handleRequestSelectProgram(nextPendingProgram.id)}
-                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
               >
                 <span>Next Pending</span>
                 <ArrowRight className="h-3 w-3" />
@@ -832,10 +840,11 @@ export default function MarkEntryPage() {
               <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
                 Select Program ({filteredProgramsList.length})
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 {unsavedChanges.count > 0 && (
-                  <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-                    {unsavedChanges.count} unsaved
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                    <Clock className="h-3 w-3" />
+                    <span>{unsavedChanges.count} unsaved</span>
                   </span>
                 )}
                 {selectedProgram && (
@@ -862,14 +871,32 @@ export default function MarkEntryPage() {
               ))}
             </select>
             {selectedProgram && (
-              <p className="font-mono text-[11px] text-[var(--color-ink-soft)] tabular-nums">
-                {registrations.length} Entries · {scoredCount} Scored · Max{" "}
-                {progMaxMarks} Marks ·{" "}
-                {selectedProgram.type === "group"
-                  ? "Group (Divided)"
-                  : "Individual"}{" "}
-                · Ctrl/⌘+S to save
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <p className="font-mono text-[var(--color-ink-soft)] tabular-nums">
+                  {registrations.length} Entries · {scoredCount} Scored · Max{" "}
+                  {progMaxMarks} Marks ·{" "}
+                  {selectedProgram.type === "group"
+                    ? "Group (Divided)"
+                    : "Individual"}{" "}
+                  · Ctrl/⌘+S to save
+                </p>
+                <div className="inline-flex items-center gap-3 font-semibold">
+                  <Link
+                    to={`/admin/programs?programId=${encodeURIComponent(selectedProgram.id)}`}
+                    className="inline-flex items-center gap-1 text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
+                  >
+                    <Users className="h-3 w-3" />
+                    <span>Edit Entries</span>
+                  </Link>
+                  <Link
+                    to="/admin/results"
+                    className="inline-flex items-center gap-1 text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
+                  >
+                    <span>Results &amp; Certificates</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
             )}
           </div>
 
@@ -1090,14 +1117,30 @@ export default function MarkEntryPage() {
                     ? Math.max(1, reg.studentIds.length)
                     : 1;
                   const isInvalid = invalidScoreIds.has(reg.id);
+                  const isDirty = unsavedChanges.dirtyIds.has(reg.id);
+                  const isLeader = calc?.rank === 1;
 
                   return (
                     <tr
                       key={reg.id}
-                      className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                      className={`transition-colors ${
+                        isDirty
+                          ? "bg-amber-500/[0.06] hover:bg-amber-500/[0.1]"
+                          : isLeader
+                            ? "bg-sky-500/[0.05] hover:bg-sky-500/[0.09]"
+                            : "hover:bg-[var(--color-surface-muted)]/60"
+                      }`}
                     >
                       <td className="px-4 py-3 font-mono text-sm font-bold text-[var(--color-gold-700)]">
-                        {reg.codeLetter || "—"}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{reg.codeLetter || "—"}</span>
+                          {isDirty && (
+                            <span
+                              title="Unsaved score change"
+                              className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
+                            />
+                          )}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         {blindMode ? (

@@ -195,7 +195,7 @@ export default function AnnouncementsAdminPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl p-5 space-y-4 self-start"
+          className="lg:col-span-5 rounded-2xl p-5 space-y-4 self-start lg:sticky lg:top-20"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold flex items-center gap-2">

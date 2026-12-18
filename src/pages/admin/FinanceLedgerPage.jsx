@@ -221,7 +221,7 @@ export default function FinanceLedgerPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start lg:sticky lg:top-20"
         >
           <h3 className="text-sm font-bold">
             {editing ? "Edit Entry" : "Record Transaction"}

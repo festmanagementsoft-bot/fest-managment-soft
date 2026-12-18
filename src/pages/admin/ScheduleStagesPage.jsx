@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Coffee, Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Award, Calendar, Coffee, Download, Pencil, Plus, Trash2, Users } from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
@@ -55,9 +56,13 @@ export default function ScheduleStagesPage() {
     settings,
     programs,
     schedules,
+    registrations,
     zonesList,
     refresh,
   } = useAdminFestivalData();
+
+  const [searchParams] = useSearchParams();
+  const requestedProgramId = searchParams.get("programId") || "";
 
   const isPrathibothsava = activeFestival === "prathibothsava";
   const [form, setForm] = useState(() =>
@@ -135,6 +140,32 @@ export default function ScheduleStagesPage() {
     () => schedules.filter((s) => s.status === "live").length,
     [schedules],
   );
+
+  const regCountByProgram = useMemo(() => {
+    const map = new Map();
+    registrations.forEach((r) => {
+      if (!r?.programId) return;
+      map.set(r.programId, (map.get(r.programId) || 0) + 1);
+    });
+    return map;
+  }, [registrations]);
+
+  useEffect(() => {
+    if (!requestedProgramId || programs.length === 0 || editing) return;
+    const prog = programs.find((p) => p.id === requestedProgramId);
+    if (!prog) return;
+    setForm((prev) => ({
+      ...prev,
+      isBreak: false,
+      programId: prog.id,
+      programName: prog.name,
+      categoryName: prog.categoryName || "General",
+      zoneType: prog.zoneType || prog.categoryName || zonesList[0] || "Mid",
+      stageZone:
+        prog.stageZone || (prog.isStageItem === false ? "Off Stage" : "Stage"),
+      stageName: prog.stageName || prev.stageName,
+    }));
+  }, [requestedProgramId, programs, zonesList, editing]);
 
   const handleProgramSelect = (progId) => {
     const prog = programs.find((p) => p.id === progId);
@@ -298,7 +329,7 @@ export default function ScheduleStagesPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-3.5 self-start lg:sticky lg:top-20"
         >
           <h3 className="text-sm font-bold">
             {editing ? "Edit Schedule Slot" : "Add Schedule Slot"}
@@ -669,6 +700,9 @@ export default function ScheduleStagesPage() {
                           </p>
                           <p className="text-xs text-[var(--color-ink-soft)]">
                             {zoneLabel} Zone · {stageTypeLabel}
+                            {!s.isBreak && s.programId && s.programId !== "break"
+                              ? ` · ${regCountByProgram.get(s.programId) || 0} entries`
+                              : ""}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
@@ -708,6 +742,26 @@ export default function ScheduleStagesPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {!s.isBreak && s.programId && s.programId !== "break" && (
+                              <>
+                                <Link
+                                  to={`/admin/programs?programId=${encodeURIComponent(s.programId)}`}
+                                  title={`View entries for ${s.programName}`}
+                                  aria-label={`View entries for ${s.programName}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
+                                >
+                                  <Users className="h-3.5 w-3.5" />
+                                </Link>
+                                <Link
+                                  to={`/admin/mark-entry?programId=${encodeURIComponent(s.programId)}`}
+                                  title={`Enter marks for ${s.programName}`}
+                                  aria-label={`Enter marks for ${s.programName}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
+                                >
+                                  <Award className="h-3.5 w-3.5" />
+                                </Link>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => {

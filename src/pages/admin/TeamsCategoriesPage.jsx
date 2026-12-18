@@ -267,7 +267,16 @@ export default function TeamsCategoriesPage() {
         : "Category";
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
+          Teams, Zones &amp; Categories
+        </h2>
+        <p className="text-xs text-[var(--color-ink-soft)]">
+          Configure competing houses, student leaders, chest series zones, and class groupings.
+        </p>
+      </div>
+
       <AdminPageGuide
         stepLabel="Step 1 · Teams, Zones & Categories"
         summary="Create competing teams, customize your festival Zones (add, rename, reorder, or delete), and link Classes to each Zone."
@@ -295,12 +304,12 @@ export default function TeamsCategoriesPage() {
       {teams.length > 0 && (
         <LiquidGlassPanel className="rounded-2xl overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+            <h3 className="text-xs font-bold text-[var(--color-ink)]">
               Team Readiness &amp; Program Coverage
-            </h2>
+            </h3>
             <Link
               to="/admin/programs"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
             >
               <span>Manage Program Entries</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -316,7 +325,11 @@ export default function TeamsCategoriesPage() {
                 coveragePct: 0,
               };
               return (
-                <div key={t.id} className="p-4 space-y-2">
+                <Link
+                  key={t.id}
+                  to={`/admin/programs?teamId=${encodeURIComponent(t.id)}`}
+                  className="block p-4 space-y-2 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-semibold text-sm truncate">
                       <span
@@ -342,7 +355,7 @@ export default function TeamsCategoriesPage() {
                     {cov.studentCount} students · {cov.entryCount} entries ·{" "}
                     {cov.coveredPrograms}/{cov.totalPrograms} items
                   </p>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -354,7 +367,7 @@ export default function TeamsCategoriesPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSaveTeam}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start lg:sticky lg:top-20"
         >
           <h2 className="text-base font-bold">
             {editingTeam ? "Edit Team" : "Add Team"}
@@ -649,7 +662,7 @@ export default function TeamsCategoriesPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleAddZone}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start lg:sticky lg:top-20"
         >
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-[var(--color-sky-700)]" />
@@ -829,7 +842,7 @@ export default function TeamsCategoriesPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSaveCategory}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start lg:sticky lg:top-20"
         >
           <h2 className="text-base font-bold">
             {editingCat ? "Edit Category" : "Add Category"}

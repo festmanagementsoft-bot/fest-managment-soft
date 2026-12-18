@@ -1099,7 +1099,7 @@ export default function InstitutionSettingsPage() {
                 <span>Loading Effect &amp; Admin Login Entrance</span>
               </h3>
               <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
-                Configure the blur entrance loading screen across public pages and the Admin Login page.
+                Configure the optical Liquid Glass entrance screen across public pages and the Admin Login page.
               </p>
             </div>
             <button
@@ -1127,7 +1127,7 @@ export default function InstitutionSettingsPage() {
                   Enable Website Loading Effect
                 </span>
                 <span className="mt-0.5 block text-[11px] text-[var(--color-ink-soft)]">
-                  Show the blur FMS loading screen when visitors open the portal.
+                  Show the optical Liquid Glass FMS entrance screen when visitors open the portal.
                 </span>
               </div>
             </label>
@@ -1156,28 +1156,13 @@ export default function InstitutionSettingsPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-ink-soft)]">
-                <label htmlFor="loading-blur-range">Backdrop Blur Intensity</label>
-                <span className="font-mono tabular-nums text-[var(--color-sky-900)]">
-                  {Number(form.loadingEffectBlur ?? 42)}px
-                </span>
-              </div>
-              <input
-                id="loading-blur-range"
-                type="range"
-                min={0}
-                max={64}
-                step={2}
-                value={Number(form.loadingEffectBlur ?? 42)}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    loadingEffectBlur: Number(e.target.value),
-                  })
-                }
-                className="mt-2 w-full accent-[var(--color-sky-700)]"
-              />
+            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/55 px-3.5 py-2.5">
+              <p className="text-xs font-semibold text-[var(--color-ink)]">
+                Optical Light Bending Engine
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
+                Pure SVG refractive glass lens with crystalline split-curtain reveal and zero backdrop blur.
+              </p>
             </div>
 
             <div>

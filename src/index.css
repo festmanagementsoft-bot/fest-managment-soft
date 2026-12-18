@@ -172,11 +172,11 @@ svg {
   position: relative;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.64) 0%,
-    rgba(248, 250, 252, 0.5) 100%
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(248, 250, 252, 0.54) 100%
   );
-  backdrop-filter: url(#liquid-glass-bend) saturate(135%);
-  -webkit-backdrop-filter: url(#liquid-glass-bend) saturate(135%);
+  backdrop-filter: url(#liquid-glass-bend) saturate(140%) brightness(1.01);
+  -webkit-backdrop-filter: url(#liquid-glass-bend) saturate(140%) brightness(1.01);
   border-right: 1px solid rgba(15, 23, 42, 0.1);
   box-shadow:
     inset -2px 0 10px 0 rgba(56, 189, 248, 0.14),
@@ -186,13 +186,41 @@ svg {
 .dark .liquid-glass-sidebar {
   background: linear-gradient(
     180deg,
-    rgba(12, 19, 36, 0.72) 0%,
-    rgba(9, 15, 29, 0.64) 100%
+    rgba(12, 19, 36, 0.76) 0%,
+    rgba(9, 15, 29, 0.66) 100%
   );
   border-right: 1px solid rgba(226, 232, 240, 0.12);
   box-shadow:
     inset -2px 0 10px 0 rgba(56, 189, 248, 0.12),
     4px 0 24px -8px rgba(0, 0, 0, 0.5);
+}
+
+/* Flush Admin Topbar Glass: edge-to-edge optical refraction without capsule 4-sided seam */
+.liquid-glass-topbar {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(248, 250, 252, 0.72) 100%
+  );
+  backdrop-filter: url(#liquid-glass-bend) saturate(142%) brightness(1.01);
+  -webkit-backdrop-filter: url(#liquid-glass-bend) saturate(142%) brightness(1.01);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    inset 0 -1.5px 0 rgba(56, 189, 248, 0.18),
+    0 8px 22px -10px rgba(15, 23, 42, 0.1);
+}
+
+.dark .liquid-glass-topbar {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 21, 40, 0.86) 0%,
+    rgba(9, 15, 29, 0.76) 100%
+  );
+  border-bottom: 1px solid rgba(226, 232, 240, 0.12);
+  box-shadow:
+    inset 0 -1.5px 0 rgba(56, 189, 248, 0.14),
+    0 12px 26px -10px rgba(0, 0, 0, 0.52);
 }
 
 .liquid-glass-interactive {
@@ -409,6 +437,8 @@ svg {
 .liquid-glass-nav .liquid-glass-group,
 .liquid-glass-nav .liquid-glass-input,
 .liquid-glass-nav .liquid-glass-pill-active,
+.liquid-glass-topbar .liquid-glass-input,
+.liquid-glass-topbar .liquid-glass-pill-active,
 .liquid-glass-dock .liquid-glass-pill-active,
 .liquid-glass-group .liquid-glass-pill-active,
 .liquid-glass .liquid-glass-group,
@@ -669,10 +699,14 @@ svg {
    ===================================================== */
 
 .liquid-entrance-curtain {
-  background: transparent;
-  backdrop-filter: blur(42px) saturate(160%);
-  -webkit-backdrop-filter: blur(42px) saturate(160%);
-  box-shadow: none;
+  background: radial-gradient(
+    64% 52% at 50% 42%,
+    rgb(224, 242, 254) 0%,
+    rgb(241, 245, 249) 56%,
+    rgb(226, 232, 240) 100%
+  );
+  box-shadow: inset 0 0 120px rgba(56, 189, 248, 0.16);
+  contain: layout style paint;
   transition:
     transform 950ms cubic-bezier(0.77, 0, 0.175, 1),
     opacity 760ms ease;
@@ -680,16 +714,19 @@ svg {
 }
 
 .dark .liquid-entrance-curtain {
-  background: transparent;
-  backdrop-filter: blur(42px) saturate(160%);
-  -webkit-backdrop-filter: blur(42px) saturate(160%);
-  box-shadow: none;
+  background: radial-gradient(
+    64% 52% at 50% 42%,
+    rgb(14, 28, 52) 0%,
+    rgb(8, 13, 26) 56%,
+    rgb(5, 9, 20) 100%
+  );
+  box-shadow: inset 0 0 120px rgba(34, 211, 238, 0.16);
 }
 
 @keyframes entranceCrestDraw {
   from {
     stroke-dashoffset: 660;
-    opacity: 0.2;
+    opacity: 0.25;
   }
   to {
     stroke-dashoffset: 0;
@@ -700,11 +737,11 @@ svg {
 @keyframes entranceFmsFill {
   0% {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(0.95);
   }
-  55% {
-    opacity: 0.96;
-    transform: scale(1.02);
+  60% {
+    opacity: 0.98;
+    transform: scale(1.015);
   }
   100% {
     opacity: 1;
@@ -714,7 +751,7 @@ svg {
 
 @keyframes entranceHaloSpin {
   from {
-    transform: rotate(0deg) scale(0.92);
+    transform: rotate(0deg) scale(0.94);
     opacity: 0;
   }
   20% {
@@ -729,7 +766,7 @@ svg {
 @keyframes entranceTextReveal {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.97);
+    transform: translate3d(0, 12px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -743,7 +780,7 @@ svg {
     transform: translate3d(-120%, 0, 0) skewX(-18deg);
   }
   30% {
-    opacity: 0.85;
+    opacity: 0.8;
   }
   100% {
     opacity: 0;
@@ -754,15 +791,15 @@ svg {
 @keyframes entranceSeamFlare {
   0% {
     opacity: 0;
-    transform: scaleY(0.15);
+    transform: scaleY(0.2);
   }
-  35% {
-    opacity: 1;
+  30% {
+    opacity: 0.95;
     transform: scaleY(1);
   }
   100% {
     opacity: 0;
-    transform: scaleY(1.05);
+    transform: scaleY(1.04);
   }
 }
 
@@ -774,7 +811,7 @@ svg {
 
 .entrance-fms-fill {
   transform-origin: center;
-  animation: entranceFmsFill 950ms cubic-bezier(0.22, 1, 0.36, 1) 480ms both;
+  animation: entranceFmsFill 950ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both;
 }
 
 .entrance-halo-spin {
@@ -783,32 +820,38 @@ svg {
 }
 
 .entrance-text-reveal {
-  animation: entranceTextReveal 760ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both;
+  animation: entranceTextReveal 760ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
 }
 
 .entrance-specular-sweep {
-  animation: entranceSpecularSweep 1250ms cubic-bezier(0.22, 1, 0.36, 1) 680ms both;
+  animation: entranceSpecularSweep 1250ms cubic-bezier(0.22, 1, 0.36, 1) 620ms both;
 }
 
 @keyframes entranceTearLeft {
   0% {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
+  72% {
+    opacity: 0.82;
+  }
   100% {
-    transform: translate3d(-106%, 0, 0) scale(0.985);
-    opacity: 0.25;
+    transform: translate3d(-103%, 0, 0);
+    opacity: 0;
   }
 }
 
 @keyframes entranceTearRight {
   0% {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
+  72% {
+    opacity: 0.82;
+  }
   100% {
-    transform: translate3d(106%, 0, 0) scale(0.985);
-    opacity: 0.25;
+    transform: translate3d(103%, 0, 0);
+    opacity: 0;
   }
 }
 
@@ -816,19 +859,21 @@ svg {
   0% {
     opacity: 0;
   }
-  14% {
+  18% {
     opacity: 1;
   }
   100% {
-    opacity: 0.92;
+    opacity: 0.72;
   }
 }
 
 .entrance-curtain-left {
+  transform-origin: left center;
   animation: entranceTearLeft 950ms cubic-bezier(0.77, 0, 0.175, 1) forwards;
 }
 
 .entrance-curtain-right {
+  transform-origin: right center;
   animation: entranceTearRight 950ms cubic-bezier(0.77, 0, 0.175, 1) forwards;
 }
 
@@ -840,41 +885,13 @@ svg {
   animation: entranceSeamFlare 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes neonLogoFlicker {
+@keyframes neonLogoGlow {
   0%,
-  18%,
-  22%,
-  25%,
-  53%,
-  57%,
   100% {
     opacity: 1;
   }
-  19.5%,
-  23.5% {
-    opacity: 0.62;
-  }
-  20.5%,
-  54.8% {
-    opacity: 0.94;
-  }
-  54% {
-    opacity: 0.54;
-  }
-}
-
-@keyframes neonLogoFlickerSoft {
-  0%,
-  30%,
-  34%,
-  72%,
-  75%,
-  100% {
-    opacity: 1;
-  }
-  31.5%,
-  73.5% {
-    opacity: 0.76;
+  50% {
+    opacity: 0.92;
   }
 }
 
@@ -900,16 +917,12 @@ svg {
 }
 
 .neon-logo-flicker {
-  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.72))
-    drop-shadow(0 0 22px rgba(16, 185, 129, 0.48));
-  animation: neonLogoFlicker 3.4s linear infinite;
+  animation: neonLogoGlow 2.4s ease-in-out infinite;
   will-change: opacity;
 }
 
 .neon-logo-flicker-soft {
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45))
-    drop-shadow(0 0 16px rgba(16, 185, 129, 0.28));
-  animation: neonLogoFlickerSoft 4.2s linear infinite;
+  animation: neonLogoGlow 2.8s ease-in-out infinite;
   will-change: opacity;
 }
 
@@ -926,7 +939,7 @@ svg {
 
 @keyframes entranceHaloCounterSpin {
   from {
-    transform: rotate(0deg) scale(1.06);
+    transform: rotate(0deg) scale(1.05);
     opacity: 0;
   }
   25% {
@@ -941,7 +954,7 @@ svg {
 @keyframes entranceFmsStrokeDraw {
   0% {
     stroke-dashoffset: 900;
-    opacity: 0.25;
+    opacity: 0.3;
   }
   65% {
     stroke-dashoffset: 0;
@@ -949,7 +962,7 @@ svg {
   }
   100% {
     stroke-dashoffset: 0;
-    opacity: 0.9;
+    opacity: 0.94;
   }
 }
 
@@ -1055,6 +1068,8 @@ select option {
 @media (prefers-reduced-transparency: reduce) {
   .liquid-glass,
   .liquid-glass-nav,
+  .liquid-glass-topbar,
+  .liquid-glass-sidebar,
   .liquid-glass-dock,
   .liquid-glass-group,
   .liquid-glass-input,
@@ -1067,6 +1082,8 @@ select option {
 
   .dark .liquid-glass,
   .dark .liquid-glass-nav,
+  .dark .liquid-glass-topbar,
+  .dark .liquid-glass-sidebar,
   .dark .liquid-glass-dock,
   .dark .liquid-glass-group,
   .dark .liquid-glass-input,

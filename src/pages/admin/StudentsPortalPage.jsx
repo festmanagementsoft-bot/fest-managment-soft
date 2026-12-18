@@ -500,6 +500,15 @@ export default function StudentsPortalPage() {
 
   return (
     <div className="space-y-5">
+      <div>
+        <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)]">
+          Students &amp; Chest Numbers
+        </h2>
+        <p className="text-xs text-[var(--color-ink-soft)]">
+          Enroll participants, batch-paste lists, align Zone &amp; Class chest numbers ({seriesSummaryCompact}), and print ID cards.
+        </p>
+      </div>
+
       <AdminPageGuide
         stepLabel="Step 2 · Students & Chest Numbers"
         summary={`Register Class 1–12 students, Quick Paste lists, or import Excel (${seriesSummaryCompact}).`}
@@ -911,7 +920,7 @@ export default function StudentsPortalPage() {
         <LiquidGlassPanel
           as="form"
           onSubmit={handleSubmit}
-          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start"
+          className="lg:col-span-4 rounded-2xl p-5 space-y-4 self-start lg:sticky lg:top-20"
         >
           <h3 className="text-sm font-bold">
             {editing ? "Edit Student" : "Register Student"}

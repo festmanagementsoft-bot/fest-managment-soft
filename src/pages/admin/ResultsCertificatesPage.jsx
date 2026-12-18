@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Award,
   CheckCircle2,
@@ -93,6 +93,9 @@ export default function ResultsCertificatesPage() {
     refresh,
   } = useAdminFestivalData();
 
+  const [searchParams] = useSearchParams();
+  const requestedStatus = searchParams.get("status") || "";
+
   const isPrathibothsava = activeFestival === "prathibothsava";
 
   const [activeTab, setActiveTab] = useState("results");
@@ -165,6 +168,13 @@ export default function ResultsCertificatesPage() {
     setStatusMsg("");
     setErrorMsg("");
   }, [activeFestival]);
+
+  useEffect(() => {
+    if (["all", "draft", "published"].includes(requestedStatus)) {
+      setActiveTab("results");
+      setResultStatusFilter(requestedStatus);
+    }
+  }, [requestedStatus]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -1082,7 +1092,7 @@ export default function ResultsCertificatesPage() {
           </LiquidGlassPanel>
 
           {/* Right Rail: Live Team Standings */}
-          <LiquidGlassPanel className="lg:col-span-4 rounded-2xl overflow-hidden">
+          <LiquidGlassPanel className="lg:col-span-4 rounded-2xl overflow-hidden lg:sticky lg:top-20 self-start">
             <div className="border-b border-[var(--color-line)] px-5 py-4 flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-[var(--color-sky-950)]">
@@ -1138,7 +1148,7 @@ export default function ResultsCertificatesPage() {
                       <p className="font-mono text-base font-bold text-[var(--color-sky-700)] tabular-nums">
                         {team.totalPoints || 0}
                       </p>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-ink-soft)]">
+                      <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
                         pts
                       </p>
                     </div>
