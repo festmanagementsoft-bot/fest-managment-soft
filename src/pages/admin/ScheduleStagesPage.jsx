@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Award, Calendar, Coffee, Download, Pencil, Plus, Trash2, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Award,
+  Calendar,
+  Clock,
+  Coffee,
+  Copy,
+  Download,
+  Pencil,
+  Plus,
+  Radio,
+  Trash2,
+  Users,
+} from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
@@ -12,10 +27,15 @@ import {
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   STAGE_ZONES,
+  batchSaveScheduleTimes,
   deleteScheduleItem,
   formatOrdinal,
   saveScheduleItem,
 } from "../../lib/festivalService.js";
+import {
+  computeTimeCascadeSlots,
+  detectScheduleStudentConflicts,
+} from "../../lib/meladAdminAnalytics.ts";
 import { exportStageSlipsPdf } from "../../lib/festivalExports.js";
 
 function getTodayDdMmYyyy() {
@@ -71,6 +91,12 @@ export default function ScheduleStagesPage() {
   const [editing, setEditing] = useState(false);
   const [stageFilter, setStageFilter] = useState("all");
   const [venueFilter, setVenueFilter] = useState("all");
+  const [showConflicts, setShowConflicts] = useState(false);
+  const [cascadeStart, setCascadeStart] = useState("09:00 AM");
+  const [cascadeDuration, setCascadeDuration] = useState(30);
+  const [cascadeBreak, setCascadeBreak] = useState(5);
+  const [cascading, setCascading] = useState(false);
+  const [reorderingId, setReorderingId] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -150,6 +176,11 @@ export default function ScheduleStagesPage() {
     return map;
   }, [registrations]);
 
+  const scheduleConflicts = useMemo(
+    () => detectScheduleStudentConflicts(schedules, registrations),
+    [schedules, registrations],
+  );
+
   useEffect(() => {
     if (!requestedProgramId || programs.length === 0 || editing) return;
     const prog = programs.find((p) => p.id === requestedProgramId);
@@ -222,8 +253,8 @@ export default function ScheduleStagesPage() {
       const payload = {
         ...form,
         dayLabel: form.eventDate || form.dayLabel || "00/00/0000",
-        startTime: isPrathibothsava ? form.startTime : "",
-        endTime: isPrathibothsava ? form.endTime : "",
+        startTime: form.startTime || "",
+        endTime: form.endTime || "",
         sortOrder: Number(form.orderNumber ?? form.sortOrder ?? 1),
       };
       await saveScheduleItem(activeFestival, form.id, payload, !editing);
@@ -234,6 +265,120 @@ export default function ScheduleStagesPage() {
       setErrorMsg(err?.message || "Failed to save schedule slot.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAutoCascadeTimes = async () => {
+    if (cascading || filteredSchedules.length === 0) return;
+    setCascading(true);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const ordered = [...filteredSchedules].sort(
+        (a, b) =>
+          Number(a.orderNumber ?? a.sortOrder ?? 0) -
+          Number(b.orderNumber ?? b.sortOrder ?? 0),
+      );
+      const updates = computeTimeCascadeSlots(ordered, {
+        startTime: cascadeStart,
+        durationMinutes: Number(cascadeDuration || 30),
+        breakMinutes: Number(cascadeBreak || 0),
+      });
+      const count = await batchSaveScheduleTimes(activeFestival, updates);
+      setStatusMsg(
+        `Auto-cascaded start & end times for ${count} visible slot${
+          count === 1 ? "" : "s"
+        } starting ${cascadeStart}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to auto-cascade schedule times.");
+    } finally {
+      setCascading(false);
+    }
+  };
+
+  const handleDuplicateSlot = async (slot) => {
+    setErrorMsg("");
+    setStatusMsg("");
+    const nextOrder = Math.max(
+      schedules.length + 1,
+      Number(slot.orderNumber ?? slot.sortOrder ?? 0) + 1,
+    );
+    try {
+      await saveScheduleItem(
+        activeFestival,
+        "",
+        {
+          ...slot,
+          id: "",
+          programName: `${slot.programName} (Copy)`,
+          status: "scheduled",
+          orderNumber: nextOrder,
+          sortOrder: nextOrder,
+        },
+        true,
+      );
+      setStatusMsg(`Duplicated slot "${slot.programName}".`);
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to duplicate schedule slot.");
+    }
+  };
+
+  const handleSetLiveSlot = async (slot) => {
+    if (!slot || slot.status === "live") return;
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const sameVenueLive = schedules.filter(
+        (other) =>
+          other.id !== slot.id &&
+          other.status === "live" &&
+          String(other.stageName || "").trim().toLowerCase() ===
+            String(slot.stageName || "").trim().toLowerCase(),
+      );
+      await Promise.all([
+        ...sameVenueLive.map((prev) =>
+          saveScheduleItem(
+            activeFestival,
+            prev.id,
+            { ...prev, status: "completed" },
+            false,
+          ),
+        ),
+        saveScheduleItem(
+          activeFestival,
+          slot.id,
+          { ...slot, status: "live" },
+          false,
+        ),
+      ]);
+      setStatusMsg(
+        `"${slot.programName}" is now LIVE on ${slot.stageName || "Stage"}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to set slot live.");
+    }
+  };
+
+  const handleNudgeSlotOrder = async (slot, delta) => {
+    if (reorderingId) return;
+    setReorderingId(slot.id);
+    setErrorMsg("");
+    try {
+      const nextOrder = Math.max(
+        1,
+        Number(slot.orderNumber ?? slot.sortOrder ?? 1) + delta,
+      );
+      await saveScheduleItem(
+        activeFestival,
+        slot.id,
+        { ...slot, orderNumber: nextOrder, sortOrder: nextOrder },
+        false,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to reorder schedule slot.");
+    } finally {
+      setReorderingId("");
     }
   };
 
@@ -324,6 +469,69 @@ export default function ScheduleStagesPage() {
         onDismissError={() => setErrorMsg("")}
         onRetry={refresh}
       />
+
+      {scheduleConflicts.length > 0 && (
+        <LiquidGlassPanel className="rounded-2xl border-amber-500/40 px-4 py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+              <span>
+                <strong className="font-semibold text-[var(--color-sky-950)]">
+                  {scheduleConflicts.length} overlapping student time-slot{" "}
+                  {scheduleConflicts.length === 1 ? "conflict" : "conflicts"} detected
+                </strong>{" "}
+                on the same festival day.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowConflicts((prev) => !prev)}
+              className="rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)]"
+            >
+              {showConflicts ? "Hide Details" : "Inspect Conflicts"}
+            </button>
+          </div>
+
+          {showConflicts && (
+            <div className="border-t border-[var(--color-line)] pt-2.5 space-y-1.5 max-h-48 overflow-y-auto text-xs">
+              {scheduleConflicts.map((c) => {
+                const sharedList = Array.isArray(c.sharedStudents)
+                  ? c.sharedStudents
+                  : [];
+                const firstName = c.programA?.programName || "Slot A";
+                const firstStage = c.programA?.stageName || "Stage";
+                const secondName = c.programB?.programName || "Slot B";
+                const secondStage = c.programB?.stageName || "Stage";
+                return (
+                  <div
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-muted)]/55 px-3 py-2"
+                  >
+                    <span className="font-semibold">
+                      {sharedList.length > 0
+                        ? sharedList
+                            .map((stu) =>
+                              stu.chestNo
+                                ? `#${stu.chestNo} ${stu.name}`
+                                : stu.name,
+                            )
+                            .join(", ")
+                        : "Shared participant"}
+                    </span>
+                    <span className="text-[var(--color-ink-soft)]">
+                      {firstName} ({firstStage}) ⇄ {secondName} ({secondStage}) ·{" "}
+                      <span className="font-mono">
+                        {c.dayLabel}
+                        {c.timeWindow ? ` · ${c.timeWindow}` : ""}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </LiquidGlassPanel>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <LiquidGlassPanel
@@ -460,36 +668,34 @@ export default function ScheduleStagesPage() {
             </div>
           </div>
 
-          {isPrathibothsava && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Start Time
-                </label>
-                <input
-                  value={form.startTime}
-                  onChange={(e) =>
-                    setForm({ ...form, startTime: e.target.value })
-                  }
-                  placeholder="09:30 AM"
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  End Time
-                </label>
-                <input
-                  value={form.endTime}
-                  onChange={(e) =>
-                    setForm({ ...form, endTime: e.target.value })
-                  }
-                  placeholder="10:30 AM"
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-mono"
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Start Time {isPrathibothsava ? "" : "(Optional)"}
+              </label>
+              <input
+                value={form.startTime}
+                onChange={(e) =>
+                  setForm({ ...form, startTime: e.target.value })
+                }
+                placeholder="09:30 AM"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-mono"
+              />
             </div>
-          )}
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                End Time {isPrathibothsava ? "" : "(Optional)"}
+              </label>
+              <input
+                value={form.endTime}
+                onChange={(e) =>
+                  setForm({ ...form, endTime: e.target.value })
+                }
+                placeholder="10:30 AM"
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-mono"
+              />
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -588,12 +794,9 @@ export default function ScheduleStagesPage() {
             </div>
           </div>
 
-          {/* Dynamic Stage Venue Filter Pills */}
-          {uniqueVenues.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--color-line)] px-5 py-2.5 bg-[var(--color-surface-muted)]/30">
-              <span className="text-[11px] font-semibold text-[var(--color-ink-soft)] mr-1">
-                Venues:
-              </span>
+          {/* Sticky Stage Venue Tabs */}
+          {uniqueVenues.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--color-line)] px-5 py-2.5 bg-[var(--color-surface-muted)]/30 sticky top-0 z-10">
               <button
                 type="button"
                 onClick={() => setVenueFilter("all")}
@@ -603,22 +806,82 @@ export default function ScheduleStagesPage() {
                     : "liquid-glass-input text-[var(--color-ink-soft)]"
                 }`}
               >
-                All Venues
+                All Stages ({schedules.length})
               </button>
-              {uniqueVenues.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setVenueFilter(v)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                    venueFilter === v
-                      ? "liquid-glass-pill-active"
-                      : "liquid-glass-input text-[var(--color-ink-soft)]"
-                  }`}
-                >
-                  {v}
-                </button>
-              ))}
+              {uniqueVenues.map((v) => {
+                const count = schedules.filter(
+                  (s) => String(s.stageName || "").trim() === v,
+                ).length;
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setVenueFilter(v)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      venueFilter === v
+                        ? "liquid-glass-pill-active"
+                        : "liquid-glass-input text-[var(--color-ink-soft)]"
+                    }`}
+                  >
+                    {v} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Auto-Cascade Time Engine */}
+          {filteredSchedules.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-line)] px-5 py-2.5 bg-[var(--color-surface-muted)]/20 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-sky-900)]">
+                <Clock className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+                <span>Auto-Cascade Times</span>
+              </span>
+              <input
+                value={cascadeStart}
+                onChange={(e) => setCascadeStart(e.target.value)}
+                aria-label="Cascade start time"
+                placeholder="09:00 AM"
+                className="w-24 rounded-lg liquid-glass-input px-2 py-1 min-h-[30px] text-xs font-mono"
+              />
+              <label className="inline-flex items-center gap-1 text-[var(--color-ink-soft)]">
+                <span>Dur (m)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={240}
+                  value={cascadeDuration}
+                  onChange={(e) =>
+                    setCascadeDuration(Math.max(5, Math.min(240, Number(e.target.value || 30))))
+                  }
+                  className="w-14 rounded-lg liquid-glass-input px-2 py-1 min-h-[30px] text-xs font-mono tabular-nums"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-[var(--color-ink-soft)]">
+                <span>Gap (m)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={cascadeBreak}
+                  onChange={(e) =>
+                    setCascadeBreak(Math.max(0, Math.min(120, Number(e.target.value || 0))))
+                  }
+                  className="w-14 rounded-lg liquid-glass-input px-2 py-1 min-h-[30px] text-xs font-mono tabular-nums"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={cascading}
+                onClick={handleAutoCascadeTimes}
+                className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-3 py-1 min-h-[30px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
+              >
+                <span>
+                  {cascading
+                    ? "Cascading..."
+                    : `Apply to ${filteredSchedules.length} Visible`}
+                </span>
+              </button>
             </div>
           )}
 
@@ -679,12 +942,13 @@ export default function ScheduleStagesPage() {
                           <p className="font-mono font-semibold">
                             {s.eventDate || s.dayLabel || "00/00/0000"}
                           </p>
-                          {isPrathibothsava ? (
+                          {(isPrathibothsava || s.startTime || s.endTime) && (
                             <p className="font-mono text-[var(--color-ink-soft)] tabular-nums">
                               {s.startTime || "—"}
                               {s.endTime ? ` – ${s.endTime}` : ""}
                             </p>
-                          ) : (
+                          )}
+                          {!isPrathibothsava && (
                             <p className="font-mono font-bold text-[var(--color-sky-700)]">
                               {stageTypeLabel === "Stage"
                                 ? `${orderLabel} on Stage`
@@ -742,6 +1006,38 @@ export default function ScheduleStagesPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {s.status !== "live" && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetLiveSlot(s)}
+                                title={`Set ${s.programName} Live now on ${s.stageName}`}
+                                aria-label={`Go Live for ${s.programName}`}
+                                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2 py-1 text-[11px] font-semibold text-[#16A34A] hover:border-[#16A34A]"
+                              >
+                                <Radio className="h-3 w-3" />
+                                <span className="hidden xl:inline">Live</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={reorderingId === s.id}
+                              onClick={() => handleNudgeSlotOrder(s, -1)}
+                              aria-label={`Move ${s.programName} earlier`}
+                              title="Move order earlier"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-45"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reorderingId === s.id}
+                              onClick={() => handleNudgeSlotOrder(s, 1)}
+                              aria-label={`Move ${s.programName} later`}
+                              title="Move order later"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] disabled:opacity-45"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
                             {!s.isBreak && s.programId && s.programId !== "break" && (
                               <>
                                 <Link
@@ -762,6 +1058,15 @@ export default function ScheduleStagesPage() {
                                 </Link>
                               </>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateSlot(s)}
+                              aria-label={`Duplicate ${s.programName}`}
+                              title="Duplicate Slot"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => {

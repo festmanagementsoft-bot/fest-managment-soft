@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,6 +13,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -32,12 +34,15 @@ import {
   CLASS_OPTIONS,
   autoAlignStudentsChestNumbers,
   bulkCreateStudents,
+  bulkDeleteStudents,
+  bulkUpdateStudentsGroup,
   computeAlignedChestNumber,
   deleteStudent,
   getCategorySeriesBase,
   reorderStudentInGroup,
   saveStudent,
   sortStudentsZoneClassOrder,
+  syncAllStudentReferencesAcrossFestival,
 } from "../../lib/festivalService.js";
 import {
   buildStudentParticipationIndex,
@@ -79,11 +84,12 @@ export default function StudentsPortalPage() {
     refresh,
   } = useAdminFestivalData();
 
+  const [searchParams] = useSearchParams();
   const isPrathibothsava = activeFestival === "prathibothsava";
   const [form, setForm] = useState(EMPTY_STUDENT);
   const [editing, setEditing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [teamFilter, setTeamFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
+  const [teamFilter, setTeamFilter] = useState(() => searchParams.get("teamId") || "all");
   const [catFilter, setCatFilter] = useState("all");
   const [classFilter, setClassFilter] = useState("all");
   const [genderFilter, setGenderFilter] = useState("all");
@@ -98,6 +104,11 @@ export default function StudentsPortalPage() {
   const [importing, setImporting] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [batchTeamId, setBatchTeamId] = useState("");
+  const [batchCategoryId, setBatchCategoryId] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [syncingRefs, setSyncingRefs] = useState(false);
   const fileInputRef = useRef(null);
 
   // Quick Paste Enroll modal state
@@ -110,10 +121,17 @@ export default function StudentsPortalPage() {
   const [pasteBusy, setPasteBusy] = useState(false);
 
   useEffect(() => {
+    const q = searchParams.get("q");
+    const tid = searchParams.get("teamId");
+    if (q) setSearchQuery(q);
+    if (tid) setTeamFilter(tid);
+  }, [searchParams]);
+
+  useEffect(() => {
     setForm(EMPTY_STUDENT);
     setEditing(false);
-    setSearchQuery("");
-    setTeamFilter("all");
+    setSearchQuery(searchParams.get("q") || "");
+    setTeamFilter(searchParams.get("teamId") || "all");
     setCatFilter("all");
     setClassFilter("all");
     setGenderFilter("all");
@@ -128,9 +146,12 @@ export default function StudentsPortalPage() {
     setPasteClass("Class 1");
     setPasteGender(activeFestival === "prathibothsava" ? "Boys" : "Boys");
     setPasteText("");
+    setSelectedIds([]);
+    setBatchTeamId("");
+    setBatchCategoryId("");
     setStatusMsg("");
     setErrorMsg("");
-  }, [activeFestival]);
+  }, [activeFestival, searchParams]);
 
   const seriesSummary = useMemo(
     () => zonesList.map((z, i) => `${z}: ${(i + 1) * 100}s`).join(" · "),
@@ -353,6 +374,16 @@ export default function StudentsPortalPage() {
         setStatusMsg(
           `Deleted student "${confirmState.name}" and cleaned linked entries.`,
         );
+      } else if (confirmState.type === "bulkDelete") {
+        const count = await bulkDeleteStudents(activeFestival, confirmState.ids || []);
+        setSelectedIds([]);
+        if (editing && (confirmState.ids || []).includes(form.id)) {
+          setForm(EMPTY_STUDENT);
+          setEditing(false);
+        }
+        setStatusMsg(
+          `Deleted ${count} selected student${count === 1 ? "" : "s"} and cleaned linked registrations & draft marks.`,
+        );
       } else if (confirmState.type === "alignAll") {
         setAligning(true);
         const updatedCount = await autoAlignStudentsChestNumbers(
@@ -374,6 +405,52 @@ export default function StudentsPortalPage() {
     } finally {
       setAligning(false);
       setConfirmBusy(false);
+    }
+  };
+
+  const handleBatchUpdateGroup = async () => {
+    if (batchBusy || selectedIds.length === 0 || (!batchTeamId && !batchCategoryId)) {
+      return;
+    }
+    setBatchBusy(true);
+    setStatusMsg("");
+    setErrorMsg("");
+    try {
+      const updated = await bulkUpdateStudentsGroup(activeFestival, selectedIds, {
+        teamId: batchTeamId,
+        categoryId: batchCategoryId,
+      });
+      setSelectedIds([]);
+      setBatchTeamId("");
+      setBatchCategoryId("");
+      setStatusMsg(
+        `Updated Team/Zone for ${updated} student${updated === 1 ? "" : "s"}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to batch update selected students.");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleSyncReferences = async () => {
+    if (syncingRefs) return;
+    setSyncingRefs(true);
+    setStatusMsg("");
+    setErrorMsg("");
+    try {
+      const stats = await syncAllStudentReferencesAcrossFestival(activeFestival);
+      setStatusMsg(
+        `Synced ${stats.updatedRegistrations} registration${
+          stats.updatedRegistrations === 1 ? "" : "s"
+        } and ${stats.updatedResults} result${
+          stats.updatedResults === 1 ? "" : "s"
+        } across this edition.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to sync references.");
+    } finally {
+      setSyncingRefs(false);
     }
   };
 
@@ -564,6 +641,15 @@ export default function StudentsPortalPage() {
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Import Excel</span>
+          </button>
+          <button
+            type="button"
+            disabled={students.length === 0 || syncingRefs}
+            onClick={handleSyncReferences}
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[38px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-[var(--color-sky-700)] ${syncingRefs ? "animate-spin" : ""}`} />
+            <span>{syncingRefs ? "Syncing..." : "Sync Entries & Results"}</span>
           </button>
           <button
             type="button"
@@ -1142,6 +1228,77 @@ export default function StudentsPortalPage() {
             </div>
           </div>
 
+          {selectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-line)] bg-[var(--color-sky-700)]/10 px-5 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-[var(--color-sky-900)] tabular-nums">
+                  {selectedIds.length} Selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={batchTeamId}
+                  onChange={(e) => setBatchTeamId(e.target.value)}
+                  aria-label="Batch assign team"
+                  className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-xs"
+                >
+                  <option value="">Change Team (Keep)</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={batchCategoryId}
+                  onChange={(e) => setBatchCategoryId(e.target.value)}
+                  aria-label="Batch assign zone"
+                  className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-xs"
+                >
+                  <option value="">Change Zone (Keep)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={batchBusy || (!batchTeamId && !batchCategoryId)}
+                  onClick={handleBatchUpdateGroup}
+                  className="rounded-lg liquid-glass-pill-active px-3 py-1.5 min-h-[32px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {batchBusy ? "Applying..." : "Apply Group"}
+                </button>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() =>
+                    setConfirmState({
+                      type: "bulkDelete",
+                      ids: selectedIds,
+                      title: `Delete ${selectedIds.length} Selected Students?`,
+                      message: `All ${selectedIds.length} selected students and their linked program entries & draft marks will be permanently removed from this edition.`,
+                      confirmLabel: `Delete ${selectedIds.length} Students`,
+                      variant: "danger",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[32px] text-xs font-semibold text-[var(--color-rose-700)] hover:border-[var(--color-rose-500)] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Selected</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {filteredStudents.length === 0 ? (
             <EmptyState
               icon={Users}
@@ -1173,6 +1330,29 @@ export default function StudentsPortalPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
                   <tr>
+                    <th className="w-10 pl-4 pr-2 py-2.5">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all filtered students"
+                        checked={
+                          filteredStudents.length > 0 &&
+                          filteredStudents.every((s) => selectedIds.includes(s.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds((prev) =>
+                              Array.from(
+                                new Set([...prev, ...filteredStudents.map((s) => s.id)]),
+                              ),
+                            );
+                          } else {
+                            const visibleSet = new Set(filteredStudents.map((s) => s.id));
+                            setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
+                      />
+                    </th>
                     <th className="px-4 py-2.5">Chest No</th>
                     <th className="px-4 py-2.5">Name</th>
                     <th className="px-4 py-2.5">Team</th>
@@ -1189,11 +1369,31 @@ export default function StudentsPortalPage() {
                       canDown: false,
                     };
                     const loadCount = participationIndex.get(s.id)?.totalCount || 0;
+                    const isSelected = selectedIds.includes(s.id);
                     return (
                       <tr
                         key={s.id}
-                        className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                        className={`transition-colors ${
+                          isSelected
+                            ? "bg-[var(--color-sky-700)]/[0.08]"
+                            : "hover:bg-[var(--color-surface-muted)]/60"
+                        }`}
                       >
+                        <td className="pl-4 pr-2 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${s.name}`}
+                            checked={isSelected}
+                            onChange={(e) => {
+                              setSelectedIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, s.id]
+                                  : prev.filter((id) => id !== s.id),
+                              );
+                            }}
+                            className="h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
+                          />
+                        </td>
                         <td className="px-4 py-2.5 font-mono text-xs font-bold tabular-nums">
                           {s.chestNo}
                         </td>

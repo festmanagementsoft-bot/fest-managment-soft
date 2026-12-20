@@ -16,6 +16,20 @@ import {
   exportFinanceLedgerPdf,
   exportRowsToExcel,
 } from "../../lib/festivalExports.js";
+import { computeFinanceCategoryBreakdown } from "../../lib/meladAdminAnalytics.ts";
+
+const FINANCE_CATEGORY_PRESETS = [
+  "Stage & Sound",
+  "Prizes & Trophies",
+  "Food & Refreshments",
+  "Printing & Certificates",
+  "Venue & Seating",
+  "Sponsorship",
+  "Collection",
+  "Registration",
+  "Donation",
+  "Other",
+];
 
 const EMPTY_RECORD = {
   id: "",
@@ -38,6 +52,7 @@ export default function FinanceLedgerPage() {
   const [form, setForm] = useState(EMPTY_RECORD);
   const [editing, setEditing] = useState(false);
   const [typeFilter, setTypeFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [saving, setSaving] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -48,26 +63,37 @@ export default function FinanceLedgerPage() {
     setForm(EMPTY_RECORD);
     setEditing(false);
     setTypeFilter("all");
+    setCategoryFilter("all");
     setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
   }, [activeFestival]);
 
-  const summary = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    records.forEach((r) => {
-      const amt = Number(r.amount || 0);
-      if (r.type === "income") income += amt;
-      else expense += amt;
-    });
-    return { income, expense, balance: income - expense };
-  }, [records]);
+  const categoryBreakdown = useMemo(
+    () => computeFinanceCategoryBreakdown(records),
+    [records],
+  );
+
+  const summary = useMemo(
+    () => ({
+      income: categoryBreakdown.totalIncome,
+      expense: categoryBreakdown.totalExpense,
+      balance: categoryBreakdown.balance,
+      netMarginPct: categoryBreakdown.netMarginPct,
+    }),
+    [categoryBreakdown],
+  );
 
   const filteredRecords = useMemo(() => {
-    if (typeFilter === "all") return records;
-    return records.filter((r) => r.type === typeFilter);
-  }, [records, typeFilter]);
+    return records.filter((r) => {
+      if (typeFilter !== "all" && r.type !== typeFilter) return false;
+      if (categoryFilter !== "all") {
+        const cat = String(r.category || "Other").trim() || "Other";
+        if (cat !== categoryFilter) return false;
+      }
+      return true;
+    });
+  }, [records, typeFilter, categoryFilter]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -213,9 +239,137 @@ export default function FinanceLedgerPage() {
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums">
               {summary.balance.toLocaleString()}
             </p>
+            <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)] tabular-nums">
+              {summary.income > 0
+                ? `Net Margin: ${summary.netMarginPct}%`
+                : "Log income to compute margin"}
+            </p>
           </div>
         </div>
       </LiquidGlassPanel>
+
+      {/* Income & Expense Category Breakdown */}
+      {records.length > 0 && (
+        <LiquidGlassPanel className="rounded-2xl overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3">
+            <h3 className="text-xs font-bold text-[var(--color-sky-950)]">
+              Category Breakdown (Click any category to filter)
+            </h3>
+            {categoryFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => setCategoryFilter("all")}
+                className="rounded-lg liquid-glass-pill-active px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
+              >
+                Filter: {categoryFilter} ×
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--color-line)]">
+            <div className="p-5 space-y-2.5">
+              <p className="text-xs font-semibold text-[#16A34A]">
+                Income Sources ({categoryBreakdown.incomeCategories.length})
+              </p>
+              {categoryBreakdown.incomeCategories.length === 0 ? (
+                <p className="text-xs text-[var(--color-ink-soft)]">
+                  No income entries recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {categoryBreakdown.incomeCategories.map((row) => {
+                    const active = categoryFilter === row.category;
+                    return (
+                      <button
+                        key={row.category}
+                        type="button"
+                        onClick={() =>
+                          setCategoryFilter((prev) =>
+                            prev === row.category ? "all" : row.category,
+                          )
+                        }
+                        className={`w-full text-left rounded-xl px-3 py-2 border transition-colors ${
+                          active
+                            ? "border-[#16A34A] bg-emerald-500/10"
+                            : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/35 hover:bg-[var(--color-surface-muted)]/70"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold truncate">
+                            {row.category}{" "}
+                            <span className="font-normal text-[var(--color-ink-soft)]">
+                              ({row.count})
+                            </span>
+                          </span>
+                          <span className="font-mono font-bold text-[#16A34A] tabular-nums shrink-0">
+                            {row.amount.toLocaleString()} · {row.pct}%
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 w-full rounded-sm bg-[var(--color-line)] overflow-hidden">
+                          <div
+                            className="h-full rounded-sm bg-[#16A34A]"
+                            style={{ width: `${row.pct}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="p-5 space-y-2.5">
+              <p className="text-xs font-semibold text-[var(--color-rose-700)]">
+                Expense Allocation ({categoryBreakdown.expenseCategories.length})
+              </p>
+              {categoryBreakdown.expenseCategories.length === 0 ? (
+                <p className="text-xs text-[var(--color-ink-soft)]">
+                  No expense entries recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {categoryBreakdown.expenseCategories.map((row) => {
+                    const active = categoryFilter === row.category;
+                    return (
+                      <button
+                        key={row.category}
+                        type="button"
+                        onClick={() =>
+                          setCategoryFilter((prev) =>
+                            prev === row.category ? "all" : row.category,
+                          )
+                        }
+                        className={`w-full text-left rounded-xl px-3 py-2 border transition-colors ${
+                          active
+                            ? "border-[var(--color-rose-700)] bg-rose-500/10"
+                            : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/35 hover:bg-[var(--color-surface-muted)]/70"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold truncate">
+                            {row.category}{" "}
+                            <span className="font-normal text-[var(--color-ink-soft)]">
+                              ({row.count})
+                            </span>
+                          </span>
+                          <span className="font-mono font-bold text-[var(--color-rose-700)] tabular-nums shrink-0">
+                            {row.amount.toLocaleString()} · {row.pct}%
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 w-full rounded-sm bg-[var(--color-line)] overflow-hidden">
+                          <div
+                            className="h-full rounded-sm bg-[var(--color-rose-700)]"
+                            style={{ width: `${row.pct}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </LiquidGlassPanel>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <LiquidGlassPanel
@@ -275,10 +429,16 @@ export default function FinanceLedgerPage() {
               </label>
               <input
                 required
+                list="finance-category-presets"
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs"
               />
+              <datalist id="finance-category-presets">
+                {FINANCE_CATEGORY_PRESETS.map((preset) => (
+                  <option key={preset} value={preset} />
+                ))}
+              </datalist>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
@@ -365,16 +525,25 @@ export default function FinanceLedgerPage() {
               title={
                 records.length === 0
                   ? "No financial entries logged yet"
-                  : `No ${typeFilter} transactions logged`
+                  : "No matching transactions"
               }
               description={
                 records.length === 0
                   ? "Record an income or expense entry on the left to start tracking the festival budget."
-                  : "Switch back to All transactions to see the complete ledger."
+                  : "Reset type or category filters to inspect the complete ledger."
               }
-              actionLabel={typeFilter !== "all" ? "Show All Transactions" : ""}
+              actionLabel={
+                typeFilter !== "all" || categoryFilter !== "all"
+                  ? "Show All Transactions"
+                  : ""
+              }
               onAction={
-                typeFilter !== "all" ? () => setTypeFilter("all") : undefined
+                typeFilter !== "all" || categoryFilter !== "all"
+                  ? () => {
+                      setTypeFilter("all");
+                      setCategoryFilter("all");
+                    }
+                  : undefined
               }
             />
           ) : (

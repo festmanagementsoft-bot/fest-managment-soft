@@ -537,7 +537,6 @@ svg {
     border-color 150ms ease,
     background-color 150ms ease,
     box-shadow 150ms ease,
-    color 150ms ease,
     transform 160ms cubic-bezier(0.22, 1.35, 0.36, 1);
 }
 

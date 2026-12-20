@@ -14,9 +14,11 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
+  Users,
 } from "lucide-react";
 import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
@@ -35,6 +37,7 @@ import {
   resolveFestivalZones,
   saveLogo,
   saveSettings,
+  syncAllStudentReferencesAcrossFestival,
 } from "../../lib/festivalService.js";
 import { safeImageSource } from "../../lib/securityFirewall.js";
 import { dispatchLoadingEffectReplay } from "../../lib/entranceSequence.ts";
@@ -101,6 +104,7 @@ export default function InstitutionSettingsPage() {
   const [extraLogoBusy, setExtraLogoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
+  const [syncingRefs, setSyncingRefs] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
@@ -303,6 +307,27 @@ export default function InstitutionSettingsPage() {
   };
 
   const handleSubmit = (e) => handleSaveSettingsOnly(e, false);
+
+  const handleSyncReferences = async () => {
+    if (syncingRefs) return;
+    setSyncingRefs(true);
+    setSavedMsg("");
+    setErrorMsg("");
+    try {
+      const stats = await syncAllStudentReferencesAcrossFestival(activeFestival);
+      setSavedMsg(
+        `Synced ${stats.updatedRegistrations} registration${
+          stats.updatedRegistrations === 1 ? "" : "s"
+        } and ${stats.updatedResults} result${
+          stats.updatedResults === 1 ? "" : "s"
+        } from the live Students & Teams directory.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to sync student & result references.");
+    } finally {
+      setSyncingRefs(false);
+    }
+  };
 
   const runConfirmedAction = async () => {
     if (!confirmState) return;
@@ -1095,6 +1120,161 @@ export default function InstitutionSettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-2">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-bold">
+                <SlidersHorizontal className="h-4 w-4 text-[var(--color-sky-700)]" />
+                <span>Student Participation Limits Engine</span>
+              </h3>
+              <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
+                Set per-student maximum entry limits across Stage Individual, Off-Stage Individual, General, and Group events (0 = Unlimited).
+              </p>
+            </div>
+          </div>
+
+          {(() => {
+            const pLimits = form.participationLimits || {
+              enabled: false,
+              defaults: {
+                stageIndividual: 0,
+                offStageIndividual: 0,
+                generalPrograms: 0,
+                groupPrograms: 0,
+              },
+            };
+            const defaults = pLimits.defaults || {};
+            const updateLimitField = (field, raw) => {
+              const val = Math.max(0, Math.min(50, Math.floor(Number(raw || 0))));
+              setForm({
+                ...form,
+                participationLimits: {
+                  enabled: Boolean(pLimits.enabled),
+                  defaults: {
+                    stageIndividual: Number(defaults.stageIndividual || 0),
+                    offStageIndividual: Number(defaults.offStageIndividual || 0),
+                    generalPrograms: Number(defaults.generalPrograms || 0),
+                    groupPrograms: Number(defaults.groupPrograms || 0),
+                    [field]: val,
+                  },
+                },
+              });
+            };
+            return (
+              <>
+                <label className="flex items-start gap-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/55 p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(pLimits.enabled)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        participationLimits: {
+                          enabled: e.target.checked,
+                          defaults: {
+                            stageIndividual: Number(defaults.stageIndividual || 0),
+                            offStageIndividual: Number(defaults.offStageIndividual || 0),
+                            generalPrograms: Number(defaults.generalPrograms || 0),
+                            groupPrograms: Number(defaults.groupPrograms || 0),
+                          },
+                        },
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
+                  />
+                  <div>
+                    <span className="block text-xs font-semibold text-[var(--color-ink)]">
+                      Enforce Student Participation Limits during Entry Registration
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--color-ink-soft)]">
+                      When enabled, Programs &amp; Entries shows live student quota pills (e.g. Stg 2/2) and blocks excess registrations unless Admin Override is toggled.
+                    </span>
+                  </div>
+                </label>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label
+                      htmlFor="limit-stage-ind"
+                      className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                    >
+                      Stage Individual
+                    </label>
+                    <input
+                      id="limit-stage-ind"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={Number(defaults.stageIndividual ?? 0)}
+                      onChange={(e) =>
+                        updateLimitField("stageIndividual", e.target.value)
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="limit-offstage-ind"
+                      className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                    >
+                      Off-Stage Indiv.
+                    </label>
+                    <input
+                      id="limit-offstage-ind"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={Number(defaults.offStageIndividual ?? 0)}
+                      onChange={(e) =>
+                        updateLimitField("offStageIndividual", e.target.value)
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="limit-general-prog"
+                      className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                    >
+                      General Items
+                    </label>
+                    <input
+                      id="limit-general-prog"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={Number(defaults.generalPrograms ?? 0)}
+                      onChange={(e) =>
+                        updateLimitField("generalPrograms", e.target.value)
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="limit-group-prog"
+                      className="block text-xs font-semibold text-[var(--color-ink-soft)]"
+                    >
+                      Group Items
+                    </label>
+                    <input
+                      id="limit-group-prog"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={Number(defaults.groupPrograms ?? 0)}
+                      onChange={(e) =>
+                        updateLimitField("groupPrograms", e.target.value)
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded-lg liquid-glass-input px-3 py-2 text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+        </LiquidGlassPanel>
+
+        <LiquidGlassPanel className="rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold">
                 <Sparkles className="h-4 w-4 text-[var(--color-sky-700)]" />
                 <span>Loading Effect &amp; Admin Login Entrance</span>
               </h3>
@@ -1216,6 +1396,18 @@ export default function InstitutionSettingsPage() {
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={saving || recalculating || syncingRefs}
+            onClick={handleSyncReferences}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg liquid-glass-input px-4 py-2.5 text-sm font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-60 whitespace-nowrap"
+          >
+            <Users className={`h-4 w-4 text-[var(--color-sky-700)] ${syncingRefs ? "animate-pulse" : ""}`} />
+            <span>
+              {syncingRefs ? "Syncing Directory..." : "Sync Student & Result References"}
+            </span>
+          </button>
 
           {isDirty && (
             <button

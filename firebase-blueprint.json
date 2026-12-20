@@ -48,6 +48,21 @@
         "loadingEffectOnAdminLogin": { "type": "boolean" },
         "loadingEffectBlur": { "type": "number" },
         "loadingEffectDurationMs": { "type": "number" },
+        "participationLimits": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "defaults": {
+              "type": "object",
+              "properties": {
+                "stageIndividual": { "type": "number" },
+                "offStageIndividual": { "type": "number" },
+                "generalPrograms": { "type": "number" },
+                "groupPrograms": { "type": "number" }
+              }
+            }
+          }
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["instituteName", "festivalTitle", "academicYear", "firstPlacePoints", "secondPlacePoints", "thirdPlacePoints", "updatedAt"]
@@ -191,6 +206,7 @@
         "chestNumbers": { "type": "array" },
         "entryLabel": { "type": "string", "maxLength": 140 },
         "codeLetter": { "type": "string", "maxLength": 16 },
+        "greenRoomStatus": { "type": "string", "enum": ["registered", "reported", "absent"] },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -207,6 +223,7 @@
         "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "codeLetter": { "type": "string", "maxLength": 16 },
         "score": { "type": "number" },
+        "judgeScores": { "type": "array" },
         "grade": { "type": "string", "enum": ["A+", "A", "B", "C", "None"] },
         "rank": { "type": "number" },
         "points": { "type": "number" },
@@ -300,6 +317,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "body", "category", "pinned", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Judge": {
+      "title": "Judge",
+      "description": "Evaluation judge or panel member with assigned festival programs.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 24 },
+        "specialty": { "type": "string", "maxLength": 160 },
+        "assignedProgramIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "assignedProgramIds", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -362,6 +394,10 @@
     "/festivals/{festivalId}/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/Announcement" },
       "description": "Isolated public announcements and notices per festival edition."
+    },
+    "/festivals/{festivalId}/judges/{judgeId}": {
+      "schema": { "$ref": "#/entities/Judge" },
+      "description": "Isolated judges panel and program assignments per festival edition."
     }
   }
 }

@@ -17,6 +17,7 @@ import {
 const PublicResultsPage = lazy(loadPublicResults);
 const PublicSchedulePage = lazy(loadPublicSchedule);
 const PublicAnnouncementsPage = lazy(loadPublicAnnouncements);
+const LiveDisplayPage = lazy(() => import("./pages/LiveDisplayPage.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const PortalLayout = lazy(() => import("./pages/admin/PortalLayout.jsx"));
 const OverviewPage = lazy(() => import("./pages/admin/OverviewPage.jsx"));
@@ -35,9 +36,18 @@ const ScheduleStagesPage = lazy(() =>
 const AnnouncementsAdminPage = lazy(() =>
   import("./pages/admin/AnnouncementsAdminPage.jsx"),
 );
+const JudgesAdminPage = lazy(() =>
+  import("./pages/admin/JudgesAdminPage.jsx"),
+);
 const MarkEntryPage = lazy(() => import("./pages/admin/MarkEntryPage.jsx"));
 const ResultsCertificatesPage = lazy(() =>
   import("./pages/admin/ResultsCertificatesPage.jsx"),
+);
+const TopScorersPage = lazy(() =>
+  import("./pages/admin/TopScorersPage.jsx"),
+);
+const ExportsHubPage = lazy(() =>
+  import("./pages/admin/ExportsHubPage.jsx"),
 );
 const FinanceLedgerPage = lazy(() =>
   import("./pages/admin/FinanceLedgerPage.jsx"),
@@ -108,6 +118,9 @@ export default function App() {
               <Route path="/announcements" element={<PublicAnnouncementsPage />} />
             </Route>
 
+            {/* Fullscreen auditorium projector live display */}
+            <Route path="/live-display" element={<LiveDisplayPage />} />
+
             {/* Dedicated secret URL for Super Admin Login */}
             <Route path="/authorized-by-me/pages/admin" element={<LoginPage />} />
 
@@ -127,8 +140,11 @@ export default function App() {
               <Route path="programs" element={<ProgramsEntriesPage />} />
               <Route path="schedule" element={<ScheduleStagesPage />} />
               <Route path="announcements" element={<AnnouncementsAdminPage />} />
+              <Route path="judges" element={<JudgesAdminPage />} />
               <Route path="mark-entry" element={<MarkEntryPage />} />
               <Route path="results" element={<ResultsCertificatesPage />} />
+              <Route path="top-scorers" element={<TopScorersPage />} />
+              <Route path="exports" element={<ExportsHubPage />} />
               <Route path="finance" element={<FinanceLedgerPage />} />
               <Route path="access" element={<CommitteeAccessPage />} />
               <Route path="security" element={<SecurityMonitorPage />} />

@@ -13,8 +13,10 @@ import {
   ExternalLink,
   FileText,
   Layers,
+  Monitor,
   PieChart,
   Trophy,
+  UserCheck,
 } from "lucide-react";
 import { LiquidGlassPanel, ProgressRing } from "../../components/LiquidGlass.jsx";
 import { LogoStrip } from "../../components/PublicIdentityHeader.jsx";
@@ -59,6 +61,7 @@ export default function OverviewPage() {
     markEntries,
     results,
     publishedResults,
+    judges,
     leaderboard,
     allScorers,
     zonesList,
@@ -198,6 +201,17 @@ export default function OverviewPage() {
     if (!programs.length) return 0;
     return Math.min(100, Math.round((publishedResults.length / programs.length) * 100));
   }, [programs.length, publishedResults.length]);
+
+  const telemetrySplits = useMemo(() => {
+    const boys = students.filter((s) => s.gender !== "Girls").length;
+    const girls = students.filter((s) => s.gender === "Girls").length;
+    const getStageZone = (p) =>
+      p.stageZone || (p.isStageItem === false ? "Off Stage" : "Stage");
+    const stagePrograms = programs.filter((p) => getStageZone(p) !== "Off Stage").length;
+    const offStagePrograms = programs.filter((p) => getStageZone(p) === "Off Stage").length;
+    const activeJudges = judges.filter((j) => j.status !== "disabled").length;
+    return { boys, girls, stagePrograms, offStagePrograms, activeJudges };
+  }, [students, programs, judges]);
 
   const editionLabel =
     FESTIVAL_EDITIONS[activeFestival]?.label || activeFestival;
@@ -421,15 +435,18 @@ export default function OverviewPage() {
         onRetry={refresh}
       />
 
-      {/* Unified Executive Telemetry Strip (5 KPI columns) */}
+      {/* Unified Executive Telemetry Strip (6 KPI columns matching Melad + Splits) */}
       <LiquidGlassPanel className="rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
           <div className="p-4 sm:p-5 border-b border-r border-[var(--color-line)] lg:border-b-0">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
               Competing Teams
             </p>
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
               {teams.length}
+            </p>
+            <p className="mt-0.5 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              {zonesList.length} zones
             </p>
           </div>
           <div className="p-4 sm:p-5 border-b border-[var(--color-line)] sm:border-r lg:border-b-0">
@@ -439,6 +456,12 @@ export default function OverviewPage() {
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
               {students.length}
             </p>
+            <p className="mt-0.5 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              B: {telemetrySplits.boys}
+              {activeFestival !== "prathibothsava"
+                ? ` · G: ${telemetrySplits.girls}`
+                : ""}
+            </p>
           </div>
           <div className="p-4 sm:p-5 border-b border-r border-[var(--color-line)] sm:border-r-0 lg:border-b-0 lg:border-r">
             <p className="text-xs font-medium text-[var(--color-ink-soft)]">
@@ -446,6 +469,9 @@ export default function OverviewPage() {
             </p>
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
               {programs.length}
+            </p>
+            <p className="mt-0.5 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              Stg {telemetrySplits.stagePrograms} · Off {telemetrySplits.offStagePrograms}
             </p>
           </div>
           <div className="p-4 sm:p-5 border-b border-[var(--color-line)] sm:border-b-0 sm:border-r">
@@ -455,20 +481,108 @@ export default function OverviewPage() {
             <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
               {registrations.length}
             </p>
+            <p className="mt-0.5 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              {schedules.length} timed slots
+            </p>
           </div>
-          <div className="col-span-2 sm:col-span-2 lg:col-span-1 p-4 sm:p-5 flex items-center justify-between gap-3">
+          <Link
+            to="/admin/judges"
+            className="p-4 sm:p-5 border-b border-r border-[var(--color-line)] sm:border-b-0 lg:border-r hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+          >
+            <p className="text-xs font-medium text-[var(--color-ink-soft)] flex items-center gap-1">
+              <UserCheck className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+              <span>Judges</span>
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-950)]">
+              {telemetrySplits.activeJudges}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--color-sky-700)] font-semibold">
+              Manage Panel →
+            </p>
+          </Link>
+          <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-[var(--color-ink-soft)]">
-                Published Results
+                Published
               </p>
               <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[var(--color-sky-700)]">
                 {publishedResults.length}
               </p>
+              <p className="mt-0.5 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+                of {programs.length}
+              </p>
             </div>
-            <ProgressRing value={completionPct} size={48} strokeWidth={4.5} />
+            <ProgressRing value={completionPct} size={46} strokeWidth={4.5} />
           </div>
         </div>
       </LiquidGlassPanel>
+
+      {/* Melad Portal Launchers Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link
+          to="/live-display"
+          className="liquid-glass rounded-xl px-4 py-3 flex items-center justify-between gap-3 hover:border-[var(--color-sky-700)] transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[var(--color-sky-950)] flex items-center gap-1.5">
+              <Monitor className="h-3.5 w-3.5 text-[#16A34A]" />
+              <span>Live Auditorium Display</span>
+            </p>
+            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              Auto-cycling projector leaderboard &amp; live stage screen
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+        </Link>
+
+        <Link
+          to="/admin/top-scorers"
+          className="liquid-glass rounded-xl px-4 py-3 flex items-center justify-between gap-3 hover:border-[var(--color-sky-700)] transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[var(--color-sky-950)] flex items-center gap-1.5">
+              <Trophy className="h-3.5 w-3.5 text-amber-500" />
+              <span>Top Scorers &amp; Star/Pen</span>
+            </p>
+            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              Individual champions, Vocal &amp; Pen awards, Boy/Girl leaders
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+        </Link>
+
+        <Link
+          to="/admin/exports"
+          className="liquid-glass rounded-xl px-4 py-3 flex items-center justify-between gap-3 hover:border-[var(--color-sky-700)] transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[var(--color-sky-950)] flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+              <span>Exports &amp; Print Center</span>
+            </p>
+            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              Chest cards, call sheets, judge packets, certificates &amp; Excel
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+        </Link>
+
+        <Link
+          to="/results"
+          className="liquid-glass rounded-xl px-4 py-3 flex items-center justify-between gap-3 hover:border-[var(--color-sky-700)] transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[var(--color-sky-950)] flex items-center gap-1.5">
+              <ExternalLink className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+              <span>Public Results Portal</span>
+            </p>
+            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              Verify live results as parents, students &amp; teams see them
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+        </Link>
+      </div>
 
       {/* Connected Melad Operational Action Queue */}
       {programs.length > 0 && (

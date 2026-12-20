@@ -67,6 +67,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidParticipationLimits(pl) {
+      return pl is map
+        && pl.keys().hasAll(['enabled', 'defaults'])
+        && pl.keys().hasOnly(['enabled', 'defaults'])
+        && pl.enabled is bool
+        && pl.defaults is map
+        && pl.defaults.keys().hasAll(['stageIndividual', 'offStageIndividual', 'generalPrograms', 'groupPrograms'])
+        && pl.defaults.keys().hasOnly(['stageIndividual', 'offStageIndividual', 'generalPrograms', 'groupPrograms'])
+        && pl.defaults.stageIndividual is number && pl.defaults.stageIndividual >= 0 && pl.defaults.stageIndividual <= 50
+        && pl.defaults.offStageIndividual is number && pl.defaults.offStageIndividual >= 0 && pl.defaults.offStageIndividual <= 50
+        && pl.defaults.generalPrograms is number && pl.defaults.generalPrograms >= 0 && pl.defaults.generalPrograms <= 50
+        && pl.defaults.groupPrograms is number && pl.defaults.groupPrograms >= 0 && pl.defaults.groupPrograms <= 50;
+    }
+
     function isValidSettings(data) {
       return data.keys().hasAll([
           'instituteName', 'festivalTitle', 'academicYear',
@@ -82,6 +96,7 @@ service cloud.firestore {
           'allowPublicResults', 'allowPublicSchedule',
           'awardScopeMode', 'awardSelectedZones', 'zones',
           'loadingEffectEnabled', 'loadingEffectOnAdminLogin', 'loadingEffectBlur', 'loadingEffectDurationMs',
+          'participationLimits',
           'updatedAt'
         ])
         && data.instituteName is string && data.instituteName.size() >= 2 && data.instituteName.size() <= 120
@@ -116,6 +131,7 @@ service cloud.firestore {
         && (!('loadingEffectOnAdminLogin' in data) || data.loadingEffectOnAdminLogin is bool)
         && (!('loadingEffectBlur' in data) || (data.loadingEffectBlur is number && data.loadingEffectBlur >= 0 && data.loadingEffectBlur <= 64))
         && (!('loadingEffectDurationMs' in data) || (data.loadingEffectDurationMs is number && data.loadingEffectDurationMs >= 1000 && data.loadingEffectDurationMs <= 6000))
+        && (!('participationLimits' in data) || isValidParticipationLimits(data.participationLimits))
         && data.updatedAt is timestamp;
     }
 
@@ -231,7 +247,7 @@ service cloud.firestore {
         && data.gender in ['Boys', 'Girls', 'Mixed']
         && (!('stageName' in data) || (data.stageName is string && data.stageName.size() <= 80))
         && (!('scheduledTime' in data) || (data.scheduledTime is string && data.scheduledTime.size() <= 80))
-        && data.maxParticipantsPerTeam is number && data.maxParticipantsPerTeam >= 1 && data.maxParticipantsPerTeam <= 50
+        && data.maxParticipantsPerTeam is number && data.maxParticipantsPerTeam >= 0 && data.maxParticipantsPerTeam <= 500
         && (!('groupSize' in data) || (data.groupSize is number && data.groupSize >= 1 && data.groupSize <= 30))
         && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
         && (!('eligibleZones' in data) || (data.eligibleZones is list && data.eligibleZones.size() <= 20 && (data.eligibleZones.size() == 0 || (data.eligibleZones[0] is string && data.eligibleZones[0].size() >= 1 && data.eligibleZones[0].size() <= 40))))
@@ -243,7 +259,7 @@ service cloud.firestore {
 
     function isValidRegistration(data) {
       return data.keys().hasAll(['programId', 'teamId', 'categoryId', 'studentIds', 'studentNames', 'chestNumbers', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['programId', 'teamId', 'categoryId', 'studentIds', 'studentNames', 'chestNumbers', 'entryLabel', 'codeLetter', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['programId', 'teamId', 'categoryId', 'studentIds', 'studentNames', 'chestNumbers', 'entryLabel', 'codeLetter', 'greenRoomStatus', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.programId)
         && isValidId(data.teamId)
         && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
@@ -252,6 +268,7 @@ service cloud.firestore {
         && data.chestNumbers is list && data.chestNumbers.size() >= 1 && data.chestNumbers.size() <= 20 && data.chestNumbers[0] is string
         && (!('entryLabel' in data) || (data.entryLabel is string && data.entryLabel.size() <= 140))
         && (!('codeLetter' in data) || (data.codeLetter is string && data.codeLetter.size() <= 16))
+        && (!('greenRoomStatus' in data) || data.greenRoomStatus in ['registered', 'reported', 'absent'])
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -259,18 +276,31 @@ service cloud.firestore {
 
     function isValidMarkEntry(data) {
       return data.keys().hasAll(['programId', 'registrationId', 'teamId', 'score', 'grade', 'rank', 'points', 'updatedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['programId', 'registrationId', 'teamId', 'codeLetter', 'score', 'maxMarks', 'grade', 'rank', 'points', 'judgeNote', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['programId', 'registrationId', 'teamId', 'codeLetter', 'score', 'judgeScores', 'maxMarks', 'grade', 'rank', 'points', 'judgeNote', 'updatedBy', 'createdAt', 'updatedAt'])
         && isValidId(data.programId)
         && isValidId(data.registrationId)
         && isValidId(data.teamId)
         && (!('codeLetter' in data) || (data.codeLetter is string && data.codeLetter.size() <= 16))
         && data.score is number && data.score >= 0 && data.score <= 100
+        && (!('judgeScores' in data) || (data.judgeScores is list && data.judgeScores.size() <= 5 && (data.judgeScores.size() == 0 || data.judgeScores[0] is number)))
         && (!('maxMarks' in data) || (data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 100))
-        && data.grade in ['A+', 'A', 'B', 'C', 'None']
+        && data.grade in ['A+', 'A', "B", 'C', 'None']
         && data.rank is number && data.rank >= 0 && data.rank <= 500
         && data.points is number && data.points >= 0 && data.points <= 500
         && (!('judgeNote' in data) || (data.judgeNote is string && data.judgeNote.size() <= 240))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJudge(data) {
+      return data.keys().hasAll(['name', 'status', 'assignedProgramIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'code', 'specialty', 'assignedProgramIds', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('code' in data) || (data.code is string && data.code.size() <= 24))
+        && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 160))
+        && data.assignedProgramIds is list && data.assignedProgramIds.size() <= 250 && (data.assignedProgramIds.size() == 0 || data.assignedProgramIds[0] is string)
+        && data.status in ['active', 'disabled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -669,6 +699,24 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time;
         allow delete: if isValidFestivalId(festivalId) && isValidId(announcementId) && isAdmin();
+      }
+
+      match /judges/{judgeId} {
+        allow get: if isValidFestivalId(festivalId) && isValidId(judgeId) && isAdmin();
+        allow list: if isValidFestivalId(festivalId) && isAdmin();
+        allow create: if isValidFestivalId(festivalId)
+          && isValidId(judgeId)
+          && isAdmin()
+          && isValidJudge(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidFestivalId(festivalId)
+          && isValidId(judgeId)
+          && isAdmin()
+          && isValidJudge(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidFestivalId(festivalId) && isValidId(judgeId) && isAdmin();
       }
     }
   }

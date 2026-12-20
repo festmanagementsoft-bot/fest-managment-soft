@@ -2,7 +2,12 @@ export interface AdminNavItem {
   to: string;
   label: string;
   shortLabel?: string;
-  group: "Start Here" | "Festival Setup (Steps 1–5)" | "Judging & Output (Steps 6–7)" | "Management" | "Public";
+  group:
+    | "Start Here"
+    | "Festival Setup (Steps 1–5)"
+    | "Judging & Output (Steps 6–8)"
+    | "Management"
+    | "Public";
   keywords: string;
   end?: boolean;
   superAdminOnly?: boolean;
@@ -12,10 +17,10 @@ export interface AdminNavItem {
 export const ADMIN_WORKFLOW_ITEMS: readonly AdminNavItem[] = [
   {
     to: "/admin",
-    label: "Dashboard & Guide",
+    label: "Dashboard & Live Hub",
     shortLabel: "Dashboard",
     group: "Start Here",
-    keywords: "overview home summary guide steps",
+    keywords: "overview home summary guide steps analytics",
     end: true,
   },
   {
@@ -28,51 +33,72 @@ export const ADMIN_WORKFLOW_ITEMS: readonly AdminNavItem[] = [
   {
     to: "/admin/teams",
     label: "1. Teams & Categories",
-    shortLabel: "1. Teams",
+    shortLabel: "Teams",
     group: "Festival Setup (Steps 1–5)",
     keywords: "teams zones categories leaders colors",
   },
   {
     to: "/admin/students",
-    label: "2. Students & ID Cards",
-    shortLabel: "2. Students",
+    label: "2. Students & Chest Nos",
+    shortLabel: "Students",
     group: "Festival Setup (Steps 1–5)",
     keywords: "students chest numbers participants id cards excel import",
   },
   {
     to: "/admin/programs",
     label: "3. Programs & Entries",
-    shortLabel: "3. Programs",
+    shortLabel: "Programs",
     group: "Festival Setup (Steps 1–5)",
-    keywords: "programs events registrations entries blind codes judge sheets",
+    keywords: "programs events registrations entries blind codes green room",
   },
   {
     to: "/admin/schedule",
     label: "4. Stage Schedule",
-    shortLabel: "4. Schedule",
+    shortLabel: "Schedule",
     group: "Festival Setup (Steps 1–5)",
-    keywords: "stage offstage timetable timeslots breaks",
+    keywords: "stage offstage timetable timeslots breaks conflicts",
   },
   {
     to: "/admin/announcements",
     label: "5. Public Notices",
-    shortLabel: "5. Notices",
+    shortLabel: "Notices",
     group: "Festival Setup (Steps 1–5)",
     keywords: "notices announcements alerts bulletins",
   },
   {
+    to: "/admin/judges",
+    label: "6. Judges Roster",
+    shortLabel: "Judges",
+    group: "Judging & Output (Steps 6–8)",
+    keywords: "judges panel assignments marksheets scoring",
+  },
+  {
     to: "/admin/mark-entry",
-    label: "6. Enter Marks",
-    shortLabel: "6. Marks",
-    group: "Judging & Output (Steps 6–7)",
-    keywords: "marks judging scores publish ranks grades",
+    label: "7. Mark Entry & Queue",
+    shortLabel: "Marks",
+    group: "Judging & Output (Steps 6–8)",
+    keywords: "marks judging scores publish ranks grades multi judge",
   },
   {
     to: "/admin/results",
-    label: "7. Results & PDFs",
-    shortLabel: "7. Results",
-    group: "Judging & Output (Steps 6–7)",
-    keywords: "results certificates posters pdf archive",
+    label: "8. Results & Certificates",
+    shortLabel: "Results",
+    group: "Judging & Output (Steps 6–8)",
+    keywords: "results certificates posters whatsapp publish archive",
+  },
+  {
+    to: "/admin/top-scorers",
+    label: "Top Scorers & Star/Pen",
+    shortLabel: "Top Scorers",
+    group: "Judging & Output (Steps 6–8)",
+    keywords: "top scorers star pen vocal individual champions awards",
+  },
+  {
+    to: "/admin/exports",
+    label: "Exports & Print Center",
+    shortLabel: "Exports",
+    group: "Judging & Output (Steps 6–8)",
+    keywords: "export pdf excel print chest cards marksheets certificates",
   },
   {
     to: "/admin/finance",
@@ -107,6 +133,26 @@ export const PUBLIC_SHORTCUT_ITEM: AdminNavItem = {
   group: "Public",
   keywords: "public site website scoreboard live standings",
 };
+
+export const LIVE_DISPLAY_SHORTCUT_ITEM: AdminNavItem = {
+  to: "/live-display",
+  label: "Open Live Auditorium Display",
+  shortLabel: "Live Display",
+  group: "Public",
+  keywords: "projector auditorium tv live display stage screen",
+};
+
+export const MOBILE_BOTTOM_NAV_ITEMS: readonly {
+  to: string;
+  label: string;
+  end?: boolean;
+}[] = [
+  { to: "/admin", label: "Home", end: true },
+  { to: "/admin/teams", label: "Teams" },
+  { to: "/admin/students", label: "Students" },
+  { to: "/admin/programs", label: "Programs" },
+  { to: "/admin/mark-entry", label: "Marks" },
+];
 
 export function getVisibleAdminNavItems(isSuperAdmin: boolean): AdminNavItem[] {
   return ADMIN_WORKFLOW_ITEMS.filter(

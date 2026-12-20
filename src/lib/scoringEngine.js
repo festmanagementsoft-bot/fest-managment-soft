@@ -116,6 +116,16 @@ export function formatAwardScopeLabel(
   return "All Zones + General";
 }
 
+export const DEFAULT_PARTICIPATION_LIMITS = Object.freeze({
+  enabled: false,
+  defaults: {
+    stageIndividual: 0,
+    offStageIndividual: 0,
+    generalPrograms: 0,
+    groupPrograms: 0,
+  },
+});
+
 export function getDefaultSettings(festivalId = "jashne_rabeeh") {
   const edition =
     FESTIVAL_EDITIONS[festivalId] || FESTIVAL_EDITIONS.jashne_rabeeh;
@@ -152,6 +162,10 @@ export function getDefaultSettings(festivalId = "jashne_rabeeh") {
     loadingEffectOnAdminLogin: true,
     loadingEffectBlur: 42,
     loadingEffectDurationMs: 3600,
+    participationLimits: {
+      enabled: false,
+      defaults: { ...DEFAULT_PARTICIPATION_LIMITS.defaults },
+    },
   };
 }
 

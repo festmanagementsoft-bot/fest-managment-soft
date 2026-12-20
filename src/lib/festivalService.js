@@ -39,6 +39,7 @@ import {
   ANNOUNCEMENT_CATEGORIES,
   AWARD_SCOPE_MODES,
   CLASS_OPTIONS,
+  DEFAULT_PARTICIPATION_LIMITS,
   DEFAULT_SETTINGS,
   FESTIVAL_EDITIONS,
   LOGO_SHAPES,
@@ -160,6 +161,25 @@ function assertPrimarySuperAdmin(
 // =====================================================
 // SETTINGS (ISOLATED PER FESTIVAL EDITION)
 // =====================================================
+function normalizeParticipationLimits(raw = null) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const d = src.defaults && typeof src.defaults === "object" ? src.defaults : {};
+  const clampLimit = (v) => {
+    const n = Math.floor(Number(v ?? 0));
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(50, n));
+  };
+  return {
+    enabled: Boolean(src.enabled ?? DEFAULT_PARTICIPATION_LIMITS.enabled),
+    defaults: {
+      stageIndividual: clampLimit(d.stageIndividual),
+      offStageIndividual: clampLimit(d.offStageIndividual),
+      generalPrograms: clampLimit(d.generalPrograms),
+      groupPrograms: clampLimit(d.groupPrograms),
+    },
+  };
+}
+
 function normalizeLegacySettings(defaults, rawData) {
   const merged = { ...defaults, ...rawData };
   const isLegacyIndiv =
@@ -204,6 +224,7 @@ function normalizeLegacySettings(defaults, rawData) {
     loadingEffectOnAdminLogin: loadingCfg.showOnAdminLogin,
     loadingEffectBlur: loadingCfg.blurPx,
     loadingEffectDurationMs: loadingCfg.assembleMs,
+    participationLimits: normalizeParticipationLimits(merged.participationLimits),
   };
 }
 
@@ -336,6 +357,7 @@ function buildSettingsPayload(festivalId, input = {}) {
     loadingEffectOnAdminLogin: loadingCfg.showOnAdminLogin,
     loadingEffectBlur: loadingCfg.blurPx,
     loadingEffectDurationMs: loadingCfg.assembleMs,
+    participationLimits: normalizeParticipationLimits(input.participationLimits),
     updatedAt: serverTimestamp(),
   });
 }
@@ -981,12 +1003,12 @@ export async function saveCategory(festivalId, categoryId, input, isNew = false)
     zoneType,
     classes: clampStr(input.classes || "", 120),
     maxIndividualPrograms: Math.max(
-      1,
-      Math.min(50, Number(input.maxIndividualPrograms ?? 3)),
+      0,
+      Math.min(50, Math.floor(Number(input.maxIndividualPrograms ?? 0) || 0)),
     ),
     maxGroupPrograms: Math.max(
-      1,
-      Math.min(50, Number(input.maxGroupPrograms ?? 2)),
+      0,
+      Math.min(50, Math.floor(Number(input.maxGroupPrograms ?? 0) || 0)),
     ),
     sortOrder: Math.max(0, Math.min(100, Number(input.sortOrder ?? defaultOrder))),
     updatedAt: serverTimestamp(),
@@ -1338,6 +1360,241 @@ export async function deleteStudent(festivalId, studentId) {
   }
 }
 
+export async function bulkUpdateStudentsGroup(
+  festivalId,
+  studentIds = [],
+  { teamId = "", categoryId = "" } = {},
+) {
+  assertAuthed();
+  const ids = Array.from(
+    new Set((Array.isArray(studentIds) ? studentIds : []).map(sanitizeId).filter(Boolean)),
+  ).slice(0, 500);
+  const cleanTeamId = teamId ? sanitizeId(teamId) : "";
+  const cleanCategoryId = categoryId ? sanitizeId(categoryId) : "";
+  if (ids.length === 0 || (!cleanTeamId && !cleanCategoryId)) return 0;
+
+  const ops = ids.map((id) => {
+    const patch = { updatedAt: serverTimestamp() };
+    if (cleanTeamId) patch.teamId = cleanTeamId;
+    if (cleanCategoryId) patch.categoryId = cleanCategoryId;
+    return {
+      type: "update",
+      ref: festDoc(festivalId, "students", id),
+      data: patch,
+    };
+  });
+  await commitChunkedOps(ops, `festivals/${festivalId}/students`);
+  return ids.length;
+}
+
+export async function bulkDeleteStudents(festivalId, studentIds = []) {
+  assertAuthed();
+  const idSet = new Set(
+    (Array.isArray(studentIds) ? studentIds : []).map(sanitizeId).filter(Boolean),
+  );
+  if (idSet.size === 0) return 0;
+
+  try {
+    const regSnap = await getDocs(query(festCollection(festivalId, "registrations"), limit(2000)));
+    const ops = [];
+    for (const d of regSnap.docs) {
+      const reg = d.data();
+      const sIds = Array.isArray(reg.studentIds) ? reg.studentIds : [];
+      if (!sIds.some((sid) => idSet.has(sid))) continue;
+      const sNames = Array.isArray(reg.studentNames) ? reg.studentNames : [];
+      const sChests = Array.isArray(reg.chestNumbers) ? reg.chestNumbers : [];
+      const keepIndices = [];
+      sIds.forEach((sid, idx) => {
+        if (!idSet.has(sid)) keepIndices.push(idx);
+      });
+      if (keepIndices.length === 0) {
+        ops.push({ type: "delete", ref: festDoc(festivalId, "registrations", d.id) });
+        if (reg.programId) {
+          ops.push({
+            type: "delete",
+            ref: festDoc(festivalId, "markEntries", sanitizeId(`${reg.programId}_${d.id}`)),
+          });
+        }
+      } else {
+        const nextIds = keepIndices.map((idx) => sanitizeId(sIds[idx]));
+        const nextNames = keepIndices.map((idx) => clampStr(sNames[idx] || "", 100));
+        const nextChests = keepIndices.map((idx) => clampStr(sChests[idx] || "", 30));
+        ops.push({
+          type: "update",
+          ref: festDoc(festivalId, "registrations", d.id),
+          data: {
+            studentIds: nextIds,
+            studentNames: nextNames,
+            chestNumbers: nextChests,
+            entryLabel: clampStr(nextNames.join(", "), 140),
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
+    }
+    idSet.forEach((id) => {
+      ops.push({ type: "delete", ref: festDoc(festivalId, "students", id) });
+    });
+    await commitChunkedOps(ops, `festivals/${festivalId}/students`);
+    return idSet.size;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `festivals/${festivalId}/students`);
+  }
+}
+
+export async function syncAllStudentReferencesAcrossFestival(festivalId) {
+  const uid = assertAuthed();
+  try {
+    const [stuSnap, teamSnap, regSnap, resSnap] = await Promise.all([
+      getDocs(query(festCollection(festivalId, "students"), limit(2000))),
+      getDocs(query(festCollection(festivalId, "teams"), limit(200))),
+      getDocs(query(festCollection(festivalId, "registrations"), limit(2000))),
+      getDocs(query(festCollection(festivalId, "results"), limit(500))),
+    ]);
+
+    const studentsById = new Map();
+    const studentsByChest = new Map();
+    stuSnap.docs.forEach((d) => {
+      const stu = { id: d.id, ...d.data() };
+      studentsById.set(d.id, stu);
+      const chest = String(stu.chestNo || "").trim();
+      if (chest) studentsByChest.set(chest, stu);
+    });
+
+    const teamsById = new Map();
+    teamSnap.docs.forEach((d) => {
+      teamsById.set(d.id, { id: d.id, ...d.data() });
+    });
+
+    const regOps = [];
+    const updatedRegById = new Map();
+    regSnap.docs.forEach((d) => {
+      const reg = { id: d.id, ...d.data() };
+      const sIds = Array.isArray(reg.studentIds) ? reg.studentIds : [];
+      const sNames = Array.isArray(reg.studentNames) ? reg.studentNames : [];
+      const sChests = Array.isArray(reg.chestNumbers) ? reg.chestNumbers : [];
+
+      let changed = false;
+      const nextNames = sIds.map((sid, idx) => {
+        const stu = studentsById.get(sid);
+        const liveName = stu?.name ? clampStr(stu.name, 100) : clampStr(sNames[idx] || "", 100);
+        if (liveName !== String(sNames[idx] || "")) changed = true;
+        return liveName;
+      });
+      const nextChests = sIds.map((sid, idx) => {
+        const stu = studentsById.get(sid);
+        const liveChest = stu?.chestNo ? clampStr(stu.chestNo, 30) : clampStr(sChests[idx] || "", 30);
+        if (liveChest !== String(sChests[idx] || "")) changed = true;
+        return liveChest;
+      });
+      const nextLabel = clampStr(nextNames.join(", "), 140);
+      if (nextLabel !== String(reg.entryLabel || "")) changed = true;
+
+      if (changed && sIds.length > 0) {
+        regOps.push({
+          type: "update",
+          ref: festDoc(festivalId, "registrations", d.id),
+          data: {
+            studentNames: nextNames,
+            chestNumbers: nextChests,
+            entryLabel: nextLabel,
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
+      updatedRegById.set(d.id, {
+        ...reg,
+        studentNames: nextNames,
+        chestNumbers: nextChests,
+        entryLabel: nextLabel,
+      });
+    });
+
+    const resOps = [];
+    resSnap.docs.forEach((d) => {
+      const res = d.data();
+      const winners = Array.isArray(res.winners) ? res.winners : [];
+      let changed = false;
+      const nextWinners = winners.map((w) => {
+        const team = teamsById.get(w.teamId);
+        const nextTeamName = team?.name ? clampStr(team.name, 100) : w.teamName;
+        const nextTeamColor = team?.color || w.teamColor;
+        if (nextTeamName !== w.teamName || nextTeamColor !== w.teamColor) {
+          changed = true;
+        }
+        const reg = w.registrationId ? updatedRegById.get(w.registrationId) : null;
+        const rawMembers = Array.isArray(w.members) ? w.members : [];
+        let nextMembers = rawMembers.map((m) => {
+          const stu =
+            (m?.id && studentsById.get(m.id)) ||
+            (m?.chestNo && studentsByChest.get(String(m.chestNo).trim())) ||
+            null;
+          if (!stu) return m;
+          const nm = stu.name || m.name;
+          const ch = stu.chestNo || m.chestNo;
+          const gd = stu.gender || m.gender;
+          if (nm !== m.name || ch !== m.chestNo || gd !== m.gender) {
+            changed = true;
+          }
+          return { ...m, id: stu.id, name: nm, chestNo: ch, gender: gd };
+        });
+
+        let nextParticipantName = w.participantName;
+        let nextChestNo = w.chestNo;
+        if (reg && Array.isArray(reg.studentNames) && reg.studentNames.length > 0) {
+          nextParticipantName = clampStr(reg.studentNames.join(", "), 140);
+          nextChestNo = clampStr((reg.chestNumbers || []).join(", "), 60);
+          if (
+            nextParticipantName !== w.participantName ||
+            nextChestNo !== w.chestNo
+          ) {
+            changed = true;
+          }
+        } else if (nextMembers.length === 1 && nextMembers[0]) {
+          const solo = nextMembers[0];
+          if (solo.name && solo.name !== nextParticipantName) {
+            nextParticipantName = clampStr(solo.name, 140);
+            changed = true;
+          }
+          if (solo.chestNo && solo.chestNo !== nextChestNo) {
+            nextChestNo = clampStr(solo.chestNo, 60);
+            changed = true;
+          }
+        }
+
+        return {
+          ...w,
+          teamName: nextTeamName,
+          teamColor: nextTeamColor,
+          participantName: nextParticipantName,
+          chestNo: nextChestNo,
+          members: nextMembers,
+        };
+      });
+
+      if (changed) {
+        resOps.push({
+          type: "update",
+          ref: festDoc(festivalId, "results", d.id),
+          data: {
+            winners: nextWinners,
+            publishedBy: uid,
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
+    });
+
+    await commitChunkedOps([...regOps, ...resOps], `festivals/${festivalId}/sync`);
+    return {
+      updatedRegistrations: regOps.length,
+      updatedResults: resOps.length,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `festivals/${festivalId}/sync`);
+  }
+}
+
 // =====================================================
 // PROGRAMS CRUD
 // =====================================================
@@ -1544,6 +1801,12 @@ export async function saveRegistration(
     .slice(0, 20)
     .map((s) => clampStr(s, 30));
 
+  const greenRoomStatus = ["registered", "reported", "absent"].includes(
+    input.greenRoomStatus,
+  )
+    ? input.greenRoomStatus
+    : "registered";
+
   try {
     if (isNew) {
       await setDoc(
@@ -1557,6 +1820,7 @@ export async function saveRegistration(
           chestNumbers,
           entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
           codeLetter: clampStr(input.codeLetter || "", 16),
+          greenRoomStatus,
           createdBy: uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1571,6 +1835,7 @@ export async function saveRegistration(
           chestNumbers,
           entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
           codeLetter: clampStr(input.codeLetter || "", 16),
+          ...(input.greenRoomStatus ? { greenRoomStatus } : {}),
           updatedAt: serverTimestamp(),
         }),
       );
@@ -1592,6 +1857,11 @@ export async function bulkSaveRegistrations(festivalId, payloads = []) {
     const studentIds = (input.studentIds || []).slice(0, 20).map((s) => sanitizeId(s));
     const studentNames = (input.studentNames || []).slice(0, 20).map((s) => clampStr(s, 100));
     const chestNumbers = (input.chestNumbers || []).slice(0, 20).map((s) => clampStr(s, 30));
+    const greenRoomStatus = ["registered", "reported", "absent"].includes(
+      input.greenRoomStatus,
+    )
+      ? input.greenRoomStatus
+      : "registered";
     return {
       type: "set",
       ref: festDoc(festivalId, "registrations", id),
@@ -1604,6 +1874,7 @@ export async function bulkSaveRegistrations(festivalId, payloads = []) {
         chestNumbers,
         entryLabel: clampStr(input.entryLabel || studentNames.join(", "), 140),
         codeLetter: clampStr(input.codeLetter || "", 16),
+        greenRoomStatus,
         createdBy: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1612,6 +1883,31 @@ export async function bulkSaveRegistrations(festivalId, payloads = []) {
   });
   await commitChunkedOps(ops, `festivals/${festivalId}/registrations`);
   return ops.length;
+}
+
+export async function updateRegistrationGreenRoomStatus(
+  festivalId,
+  registrationId,
+  nextStatus = "registered",
+) {
+  assertAuthed();
+  const id = sanitizeId(registrationId);
+  const path = `festivals/${festivalId}/registrations/${id}`;
+  const normalized = ["registered", "reported", "absent"].includes(nextStatus)
+    ? nextStatus
+    : "registered";
+  try {
+    await updateDoc(
+      festDoc(festivalId, "registrations", id),
+      guardPayloadObject({
+        greenRoomStatus: normalized,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    return normalized;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
 }
 
 export async function batchUpdateRegistrationCodes(festivalId, updates = []) {
@@ -1661,12 +1957,20 @@ export async function deleteRegistration(festivalId, registrationId) {
 // =====================================================
 function normalizeMarkEntryPayload(uid, entry, safeMax) {
   const cleanScore = Math.max(0, Math.min(safeMax, Number(entry.score ?? 0)));
+  const rawJudgeScores = Array.isArray(entry.judgeScores)
+    ? entry.judgeScores
+        .slice(0, 5)
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n) && n >= 0)
+        .map((n) => Math.max(0, Math.min(safeMax, Math.round(n * 100) / 100)))
+    : [];
   return guardPayloadObject({
     programId: sanitizeId(entry.programId),
     registrationId: sanitizeId(entry.registrationId),
     teamId: sanitizeId(entry.teamId),
     codeLetter: clampStr(entry.codeLetter || "", 16),
     score: cleanScore,
+    ...(rawJudgeScores.length > 0 ? { judgeScores: rawJudgeScores } : {}),
     maxMarks: safeMax,
     grade: ["A+", "A", "B", "C", "None"].includes(entry.grade)
       ? entry.grade
@@ -2123,6 +2427,31 @@ export async function deleteScheduleItem(festivalId, scheduleId) {
   }
 }
 
+export async function batchSaveScheduleTimes(festivalId, updates = []) {
+  assertAuthed();
+  const safeUpdates = Array.isArray(updates) ? updates.slice(0, 300) : [];
+  if (safeUpdates.length === 0) return 0;
+
+  const ops = safeUpdates
+    .map((u) => {
+      const id = sanitizeId(u?.id);
+      if (!id) return null;
+      return {
+        type: "update",
+        ref: festDoc(festivalId, "schedules", id),
+        data: {
+          startTime: clampStr(u.startTime || "", 30),
+          endTime: clampStr(u.endTime || "", 30),
+          updatedAt: serverTimestamp(),
+        },
+      };
+    })
+    .filter(Boolean);
+
+  await commitChunkedOps(ops, `festivals/${festivalId}/schedules`);
+  return ops.length;
+}
+
 // =====================================================
 // FINANCE RECORDS CRUD
 // =====================================================
@@ -2284,6 +2613,68 @@ export async function deleteAnnouncement(festivalId, announcementId) {
       err,
       OperationType.DELETE,
       `festivals/${festivalId}/announcements/${id}`,
+    );
+  }
+}
+
+// =====================================================
+// JUDGES ROSTER & PROGRAM ASSIGNMENTS CRUD
+// =====================================================
+export async function saveJudge(
+  festivalId,
+  judgeId,
+  input,
+  isNew = false,
+) {
+  assertAuthed();
+  const id = sanitizeId(judgeId || makeId("jdg"));
+  const path = `festivals/${festivalId}/judges/${id}`;
+  const cleanIds = Array.isArray(input.assignedProgramIds)
+    ? Array.from(
+        new Set(
+          input.assignedProgramIds
+            .map((pid) => sanitizeId(pid))
+            .filter(Boolean),
+        ),
+      ).slice(0, 250)
+    : [];
+  const payload = guardPayloadObject({
+    name: sanitizeText(input.name, 120),
+    code: clampStr(input.code || "", 24),
+    specialty: sanitizeText(input.specialty || "", 160),
+    assignedProgramIds: cleanIds,
+    status: input.status === "disabled" ? "disabled" : "active",
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    if (isNew) {
+      await setDoc(festDoc(festivalId, "judges", id), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(festDoc(festivalId, "judges", id), payload);
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path,
+    );
+  }
+}
+
+export async function deleteJudge(festivalId, judgeId) {
+  assertAuthed();
+  const id = sanitizeId(judgeId);
+  try {
+    await deleteDoc(festDoc(festivalId, "judges", id));
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.DELETE,
+      `festivals/${festivalId}/judges/${id}`,
     );
   }
 }

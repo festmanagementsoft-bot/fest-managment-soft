@@ -102,6 +102,7 @@ function readCachedSyncState(festivalId) {
     results: hasCachedAdminCollection(festivalId, "results", 1000),
     announcements: hasCachedAdminCollection(festivalId, "announcements", 250),
     financeRecords: hasCachedAdminCollection(festivalId, "financeRecords", 600),
+    judges: hasCachedAdminCollection(festivalId, "judges", 200),
   };
 }
 
@@ -144,6 +145,9 @@ export function AdminFestivalDataProvider({ activeFestival, children }) {
     sortFinanceNewestFirst(
       getCachedAdminCollection(activeFestival, "financeRecords", 600),
     ),
+  );
+  const [judges, setJudges] = useState(() =>
+    getCachedAdminCollection(activeFestival, "judges", 200),
   );
 
   const [syncedKeys, setSyncedKeys] = useState(() =>
@@ -202,6 +206,7 @@ export function AdminFestivalDataProvider({ activeFestival, children }) {
         getCachedAdminCollection(activeFestival, "financeRecords", 600),
       ),
     );
+    setJudges(getCachedAdminCollection(activeFestival, "judges", 200));
     setError("");
     setSyncedKeys(readCachedSyncState(activeFestival));
 
@@ -333,6 +338,20 @@ export function AdminFestivalDataProvider({ activeFestival, children }) {
         600,
         onSubErr,
       ),
+      subscribeAdminCollection(
+        activeFestival,
+        "judges",
+        (rows) => {
+          setJudges(
+            [...rows].sort((a, b) =>
+              String(a.name || "").localeCompare(String(b.name || "")),
+            ),
+          );
+          markSynced("judges");
+        },
+        200,
+        onSubErr,
+      ),
     ];
 
     return () => {
@@ -413,6 +432,7 @@ export function AdminFestivalDataProvider({ activeFestival, children }) {
       publishedResults,
       announcements,
       financeRecords,
+      judges,
       zonesList,
       teamsMap,
       catsMap,
@@ -441,6 +461,7 @@ export function AdminFestivalDataProvider({ activeFestival, children }) {
       publishedResults,
       announcements,
       financeRecords,
+      judges,
       zonesList,
       teamsMap,
       catsMap,

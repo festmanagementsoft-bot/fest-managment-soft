@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  Copy,
   Layers,
   MapPin,
   Pencil,
@@ -31,7 +32,10 @@ import {
   saveCategory,
   saveTeam,
 } from "../../lib/festivalService.js";
-import { computeTeamProgramCoverage } from "../../lib/meladAdminAnalytics.ts";
+import {
+  buildTeamLeaderBrief,
+  computeTeamProgramCoverage,
+} from "../../lib/meladAdminAnalytics.ts";
 
 const EMPTY_TEAM = {
   id: "",
@@ -50,6 +54,8 @@ const EMPTY_CAT = {
   id: "",
   zoneType: "",
   classes: "",
+  maxIndividualPrograms: 0,
+  maxGroupPrograms: 0,
 };
 
 export default function TeamsCategoriesPage() {
@@ -75,6 +81,7 @@ export default function TeamsCategoriesPage() {
   const [renameValue, setRenameValue] = useState("");
   const [zoneBusy, setZoneBusy] = useState(false);
 
+  const [copiedTeamId, setCopiedTeamId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmTarget, setConfirmTarget] = useState(null);
@@ -88,6 +95,7 @@ export default function TeamsCategoriesPage() {
     setNewZoneName("");
     setRenamingZone("");
     setRenameValue("");
+    setCopiedTeamId("");
     setConfirmTarget(null);
     setStatusMsg("");
     setErrorMsg("");
@@ -97,6 +105,39 @@ export default function TeamsCategoriesPage() {
     const rows = computeTeamProgramCoverage(teams, programs, registrations, students);
     return new Map(rows.map((r) => [r.teamId, r]));
   }, [teams, programs, registrations, students]);
+
+  const handleCopyTeamBrief = async (team, cov) => {
+    setErrorMsg("");
+    const enteredIds = new Set(
+      registrations
+        .filter((r) => r.teamId === team.id)
+        .map((r) => r.programId),
+    );
+    const nextPending = programs.find((p) => !enteredIds.has(p.id));
+    const entriesUrl = `${window.location.origin}/admin/programs?teamId=${encodeURIComponent(team.id)}`;
+    const brief = buildTeamLeaderBrief({
+      team,
+      coverageRow: {
+        ...(cov || {}),
+        nextPendingProgramCode: nextPending
+          ? `${nextPending.code ? `${nextPending.code} · ` : ""}${nextPending.name}`
+          : "",
+      },
+      entriesUrl,
+      festivalTitle: settings?.festivalTitle || "Festival Portal",
+      isPrathibothsava,
+    });
+    try {
+      await navigator.clipboard.writeText(brief);
+      setCopiedTeamId(team.id);
+      setStatusMsg(`Copied Captain Brief for ${team.name}.`);
+      setTimeout(() => {
+        setCopiedTeamId((prev) => (prev === team.id ? "" : prev));
+      }, 2500);
+    } catch {
+      setStatusMsg(`Entries link for ${team.name}: /admin/programs?teamId=${team.id}`);
+    }
+  };
 
   const categoryZoneOptions = useMemo(() => {
     const base = [...zonesList];
@@ -612,7 +653,36 @@ export default function TeamsCategoriesPage() {
                           +{t.bonusPoints || 0} / -{t.deductionPoints || 0}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyTeamBrief(t, cov)}
+                              title={`Copy WhatsApp Captain Brief for ${t.name}`}
+                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                            >
+                              {copiedTeamId === t.id ? (
+                                <Check className="h-3 w-3 text-[#16A34A]" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>{copiedTeamId === t.id ? "Copied" : "Copy Brief"}</span>
+                            </button>
+                            <Link
+                              to={`/admin/students?teamId=${encodeURIComponent(t.id)}`}
+                              title={`View students in ${t.name}`}
+                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                            >
+                              <Users className="h-3 w-3" />
+                              <span>Students</span>
+                            </Link>
+                            <Link
+                              to={`/admin/programs?teamId=${encodeURIComponent(t.id)}`}
+                              title={`Manage entries for ${t.name}`}
+                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                            >
+                              <span>Manage entries</span>
+                              <ArrowRight className="h-3 w-3" />
+                            </Link>
                             <button
                               type="button"
                               onClick={() => {
@@ -882,6 +952,51 @@ export default function TeamsCategoriesPage() {
             />
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Max Indiv. (0=∞)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={catForm.maxIndividualPrograms ?? 0}
+                onChange={(e) =>
+                  setCatForm({
+                    ...catForm,
+                    maxIndividualPrograms: Math.max(
+                      0,
+                      Math.min(50, Math.floor(Number(e.target.value || 0))),
+                    ),
+                  })
+                }
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Max Group (0=∞)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={catForm.maxGroupPrograms ?? 0}
+                onChange={(e) =>
+                  setCatForm({
+                    ...catForm,
+                    maxGroupPrograms: Math.max(
+                      0,
+                      Math.min(50, Math.floor(Number(e.target.value || 0))),
+                    ),
+                  })
+                }
+                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
+              />
+            </div>
+          </div>
+
           <div className="flex items-center gap-2">
             <button
               type="submit"
@@ -924,6 +1039,7 @@ export default function TeamsCategoriesPage() {
                   <tr>
                     <th className="px-4 py-2.5">Zone</th>
                     <th className="px-4 py-2.5">Classes</th>
+                    <th className="px-4 py-2.5 text-right">Indiv / Group Cap</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -931,6 +1047,8 @@ export default function TeamsCategoriesPage() {
                   {categories.map((c) => {
                     const zoneDisplay =
                       c.zoneType || c.name || zonesList[0] || "Zero";
+                    const maxInd = Number(c.maxIndividualPrograms || 0);
+                    const maxGrp = Number(c.maxGroupPrograms || 0);
                     return (
                       <tr
                         key={c.id}
@@ -942,6 +1060,9 @@ export default function TeamsCategoriesPage() {
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
                           {c.classes || "—"}
                         </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
+                          {maxInd > 0 ? maxInd : "∞"} / {maxGrp > 0 ? maxGrp : "∞"}
+                        </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
                             <button
@@ -951,6 +1072,8 @@ export default function TeamsCategoriesPage() {
                                   id: c.id,
                                   zoneType: zoneDisplay,
                                   classes: c.classes || "",
+                                  maxIndividualPrograms: maxInd,
+                                  maxGroupPrograms: maxGrp,
                                 });
                                 setEditingCat(true);
                               }}

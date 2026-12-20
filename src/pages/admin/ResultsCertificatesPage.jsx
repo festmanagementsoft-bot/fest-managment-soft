@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Award,
+  Check,
   CheckCircle2,
   Download,
   Eye,
@@ -13,6 +14,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -47,6 +49,7 @@ import {
   publishProgramResult,
   recalculateAllFestivalResults,
 } from "../../lib/festivalService.js";
+import { formatProgramResultWhatsAppText } from "../../lib/meladAdminAnalytics.ts";
 import {
   FESTIVAL_HOST,
   downloadBatchNodesZip,
@@ -95,6 +98,7 @@ export default function ResultsCertificatesPage() {
 
   const [searchParams] = useSearchParams();
   const requestedStatus = searchParams.get("status") || "";
+  const requestedQuery = searchParams.get("q") || "";
 
   const isPrathibothsava = activeFestival === "prathibothsava";
 
@@ -130,6 +134,7 @@ export default function ResultsCertificatesPage() {
   const [syncingPoints, setSyncingPoints] = useState(false);
   const [aiAuditBusy, setAiAuditBusy] = useState(false);
   const [aiAuditReport, setAiAuditReport] = useState(null);
+  const [copiedResultId, setCopiedResultId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -175,6 +180,13 @@ export default function ResultsCertificatesPage() {
       setResultStatusFilter(requestedStatus);
     }
   }, [requestedStatus]);
+
+  useEffect(() => {
+    if (requestedQuery) {
+      setActiveTab("results");
+      setResultSearch(requestedQuery);
+    }
+  }, [requestedQuery]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -319,6 +331,25 @@ export default function ResultsCertificatesPage() {
       );
     } catch (err) {
       setErrorMsg(err?.message || "Could not update publish status.");
+    }
+  };
+
+  const handleCopyWhatsAppResult = async (res) => {
+    setErrorMsg("");
+    try {
+      const text = formatProgramResultWhatsAppText(res, settings);
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("Clipboard permission unavailable in this browser.");
+      }
+      setCopiedResultId(res.id);
+      setStatusMsg(`Copied WhatsApp result summary for ${res.programName}.`);
+      setTimeout(() => {
+        setCopiedResultId((prev) => (prev === res.id ? "" : prev));
+      }, 2400);
+    } catch (err) {
+      setErrorMsg(err?.message || "Could not copy result text to clipboard.");
     }
   };
 
@@ -643,6 +674,19 @@ export default function ResultsCertificatesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {draftResultsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("results");
+                setBulkConfirmAction("publish");
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-1.5 text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Publish All Drafts ({draftResultsCount})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportExcel}
@@ -672,9 +716,9 @@ export default function ResultsCertificatesPage() {
             type="button"
             disabled={pdfProgress || allWinnerEntries.length === 0}
             onClick={handleDownloadAllCertificatesPdf}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-1.5 text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <Award className="h-3.5 w-3.5" />
+            <Award className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
             <span>
               {pdfProgress
                 ? "Building PDF..."
@@ -690,14 +734,30 @@ export default function ResultsCertificatesPage() {
             <FileArchive className="h-3.5 w-3.5" />
             <span>{zipProgress ? "Zipping..." : "PNG ZIP"}</span>
           </button>
+          <Link
+            to="/admin/top-scorers"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Trophy className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Top Scorers</span>
+          </Link>
+          <Link
+            to="/admin/exports"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Exports Hub</span>
+          </Link>
         </div>
       </div>
 
       <AdminPageGuide
-        stepLabel="Step 7 · Results, Champions & Official PDFs"
-        summary="Publish or verify results, review individual Kalaprathibha & Kalathilakam champions, and generate A4 reports and certificates."
+        stepLabel="Step 6 · Results, WhatsApp Share & Certificates"
+        summary="Publish draft results, copy formatted WhatsApp summaries, edit marks directly, or open Top Scorers & the Exports Hub."
         prevTo="/admin/mark-entry"
-        prevLabel="6. Enter Marks"
+        prevLabel="Mark Entry"
+        nextTo="/admin/top-scorers"
+        nextLabel="7. Top Scorers"
       />
 
       <ActionFeedbackBanner
@@ -1042,6 +1102,21 @@ export default function ResultsCertificatesPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyWhatsAppResult(res)}
+                              title="Copy WhatsApp-ready winner summary"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 text-xs font-semibold hover:border-emerald-500 whitespace-nowrap"
+                            >
+                              {copiedResultId === res.id ? (
+                                <Check className="h-3 w-3 text-emerald-600" />
+                              ) : (
+                                <Share2 className="h-3 w-3 text-emerald-600" />
+                              )}
+                              <span>
+                                {copiedResultId === res.id ? "Copied" : "WhatsApp"}
+                              </span>
+                            </button>
                             <Link
                               to={`/admin/mark-entry?programId=${encodeURIComponent(res.programId || res.id)}`}
                               title="Edit scores for this program in Mark Entry"
@@ -1910,6 +1985,7 @@ export default function ResultsCertificatesPage() {
             ref={batchCertRef}
             item={batchCertItem}
             settings={settings}
+            festivalId={activeFestival}
           />
         </div>
       )}
@@ -1917,6 +1993,7 @@ export default function ResultsCertificatesPage() {
       <CertificateWaveModal
         item={certPreviewItem}
         settings={settings}
+        festivalId={activeFestival}
         runSafeExport={runSafeExport}
         onClose={() => setCertPreviewItem(null)}
       />
@@ -1925,9 +2002,7 @@ export default function ResultsCertificatesPage() {
         result={eventPosterResult}
         settings={settings}
         posterTheme={posterTheme}
-        onToggleTheme={() =>
-          setPosterTheme((t) => (t === "light" ? "dark" : "light"))
-        }
+        onSelectTheme={setPosterTheme}
         runSafeExport={runSafeExport}
         onClose={() => setEventPosterResult(null)}
       />
@@ -1938,9 +2013,7 @@ export default function ResultsCertificatesPage() {
         leaderboard={leaderboard}
         publishedCount={publishedResults.length}
         posterTheme={posterTheme}
-        onToggleTheme={() =>
-          setPosterTheme((t) => (t === "light" ? "dark" : "light"))
-        }
+        onSelectTheme={setPosterTheme}
         runSafeExport={runSafeExport}
         onClose={() => setShowPosterModal(false)}
       />
@@ -1951,9 +2024,7 @@ export default function ResultsCertificatesPage() {
         starAndPen={starAndPen}
         topScorers={topScorers}
         posterTheme={posterTheme}
-        onToggleTheme={() =>
-          setPosterTheme((t) => (t === "light" ? "dark" : "light"))
-        }
+        onSelectTheme={setPosterTheme}
         runSafeExport={runSafeExport}
         onClose={() => setShowChampionModal(false)}
       />
