@@ -23,6 +23,7 @@ import {
   computeTeamLeaderboard,
   computeTopScorers,
   formatPoints,
+  formatProgramNumber,
   getCachedLogos,
   getCachedPublicCollection,
   getCachedPublishedResults,
@@ -462,8 +463,8 @@ export default function PublicResultsPage() {
                   >
                     <div className="space-y-1 min-w-0">
                       <p className="text-xs font-medium text-[var(--color-ink-soft)] truncate">
-                        <span className="font-mono font-semibold text-[var(--color-sky-700)]">
-                          {res.programCode}
+                        <span className="font-mono font-semibold text-[var(--color-sky-700)] tabular-nums">
+                          {formatProgramNumber(res.programCode)}
                         </span>
                         <span aria-hidden="true"> · </span>
                         <span>{res.categoryName || "General"}</span>

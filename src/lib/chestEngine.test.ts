@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildAutoAlignedChestUpdates,
+  buildBatchZoneChestUpdates,
   compareClassNames,
   computeAlignedChestNumber,
   getCategoryZoneCode,
   getZoneSeriesBaseFromZoneType,
-  buildAutoAlignedChestUpdates,
+  resolveChestNumberOnZoneChange,
   sortCategoriesZoneFirst,
   sortStudentsZoneClassOrder,
 } from "./chestEngine.js";
@@ -103,4 +105,74 @@ test("Custom zones support dynamic 5-zone chest series, sorting, and zone codes"
     zonesList: customZones,
   });
   assert.equal(nextMastersChest, "502");
+});
+
+test("resolveChestNumberOnZoneChange auto-assigns on initial zone or zone switch without manual click", () => {
+  const cats = [
+    { id: "c_zero", name: "Zero", zoneType: "Zero" },
+    { id: "c_ground", name: "Ground", zoneType: "Ground" },
+    { id: "c_mid", name: "Mid", zoneType: "Mid" },
+  ];
+  const existing = [
+    { id: "s1", categoryId: "c_zero", chestNo: "101", className: "Class 1" },
+    { id: "s2", categoryId: "c_mid", chestNo: "301", className: "Class 5" },
+  ];
+
+  // New student selecting Ground -> automatically gets 201
+  const initialGround = resolveChestNumberOnZoneChange({
+    nextCategoryId: "c_ground",
+    previousCategoryId: "",
+    currentChestNo: "",
+    students: existing,
+    categories: cats,
+  });
+  assert.equal(initialGround.chestNo, "201");
+  assert.equal(initialGround.changed, true);
+
+  // Moving s1 from Zero (101) to Mid -> detects zone change and assigns 302
+  const movedToMid = resolveChestNumberOnZoneChange({
+    nextCategoryId: "c_mid",
+    previousCategoryId: "c_zero",
+    currentChestNo: "101",
+    studentId: "s1",
+    students: existing,
+    categories: cats,
+  });
+  assert.equal(movedToMid.chestNo, "302");
+  assert.equal(movedToMid.changed, true);
+
+  // Staying in same zone keeps custom valid chest number untouched
+  const kept = resolveChestNumberOnZoneChange({
+    nextCategoryId: "c_mid",
+    previousCategoryId: "c_mid",
+    currentChestNo: "301",
+    studentId: "s2",
+    students: existing,
+    categories: cats,
+  });
+  assert.equal(kept.chestNo, "301");
+  assert.equal(kept.changed, false);
+});
+
+test("buildBatchZoneChestUpdates assigns collision-free sequential chest numbers when moving batch to a new zone", () => {
+  const cats = [
+    { id: "c_zero", name: "Zero", zoneType: "Zero" },
+    { id: "c_high", name: "High", zoneType: "High" },
+  ];
+  const students = [
+    { id: "s1", categoryId: "c_zero", className: "Class 2", chestNo: "101" },
+    { id: "s2", categoryId: "c_zero", className: "Class 1", chestNo: "102" },
+    { id: "s3", categoryId: "c_high", className: "Class 9", chestNo: "401" },
+  ];
+
+  const assignments = buildBatchZoneChestUpdates({
+    studentIds: ["s1", "s2"],
+    nextCategoryId: "c_high",
+    students,
+    categories: cats,
+  });
+
+  // Sorted by class order: s2 (Class 1) -> 402, s1 (Class 2) -> 403
+  assert.equal(assignments.get("s2"), "402");
+  assert.equal(assignments.get("s1"), "403");
 });

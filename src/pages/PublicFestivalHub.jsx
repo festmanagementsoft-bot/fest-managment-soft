@@ -127,7 +127,7 @@ export default function PublicFestivalHub() {
 
         {/* Live Status & Publication Telemetry */}
         <section aria-label="Live festival status" className="space-y-3">
-          <LiquidGlassPanel className="rounded-[24px] overflow-hidden">
+          <LiquidGlassPanel interactive className="rounded-[24px] overflow-hidden">
             <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
               <div className="p-5 flex items-center justify-between gap-3">
                 <div className="min-w-0">

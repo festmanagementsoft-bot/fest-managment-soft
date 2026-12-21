@@ -20,7 +20,6 @@ import {
   Unlock,
   Users,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import { getLogoFrameClasses } from "../../components/PublicIdentityHeader.jsx";
 import { ActionFeedbackBanner, ConfirmModal } from "../../components/UiPrimitives.jsx";
@@ -370,18 +369,6 @@ export default function InstitutionSettingsPage() {
           Each festival edition maintains its own independent configuration, logos, teams, participants, results, and ledger.
         </p>
       </div>
-
-      <AdminPageGuide
-        stepLabel="Settings · Name, Logos & Point Rules"
-        summary="Customize what visitors see on the public website and how placement points are awarded when you enter marks."
-        tips={[
-          "Update your display name, festival title, year, venue, and dates.",
-          "Upload your primary logo and add multiple partner/host logos below (Circle, Square, Rounded Square, Rectangle, or Rounded Rectangle).",
-          "Individual and Group placements default to 10 / 7 / 4 points; grades (A+ to C) are displayed for recognition with 0 bonus points.",
-        ]}
-        nextTo="/admin/teams"
-        nextLabel="1. Teams & Categories"
-      />
 
       <ActionFeedbackBanner
         status={savedMsg}

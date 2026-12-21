@@ -99,32 +99,41 @@ function sampleLut(lut: number[], t: number): number {
 }
 
 /**
- * Generates an RGBA 2D optical displacement texture encoding polar Snell
- * refraction vectors in R/G (128 = zero shift). Flat interiors remain exact 128.
+ * Generates an RGBA 2D optical displacement texture with isotropic pixel-space
+ * bevels for either square cards or wide pill capsules. Flat interiors remain exact 128.
  */
-export function buildSquircleDisplacementField(
-  size: number,
+export function buildRectangularDisplacementField(
+  width: number,
+  height: number,
   options: DisplacementFieldOptions = {},
 ): Uint8Array {
-  const dim = Math.max(16, Math.round(size));
+  const w = Math.max(16, Math.round(width));
+  const h = Math.max(16, Math.round(height));
+  const shortSide = Math.min(w, h);
+  const aspectX = w / shortSide;
+  const aspectY = h / shortSide;
+  const halfW = aspectX * 0.5;
+  const halfH = aspectY * 0.5;
+
   const bezelRatio = clamp(options.bezelRatio ?? 0.22, 0.04, 0.48);
-  const cornerRadiusRatio = clamp(options.cornerRadiusRatio ?? 0.22, 0.04, 0.48);
+  const cornerRadiusRatio = clamp(options.cornerRadiusRatio ?? 0.22, 0.04, 0.49);
   const { lut } = computeSnellDisplacementLut(options);
 
-  const rgba = new Uint8Array(dim * dim * 4);
-  const boxHalf = 0.5 - cornerRadiusRatio;
+  const rgba = new Uint8Array(w * h * 4);
+  const boxHalfX = Math.max(0, halfW - cornerRadiusRatio);
+  const boxHalfY = Math.max(0, halfH - cornerRadiusRatio);
   const bezelWidth = bezelRatio * 0.5;
 
-  for (let py = 0; py < dim; py++) {
-    const v = (py + 0.5) / dim - 0.5;
-    for (let px = 0; px < dim; px++) {
-      const u = (px + 0.5) / dim - 0.5;
-      const offset = (py * dim + px) * 4;
+  for (let py = 0; py < h; py++) {
+    const v = ((py + 0.5) / h - 0.5) * aspectY;
+    for (let px = 0; px < w; px++) {
+      const u = ((px + 0.5) / w - 0.5) * aspectX;
+      const offset = (py * w + px) * 4;
 
       const ax = Math.abs(u);
       const ay = Math.abs(v);
-      const qx = ax - boxHalf;
-      const qy = ay - boxHalf;
+      const qx = ax - boxHalfX;
+      const qy = ay - boxHalfY;
 
       let sd: number;
       let gx: number;
@@ -165,6 +174,17 @@ export function buildSquircleDisplacementField(
   }
 
   return rgba;
+}
+
+/**
+ * Generates an RGBA 2D square squircle optical displacement texture encoding polar Snell
+ * refraction vectors in R/G (128 = zero shift). Flat interiors remain exact 128.
+ */
+export function buildSquircleDisplacementField(
+  size: number,
+  options: DisplacementFieldOptions = {},
+): Uint8Array {
+  return buildRectangularDisplacementField(size, size, options);
 }
 
 const CRC_TABLE = (() => {
@@ -302,35 +322,95 @@ export function encodeRgbaPngDataUrl(
   return `data:image/png;base64,${bytesToBase64(png)}`;
 }
 
+export type LiquidGlassPreset = "standard" | "strong" | "capsule";
+
+export interface InteractiveOpticsVars {
+  mxPct: string;
+  myPct: string;
+  angleDeg: string;
+}
+
+/**
+ * Computes physical Schlick Fresnel reflectance [0..1] for incident angle cosine.
+ */
+export function computeFresnelFactor(cosTheta: number, ior = 1.5): number {
+  const c = clamp(cosTheta, 0, 1);
+  const n = Math.max(1.01, ior);
+  const r0 = Math.pow((1 - n) / (1 + n), 2);
+  return clamp(r0 + (1 - r0) * Math.pow(1 - c, 5), 0, 1);
+}
+
+/**
+ * Converts pointer coordinates inside a panel bounding box into CSS custom properties
+ * for radial specular highlights (--glass-mx / --glass-my) and rim angle (--glass-angle).
+ */
+export function computeInteractiveOpticsVars(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+): InteractiveOpticsVars {
+  const width = Math.max(1, rect.width || 1);
+  const height = Math.max(1, rect.height || 1);
+  const nx = clamp((clientX - rect.left) / width, 0, 1);
+  const ny = clamp((clientY - rect.top) / height, 0, 1);
+  const dx = nx - 0.5;
+  const dy = ny - 0.5;
+  const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+  const normalizedDeg = ((rawDeg % 360) + 360) % 360;
+
+  return {
+    mxPct: `${(nx * 100).toFixed(1)}%`,
+    myPct: `${(ny * 100).toFixed(1)}%`,
+    angleDeg: `${normalizedDeg.toFixed(1)}deg`,
+  };
+}
+
 const DATA_URL_CACHE = new Map<string, string>();
 
 export function getLiquidGlassDisplacementMapDataUrl(
-  preset: "standard" | "strong" = "standard",
+  preset: LiquidGlassPreset = "standard",
 ): string {
   const cached = DATA_URL_CACHE.get(preset);
   if (cached) return cached;
 
-  const size = 96;
-  const field =
-    preset === "strong"
-      ? buildSquircleDisplacementField(size, {
-          samples: 64,
-          profile: "lip",
-          ior: 1.52,
-          thickness: 0.72,
-          bezelRatio: 0.28,
-          cornerRadiusRatio: 0.44,
-        })
-      : buildSquircleDisplacementField(size, {
-          samples: 64,
-          profile: "convexSquircle",
-          ior: 1.5,
-          thickness: 0.62,
-          bezelRatio: 0.22,
-          cornerRadiusRatio: 0.22,
-        });
+  let width = 96;
+  let height = 96;
+  let field: Uint8Array;
 
-  const url = encodeRgbaPngDataUrl(size, size, field);
+  if (preset === "capsule") {
+    width = 288;
+    height = 48;
+    field = buildRectangularDisplacementField(width, height, {
+      samples: 64,
+      profile: "convexSquircle",
+      ior: 1.52,
+      thickness: 0.68,
+      bezelRatio: 0.24,
+      cornerRadiusRatio: 0.48,
+    });
+  } else if (preset === "strong") {
+    width = 192;
+    height = 64;
+    field = buildRectangularDisplacementField(width, height, {
+      samples: 64,
+      profile: "convexSquircle",
+      ior: 1.52,
+      thickness: 0.68,
+      bezelRatio: 0.22,
+      cornerRadiusRatio: 0.36,
+    });
+  } else {
+    field = buildRectangularDisplacementField(width, height, {
+      samples: 64,
+      profile: "convexSquircle",
+      ior: 1.5,
+      thickness: 0.64,
+      bezelRatio: 0.22,
+      cornerRadiusRatio: 0.22,
+    });
+  }
+
+  const url = encodeRgbaPngDataUrl(width, height, field);
   DATA_URL_CACHE.set(preset, url);
   return url;
 }

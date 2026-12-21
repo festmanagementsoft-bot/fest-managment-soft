@@ -15,7 +15,6 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -25,6 +24,7 @@ import {
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   deleteJudge,
+  formatProgramNumber,
   saveJudge,
 } from "../../lib/festivalService.js";
 import {
@@ -225,20 +225,6 @@ export default function JudgesAdminPage() {
 
   return (
     <div className="space-y-5">
-      <AdminPageGuide
-        stepLabel="Step 6 · Judges Roster & Assignments"
-        summary="Register panel judges, assign competitions, and print blind judge score-sheet packets."
-        tips={[
-          "Assign specific competitions to each judge so they immediately see their queue and print packet.",
-          "Print Blind Score Packets sends anonymized A, B, C code sheets without student or team names.",
-          "Mark Entry supports both single judge total and Multi-Judge (J1 / J2 / J3 Auto-Average) mode.",
-        ]}
-        prevTo="/admin/announcements"
-        prevLabel="5. Notices"
-        nextTo="/admin/mark-entry"
-        nextLabel="7. Mark Entry"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -378,8 +364,8 @@ export default function JudgesAdminPage() {
                         >
                           {checked && <Check className="h-3 w-3" />}
                         </span>
-                        <span className="font-mono text-[11px] text-[var(--color-sky-700)] shrink-0">
-                          {p.code}
+                        <span className="font-mono text-[11px] text-[var(--color-sky-700)] tabular-nums shrink-0">
+                          {formatProgramNumber(p.code)}
                         </span>
                         <span className="truncate">{p.name}</span>
                       </span>
@@ -581,8 +567,8 @@ export default function JudgesAdminPage() {
                             to={`/admin/mark-entry?programId=${encodeURIComponent(p.id)}`}
                             className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)]/80 px-2 py-1 text-[11px] hover:border-[var(--color-sky-700)]"
                           >
-                            <span className="font-mono font-bold text-[var(--color-sky-700)]">
-                              {p.code}
+                            <span className="font-mono font-bold text-[var(--color-sky-700)] tabular-nums">
+                              {formatProgramNumber(p.code)}
                             </span>
                             <span className="truncate max-w-[160px]">{p.name}</span>
                           </Link>

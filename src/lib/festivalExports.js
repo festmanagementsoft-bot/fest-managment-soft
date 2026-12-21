@@ -10,10 +10,15 @@ import {
   sortStudentsZoneClassOrder,
 } from "./festivalService.js";
 import {
-  DEFAULT_MAX_ROWS_PER_SLIP,
   buildFourUpJudgeSheets,
   formatJudgeSlipRow,
 } from "./judgePdfLayout.js";
+import {
+  computeA4PrintableHeightPx,
+  computeA4PrintableWidthPx,
+  makeCertificateGradientIds,
+} from "./pdfLayoutMath.ts";
+import { formatProgramNumber } from "./programNumbering.ts";
 
 export const FESTIVAL_DOMAIN = "https://fest-management-soft.web.app";
 export const FESTIVAL_HOST = "fest-management-soft.web.app";
@@ -54,9 +59,8 @@ function buildProgramsByStudentMap(registrations = [], programsMap = new Map()) 
   const progsByStudent = new Map();
   registrations.forEach((reg) => {
     const p = programsMap.get(reg.programId);
-    const label = p
-      ? `${p.code ? `${p.code} ` : ""}${p.name}`
-      : reg.programId;
+    const numLabel = p?.code ? `${formatProgramNumber(p.code)} ` : "";
+    const label = p ? `${numLabel}${p.name}` : reg.programId;
     (reg.studentIds || []).forEach((sid) => {
       const list = progsByStudent.get(sid) || [];
       if (!list.includes(label)) list.push(label);
@@ -127,8 +131,7 @@ async function renderHtmlToPdf(
     monochrome = false,
   } = {},
 ) {
-  const isLandscape = orientation === "landscape";
-  const pageWidthPx = isLandscape ? 1123 : 794;
+  const pageWidthPx = computeA4PrintableWidthPx(orientation, margin);
 
   const host = document.createElement("div");
   host.setAttribute("aria-hidden", "true");
@@ -147,9 +150,10 @@ async function renderHtmlToPdf(
         width: ${pageWidthPx}px;
         background: #ffffff;
         color: #0F172A;
-        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
         font-size: 12px;
         line-height: 1.45;
+        padding: ${margin > 0 ? "0 2px" : "0"};
         box-sizing: border-box;
       }
       .melad-pdf-root * {
@@ -217,6 +221,8 @@ async function renderHtmlToPdf(
         border-radius: 10px;
         padding: 10px 12px;
         background: #F8FBFF;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
       .pdf-kpi-lbl {
         font-size: 9.5px;
@@ -241,12 +247,21 @@ async function renderHtmlToPdf(
         display: flex;
         justify-content: space-between;
         align-items: center;
+        page-break-after: avoid;
+        break-after: avoid;
       }
       table.pdf-table {
         width: 100%;
         border-collapse: collapse;
         margin-bottom: 14px;
         font-size: 11px;
+      }
+      table.pdf-table thead {
+        display: table-header-group;
+      }
+      table.pdf-table tr {
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
       table.pdf-table th {
         background: #075985;
@@ -269,19 +284,20 @@ async function renderHtmlToPdf(
       }
       .pdf-prog-card {
         border: 1px solid #CBD5E1;
-        border-radius: 12px;
+        border-radius: 10px;
         margin-bottom: 12px;
-        overflow: hidden;
-        page-break-inside: avoid;
-        break-inside: avoid;
+        overflow: visible;
       }
       .pdf-prog-head {
         background: #F0F7FF;
         border-bottom: 1px solid #BAE6FD;
+        border-radius: 9px 9px 0 0;
         padding: 8px 12px;
         display: flex;
         justify-content: space-between;
         align-items: center;
+        page-break-after: avoid;
+        break-after: avoid;
       }
       .pdf-prog-name {
         font-size: 12.5px;
@@ -300,6 +316,8 @@ async function renderHtmlToPdf(
         padding: 6px 12px;
         border-bottom: 1px solid #F1F5F9;
         font-size: 11px;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
       .pdf-winner-row:last-child {
         border-bottom: none;
@@ -417,6 +435,7 @@ async function renderHtmlToPdf(
         backgroundColor: "#ffffff",
         scrollX: 0,
         scrollY: 0,
+        windowWidth: pageWidthPx,
       },
       jsPDF: { unit: "mm", format: "a4", orientation },
       pagebreak: { mode: ["css", "legacy"] },
@@ -509,14 +528,14 @@ export async function exportJudgeScoreSheetPdf(
         academicYear,
         title: `${festival} — Official Judge Evaluation Sheet`,
         subtitle: `${blindMode ? "Blind Code Judging Mode · " : ""}Verify published standings at ${FESTIVAL_HOST}`,
-        metaRight: `Program: ${program.code || "—"} · Max ${safeMaxMarks}`,
+        metaRight: `Program: ${formatProgramNumber(program.code) || "—"} · Max ${safeMaxMarks}`,
         qrMarkup,
         monochrome: true,
       })}
 
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;">
         <div class="pdf-kpi-card"><div class="pdf-kpi-lbl">Program</div><div style="font-weight:800;font-size:12px;margin-top:2px;">${escapeHtml(program.name)}</div></div>
-        <div class="pdf-kpi-card"><div class="pdf-kpi-lbl">Code & Stage</div><div style="font-weight:800;font-size:12px;margin-top:2px;">${escapeHtml(program.code)} · ${escapeHtml(program.stageZone || (program.isStageItem === false ? "Off Stage" : "Stage"))} · ${escapeHtml(program.type || "individual")}</div></div>
+        <div class="pdf-kpi-card"><div class="pdf-kpi-lbl">No. & Stage</div><div style="font-weight:800;font-size:12px;margin-top:2px;">${escapeHtml(formatProgramNumber(program.code) || "—")} · ${escapeHtml(program.stageZone || (program.isStageItem === false ? "Off Stage" : "Stage"))} · ${escapeHtml(program.type || "individual")}</div></div>
         <div class="pdf-kpi-card"><div class="pdf-kpi-lbl">Category</div><div style="font-weight:800;font-size:12px;margin-top:2px;">${escapeHtml(program.categoryName || "General")}</div></div>
         <div class="pdf-kpi-card"><div class="pdf-kpi-lbl">Max Marks / Venue</div><div style="font-weight:800;font-size:12px;margin-top:2px;">${safeMaxMarks} Marks · ${escapeHtml(program.stageName || "TBA")}</div></div>
       </div>
@@ -729,8 +748,7 @@ export async function exportResultsSummaryPdf(results, leaderboard, settings) {
             <div class="pdf-prog-card">
               <div class="pdf-prog-head">
                 <div>
-                  <span class="pdf-prog-name">${escapeHtml(res.programName)}</span>
-                  <span style="font-size:10px;color:#4B5563;margin-left:8px;">${escapeHtml(res.programCode || "")}</span>
+                  <span class="pdf-prog-name">${escapeHtml(res.programCode ? `${formatProgramNumber(res.programCode)} · ` : "")}${escapeHtml(res.programName)}</span>
                 </div>
                 <span class="pdf-prog-meta">${escapeHtml(res.categoryName || "General")} · ${escapeHtml(res.stageZone || "Stage")} · ${escapeHtml(res.programType === "group" ? "Group" : res.programType === "general" ? "General" : "Individual")}</span>
               </div>
@@ -875,8 +893,17 @@ export async function exportChestCardsPdf(
 /**
  * Color-Accented A4 Landscape Certificate HTML
  */
-export async function buildCertificateSheetHtml(certItem, settings, forPdf = false) {
+export async function buildCertificateSheetHtml(
+  certItem,
+  settings,
+  forPdf = false,
+  certIndex = 0,
+) {
   const { institute, festival, academicYear, location } = getSettingsMeta(settings);
+  const gradIds = makeCertificateGradientIds(
+    certIndex,
+    certItem?.chestNo || certItem?.participantName || "cert",
+  );
 
   const name = certItem?.participantName || "Participant Name";
   const nameFontMm = name.length > 28 ? "7.8mm" : name.length > 20 ? "9.2mm" : "11mm";
@@ -921,32 +948,37 @@ export async function buildCertificateSheetHtml(certItem, settings, forPdf = fal
     false,
   );
 
-  const sheetWidth = forPdf ? "1123px" : "100%";
-  const sheetHeight = forPdf ? "793px" : "auto";
+  const sheetWidth = forPdf
+    ? `${computeA4PrintableWidthPx("landscape", 0)}px`
+    : "100%";
+  const sheetHeight = forPdf
+    ? `${computeA4PrintableHeightPx("landscape", 0) - 1}px`
+    : "auto";
+  const safeLogoUrl = settings?.logoUrl ? escapeHtml(settings.logoUrl) : "";
 
   return `
-    <article style="position:relative;width:${sheetWidth};${forPdf ? `height:${sheetHeight};` : "aspect-ratio:297/210;"}background:#FFFFFF;color:#0F172A;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:42px 58px 34px 58px;font-family:'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;box-sizing:border-box;">
+    <article style="position:relative;width:${sheetWidth};${forPdf ? `height:${sheetHeight};` : "aspect-ratio:297/210;"}background:#FFFFFF;color:#0F172A;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:42px 58px 34px 58px;font-family:'Inter', 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;box-sizing:border-box;">
       <div style="position:absolute;top:-110px;left:-110px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle, rgba(219,234,254,0.75) 0%, rgba(255,255,255,0) 70%);pointer-events:none;"></div>
 
       <div style="position:absolute;inset:0;pointer-events:none;overflow:hidden;">
         <svg viewBox="0 0 297 210" style="width:100%;height:100%;display:block;" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="trWave1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="${gradIds.wave1}" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.38"/>
               <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.22"/>
             </linearGradient>
-            <linearGradient id="trWave2" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="${gradIds.wave2}" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.52"/>
               <stop offset="100%" stop-color="#2563EB" stop-opacity="0.32"/>
             </linearGradient>
-            <linearGradient id="trWave3" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="${gradIds.wave3}" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#2563EB" stop-opacity="0.88"/>
               <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.96"/>
             </linearGradient>
           </defs>
-          <path d="M 165 0 C 205 22, 245 40, 297 48 L 297 0 Z" fill="url(#trWave1)" />
-          <path d="M 195 0 C 230 25, 260 45, 297 80 L 297 25 C 270 12, 235 4, 195 0 Z" fill="url(#trWave2)" />
-          <path d="M 245 0 C 265 18, 280 32, 297 50 L 297 0 Z" fill="url(#trWave3)" />
+          <path d="M 165 0 C 205 22, 245 40, 297 48 L 297 0 Z" fill="url(#${gradIds.wave1})" />
+          <path d="M 195 0 C 230 25, 260 45, 297 80 L 297 25 C 270 12, 235 4, 195 0 Z" fill="url(#${gradIds.wave2})" />
+          <path d="M 245 0 C 265 18, 280 32, 297 50 L 297 0 Z" fill="url(#${gradIds.wave3})" />
           <path d="M 0 135 C 25 155, 50 180, 75 210 L 0 210 Z" fill="#93C5FD" fill-opacity="0.35" />
           <path d="M 0 158 C 18 170, 36 190, 50 210 L 0 210 Z" fill="#2563EB" fill-opacity="0.75" />
           <path d="M 0 182 C 10 190, 18 200, 28 210 L 0 210 Z" fill="#1D4ED8" />
@@ -961,16 +993,18 @@ export async function buildCertificateSheetHtml(certItem, settings, forPdf = fal
           <circle cx="50" cy="45" r="30" fill="#FFFFFF"/>
           <circle cx="50" cy="45" r="27" fill="none" stroke="${badgeMainColor}" stroke-width="1.2"/>
           <circle cx="50" cy="45" r="24.5" fill="none" stroke="${badgeMainColor}" stroke-width="0.8" stroke-dasharray="1.5, 1.2"/>
-          <text x="50" y="44" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7.5" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeTop)}</text>
-          <text x="50" y="52" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeBottom)}</text>
+          <text x="50" y="44" font-family="'Inter', 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7.5" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeTop)}</text>
+          <text x="50" y="52" font-family="'Inter', 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif" font-size="7" font-weight="900" fill="${badgeMainColor}" text-anchor="middle">${escapeHtml(badgeBottom)}</text>
         </svg>
       </div>
 
       <div style="position:relative;z-index:5;">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
-          <div style="width:40px;height:40px;border-radius:10px;background:#EFF6FF;border:1px solid #BFDBFE;display:flex;align-items:center;justify-content:center;color:#1D4ED8;font-weight:900;font-size:16px;">
-            ${escapeHtml(institute.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "HM")}
-          </div>
+          ${
+            safeLogoUrl
+              ? `<img src="${safeLogoUrl}" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:contain;background:#FFFFFF;border:1px solid #BFDBFE;padding:2px;" />`
+              : `<div style="width:40px;height:40px;border-radius:10px;background:#EFF6FF;border:1px solid #BFDBFE;display:flex;align-items:center;justify-content:center;color:#1D4ED8;font-weight:900;font-size:16px;">${escapeHtml(institute.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "HM")}</div>`
+          }
           <div>
             <p style="margin:0;font-size:14px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:#0F172A;">${escapeHtml(institute)}</p>
             <p style="margin:2px 0 0 0;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748B;">${escapeHtml(festival)} · ${escapeHtml(academicYear)}${location ? ` · ${escapeHtml(location)}` : ""}</p>
@@ -1035,7 +1069,7 @@ export async function buildCertificateSheetHtml(certItem, settings, forPdf = fal
 }
 
 export async function exportCertificatePdf(certItem, settings) {
-  const html = await buildCertificateSheetHtml(certItem, settings, true);
+  const html = await buildCertificateSheetHtml(certItem, settings, true, 0);
   const safeName = (certItem?.participantName || "winner").replace(
     /[^a-zA-Z0-9_-]/g,
     "_",
@@ -1052,7 +1086,7 @@ export async function exportBatchCertificatesPdf(entries, settings) {
   if (!entries || entries.length === 0) return;
   const pageChunks = await Promise.all(
     entries.map(async (entry, idx) => {
-      const sheet = await buildCertificateSheetHtml(entry, settings, true);
+      const sheet = await buildCertificateSheetHtml(entry, settings, true, idx);
       const isLast = idx === entries.length - 1;
       return `<div class="${isLast ? "" : "page-break-after"}">${sheet}</div>`;
     }),
@@ -1137,7 +1171,7 @@ export async function exportProgramCallSheetPdf(
         academicYear,
         title: `${festival} — Stage Call Sheet`,
         subtitle: `Green Room & Stage Attendance Register · ${FESTIVAL_HOST}`,
-        metaRight: `Program: ${program?.code || "—"}`,
+        metaRight: `Program: ${formatProgramNumber(program?.code) || "—"}`,
         qrMarkup,
       })}
 
@@ -1358,7 +1392,7 @@ export async function exportGreenRoomSignSheetPdf(
             institute,
             academicYear,
             title: "Green Room Reporting & Sign Sheet",
-            subtitle: `${festival} · ${prog.code || ""} ${prog.name} · ${prog.categoryName || "General"} (${prog.stageZone || "Stage"})`,
+            subtitle: `${festival} · ${prog.code ? `${formatProgramNumber(prog.code)} ` : ""}${prog.name} · ${prog.categoryName || "General"} (${prog.stageZone || "Stage"})`,
             metaRight: `Venue: ${prog.stageName || "Main Stage"}`,
             compact: true,
           })}
@@ -1404,14 +1438,17 @@ export async function exportFourUpJudgeSheetsPdf(
 ) {
   const { institute, festival } = getSettingsMeta(settings);
   const blindMode = Boolean(options?.blindMode);
-  const maxRowsPerSlip = Number(
-    options?.maxRowsPerSlip || DEFAULT_MAX_ROWS_PER_SLIP,
-  );
+  const maxRowsPerSlip =
+    options?.maxRowsPerSlip != null ? Number(options.maxRowsPerSlip) : null;
   const sheetPages = buildFourUpJudgeSheets(programs, registrations, {
     maxRowsPerSlip,
     blindMode,
     includeEmptyPrograms: options?.includeEmptyPrograms !== false,
   });
+  const cutHalfW = Math.floor(computeA4PrintableWidthPx("portrait", 4) / 2);
+  const cutPageW = cutHalfW * 2;
+  const cutHalfH = Math.floor((computeA4PrintableHeightPx("portrait", 4) - 8) / 2);
+  const cutPageH = cutHalfH * 2;
 
   const renderSlipQuadrant = (slip, slotIdx, pageNumber) => {
     const pieceNo = slotIdx + 1;
@@ -1506,7 +1543,7 @@ export async function exportFourUpJudgeSheetsPdf(
     return `
       <section class="cut-quadrant">
         <div class="slip-shell">
-          <div>
+          <div style="min-height:0;overflow:hidden;">
             <div class="slip-topbar">
               <span class="judge-pill">JUDGE ${slip.judgeNumber} MARK ENTRY</span>
               <span class="slip-meta-chip">${blindMode ? "BLIND MODE · " : ""}Sheet P${pageNumber} · Piece ${pieceNo}/4</span>
@@ -1514,7 +1551,7 @@ export async function exportFourUpJudgeSheetsPdf(
 
             <div class="slip-prog-box">
               <div class="slip-prog-title-row">
-                <span class="slip-prog-title">${escapeHtml(prog.code ? `${prog.code} · ` : "")}${escapeHtml(prog.name)}</span>
+                <span class="slip-prog-title">${escapeHtml(prog.code ? `${formatProgramNumber(prog.code)} · ` : "")}${escapeHtml(prog.name)}</span>
                 <span class="slip-max-box">Max ${prog.maxMarks}</span>
               </div>
               <div class="slip-prog-sub">
@@ -1579,43 +1616,45 @@ export async function exportFourUpJudgeSheetsPdf(
   const fourUpCss = `
     .cut-sheet-page {
       position: relative;
-      width: 764px;
-      height: 1082px;
+      width: ${cutPageW}px;
+      height: ${cutPageH}px;
       background: #FFFFFF;
       overflow: hidden;
       margin: 0 auto;
     }
     .cut-grid-2x2 {
       display: grid;
-      grid-template-columns: 382px 382px;
-      grid-template-rows: 541px 541px;
-      width: 764px;
-      height: 1082px;
+      grid-template-columns: ${cutHalfW}px ${cutHalfW}px;
+      grid-template-rows: ${cutHalfH}px ${cutHalfH}px;
+      width: ${cutPageW}px;
+      height: ${cutPageH}px;
     }
     .cut-quadrant {
-      padding: 10px 11px;
-      width: 382px;
-      height: 541px;
+      padding: 9px 10px;
+      width: ${cutHalfW}px;
+      height: ${cutHalfH}px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
     .slip-shell {
       flex: 1;
+      min-height: 0;
       border: 1.25px solid #111827;
       border-radius: 6px;
-      padding: 8px 9px;
+      padding: 7px 8px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       background: #FFFFFF;
+      overflow: hidden;
     }
     .slip-topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 6px;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
     .judge-pill {
       background: #000000;
@@ -1636,8 +1675,8 @@ export async function exportFourUpJudgeSheetsPdf(
       border-top: 1.5px solid #111827;
       border-bottom: 1.5px solid #111827;
       background: #F3F4F6;
-      padding: 5px 7px;
-      margin-bottom: 6px;
+      padding: 4px 6px;
+      margin-bottom: 5px;
     }
     .slip-prog-title-row {
       display: flex;
@@ -1646,7 +1685,7 @@ export async function exportFourUpJudgeSheetsPdf(
       gap: 6px;
     }
     .slip-prog-title {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 800;
       color: #000000;
       line-height: 1.2;
@@ -1687,23 +1726,24 @@ export async function exportFourUpJudgeSheetsPdf(
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      padding: 4px 5px;
+      padding: 3.5px 5px;
       text-align: left;
       border: 1px solid #111827;
     }
     table.slip-table td {
-      padding: 3.5px 5px;
+      padding: 3px 5px;
       border: 1px solid #9CA3AF;
       color: #111827;
-      height: 21px;
+      height: 20px;
       vertical-align: middle;
     }
     table.slip-table tr:nth-child(even) td {
       background: #F9FAFB;
     }
     .slip-footer {
+      flex-shrink: 0;
       border-top: 1px solid #9CA3AF;
-      padding-top: 6px;
+      padding-top: 5px;
       margin-top: 4px;
       display: flex;
       justify-content: space-between;
@@ -1716,7 +1756,7 @@ export async function exportFourUpJudgeSheetsPdf(
       position: absolute;
       left: 0;
       right: 0;
-      top: 541px;
+      top: ${cutHalfH}px;
       height: 0;
       border-top: 1.5px dashed #111827;
       pointer-events: none;
@@ -1726,7 +1766,7 @@ export async function exportFourUpJudgeSheetsPdf(
       position: absolute;
       top: 0;
       bottom: 0;
-      left: 382px;
+      left: ${cutHalfW}px;
       width: 0;
       border-left: 1.5px dashed #111827;
       pointer-events: none;
@@ -1750,8 +1790,8 @@ export async function exportFourUpJudgeSheetsPdf(
     .cut-badge-bottom { bottom: 2px; left: -18px; }
     .cut-crosshair {
       position: absolute;
-      left: 375px;
-      top: 533px;
+      left: ${cutHalfW - 7}px;
+      top: ${cutHalfH - 7}px;
       width: 14px;
       height: 14px;
       background: #FFFFFF;
@@ -1826,7 +1866,7 @@ export async function exportBatchCallListPdf(
         <div class="pdf-prog-card" style="margin-bottom:14px;">
           <div class="pdf-prog-head">
             <div>
-              <span class="pdf-prog-name">${escapeHtml(prog.code || "")} · ${escapeHtml(prog.name)}</span>
+              <span class="pdf-prog-name">${escapeHtml(prog.code ? `${formatProgramNumber(prog.code)} · ` : "")}${escapeHtml(prog.name)}</span>
               <span style="font-size:10px;color:#4B5563;margin-left:8px;">(${escapeHtml(prog.stageName || "Stage TBA")})</span>
             </div>
             <span class="pdf-prog-meta">${escapeHtml(prog.categoryName || "General")} · ${regs.length} Entries</span>
@@ -1997,7 +2037,7 @@ export async function exportProgramParticipationRegisterPdf(
       return `
         <div class="pdf-prog-card">
           <div class="pdf-prog-head">
-            <span class="pdf-prog-name">${escapeHtml(prog.code || "")} · ${escapeHtml(prog.name)}</span>
+            <span class="pdf-prog-name">${escapeHtml(prog.code ? `${formatProgramNumber(prog.code)} · ` : "")}${escapeHtml(prog.name)}</span>
             <span class="pdf-prog-meta">${escapeHtml(cat?.name || prog.categoryName || "General")} · ${escapeHtml(prog.stageZone || "Stage")} · ${regs.length} Entries</span>
           </div>
           <table class="pdf-table" style="margin-bottom:0;">
@@ -2119,7 +2159,7 @@ export async function exportTeamWiseResultsPdf(
               .map(
                 (w) => `
               <tr>
-                <td style="font-weight:700;">${escapeHtml(w.programCode || "")} ${escapeHtml(w.programName)}</td>
+                <td style="font-weight:700;">${escapeHtml(w.programCode ? `${formatProgramNumber(w.programCode)} ` : "")}${escapeHtml(w.programName)}</td>
                 <td>${escapeHtml(w.categoryName || "General")}</td>
                 <td style="font-weight:700;">${escapeHtml(w.participantName)}${w.chestNo ? ` (${escapeHtml(w.chestNo)})` : ""}</td>
                 <td style="font-weight:800;color:#000000;">${w.rank ? `#${w.rank}` : "—"} ${w.grade && w.grade !== "None" ? `· ${escapeHtml(w.grade)}` : ""}</td>
@@ -2245,7 +2285,7 @@ export async function exportPrizeDistributionRegisterPdf(results, settings) {
         rows.push(`
           <tr>
             <td style="width:28px;font-weight:700;">${rows.length + 1}</td>
-            <td style="font-weight:700;">${escapeHtml(res.programCode || "")} ${escapeHtml(res.programName)}</td>
+            <td style="font-weight:700;">${escapeHtml(res.programCode ? `${formatProgramNumber(res.programCode)} ` : "")}${escapeHtml(res.programName)}</td>
             <td>${escapeHtml(res.categoryName || "General")}</td>
             <td style="font-weight:800;color:#000000;">${w.rank === 1 ? "1st" : w.rank === 2 ? "2nd" : "3rd"}</td>
             <td class="pdf-mono">${escapeHtml(w.chestNo || "—")}</td>

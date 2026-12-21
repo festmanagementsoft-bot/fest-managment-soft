@@ -9,27 +9,26 @@ import {
   getDocFromServer,
 } from "firebase/firestore";
 import firebaseConfig from "../../firebase-applet-config.json";
+import {
+  classifyFirestoreRestResponse,
+  hasValidFirebaseConfig,
+  isOfflineOrUnavailableError,
+  shouldReportConfigError,
+} from "./firebaseDiagnostics.ts";
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-
-function hasValidFirebaseConfig(cfg) {
-  return Boolean(
-    cfg &&
-      typeof cfg.projectId === "string" &&
-      cfg.projectId.trim() &&
-      cfg.projectId !== "remixed-project-id" &&
-      typeof cfg.apiKey === "string" &&
-      cfg.apiKey.trim() &&
-      typeof cfg.firestoreDatabaseId === "string" &&
-      cfg.firestoreDatabaseId.trim(),
-  );
-}
 
 function initDb() {
   const dbId = firebaseConfig.firestoreDatabaseId;
   if (typeof window === "undefined") {
     return getFirestore(app, dbId);
   }
+  const transportSettings = {
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: {
+      timeoutSeconds: 20,
+    },
+  };
   try {
     return initializeFirestore(
       app,
@@ -37,7 +36,7 @@ function initDb() {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
-        experimentalAutoDetectLongPolling: true,
+        ...transportSettings,
       },
       dbId,
     );
@@ -47,7 +46,7 @@ function initDb() {
         app,
         {
           localCache: persistentLocalCache({}),
-          experimentalAutoDetectLongPolling: true,
+          ...transportSettings,
         },
         dbId,
       );
@@ -128,23 +127,11 @@ async function verifyFirestoreRestReachability() {
     try {
       const resp = await fetch(url, {
         method: "GET",
+        cache: "no-store",
         signal: controller?.signal,
       });
-      if (resp.status === 200) {
-        return { reachable: true, configInvalid: false };
-      }
-      if (resp.status === 400 || resp.status === 403 || resp.status === 404) {
-        const text = await resp.text().catch(() => "");
-        if (
-          resp.status === 400 ||
-          text.includes("API_KEY_INVALID") ||
-          text.includes("does not exist")
-        ) {
-          return { reachable: false, configInvalid: true };
-        }
-        return { reachable: true, configInvalid: false };
-      }
-      return { reachable: false, configInvalid: false };
+      const text = resp.status === 200 ? "" : await resp.text().catch(() => "");
+      return classifyFirestoreRestResponse(resp.status, text);
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -153,51 +140,69 @@ async function verifyFirestoreRestReachability() {
   }
 }
 
+let onlineRetryBound = false;
+
+function scheduleOnlineRetry() {
+  if (typeof window === "undefined" || onlineRetryBound) return;
+  onlineRetryBound = true;
+  const onOnline = () => {
+    onlineRetryBound = false;
+    window.removeEventListener("online", onOnline);
+    void testConnection();
+  };
+  window.addEventListener("online", onOnline);
+}
+
 export async function testConnection() {
-  if (!hasValidFirebaseConfig(firebaseConfig)) {
+  const configValid = hasValidFirebaseConfig(firebaseConfig);
+  if (shouldReportConfigError({ configValid })) {
     console.error("Please check your Firebase configuration.");
     return;
   }
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+  const isOnline =
+    typeof navigator === "undefined" ? true : navigator.onLine !== false;
+  if (!isOnline) {
+    scheduleOnlineRetry();
     return;
   }
   try {
     await getDocFromServer(doc(db, "test", "connection"));
   } catch (error) {
+    if (!isOfflineOrUnavailableError(error)) {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      scheduleOnlineRetry();
+      return;
+    }
+    const restCheck = await verifyFirestoreRestReachability();
     if (
-      error instanceof Error &&
-      error.message.includes("the client is offline")
+      shouldReportConfigError({
+        configValid,
+        restCheck,
+        isOnline:
+          typeof navigator === "undefined" ? true : navigator.onLine !== false,
+      })
     ) {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        return;
-      }
-      const restCheck = await verifyFirestoreRestReachability();
-      if (restCheck.configInvalid) {
-        console.error("Please check your Firebase configuration.");
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      try {
-        await getDocFromServer(doc(db, "test", "connection"));
-      } catch (retryError) {
-        if (
-          retryError instanceof Error &&
-          retryError.message.includes("the client is offline") &&
-          !restCheck.reachable &&
-          (typeof navigator === "undefined" || navigator.onLine !== false)
-        ) {
-          console.error("Please check your Firebase configuration.");
-        }
-      }
+      console.error("Please check your Firebase configuration.");
+      return;
+    }
+    if (!restCheck.reachable) {
+      scheduleOnlineRetry();
     }
   }
 }
 
 if (typeof window !== "undefined") {
   const runCheck = () => {
-    void testConnection();
+    setTimeout(() => {
+      void testConnection();
+    }, 1000);
   };
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "hidden"
+  ) {
     const onVisible = () => {
       if (document.visibilityState !== "hidden") {
         document.removeEventListener("visibilitychange", onVisible);
@@ -205,11 +210,14 @@ if (typeof window !== "undefined") {
       }
     };
     document.addEventListener("visibilitychange", onVisible);
+  } else if (
+    typeof document !== "undefined" &&
+    document.readyState === "loading"
+  ) {
+    document.addEventListener("DOMContentLoaded", runCheck, { once: true });
   } else {
-    setTimeout(runCheck, 150);
+    runCheck();
   }
-} else {
-  void testConnection();
 }
 
 export function sanitizeId(raw) {

@@ -13,15 +13,13 @@ import {
   RotateCcw,
   Save,
   Search,
-  ShieldCheck,
   Shuffle,
-  Sparkles,
   Trash2,
+  Trophy,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -30,12 +28,12 @@ import {
   StatusTag,
 } from "../../components/UiPrimitives.jsx";
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
-import { auth } from "../../lib/firebase.js";
 import {
   batchUpdateRegistrationCodes,
   computeDenseRanksAndPoints,
   deleteMarkEntry,
   formatPoints,
+  formatProgramNumber,
   generateShuffledCodeLetters,
   publishProgramResult,
   saveJudge,
@@ -108,8 +106,6 @@ export default function MarkEntryPage() {
   const [pendingSwitchProgramId, setPendingSwitchProgramId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const [aiAuditing, setAiAuditing] = useState(false);
-  const [aiAuditResult, setAiAuditResult] = useState(null);
 
   useEffect(() => {
     if (requestedFocusParam) {
@@ -143,7 +139,6 @@ export default function MarkEntryPage() {
     setJudgeAssignOpen(false);
     setPendingSwitchProgramId("");
     setEntrySearch("");
-    setAiAuditResult(null);
     setStatusMsg("");
     setErrorMsg("");
   }, [activeFestival]);
@@ -296,7 +291,6 @@ export default function MarkEntryPage() {
     const contextKey = `${activeFestival}::${selectedProgramId}`;
     const isNewContext = hydratedContextKeyRef.current !== contextKey;
     if (isNewContext) {
-      setAiAuditResult(null);
       setEntrySearch("");
       hydratedContextKeyRef.current = contextKey;
       const hasMulti = savedMarksForProgram.some(
@@ -793,55 +787,6 @@ export default function MarkEntryPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const handleRunAiScoreAudit = async () => {
-    if (!selectedProgram || registrations.length === 0) return;
-    setErrorMsg("");
-    setAiAuditing(true);
-    try {
-      const token = await auth.currentUser?.getIdToken?.();
-      if (!token) throw new Error("Admin session expired. Please sign in again.");
-
-      const anonymizedEntries = registrations.map((reg, idx) => {
-        const draft = draftScores[reg.id] || {};
-        const parsed = draft.score === "" ? 0 : Number(draft.score);
-        const memberCount = Array.isArray(reg.studentIds)
-          ? Math.max(1, reg.studentIds.length)
-          : 1;
-        return {
-          slotCode: reg.codeLetter || `Slot-${idx + 1}`,
-          score: Number.isNaN(parsed) ? 0 : parsed,
-          manualGrade: draft.manualGrade || "",
-          memberCount,
-        };
-      });
-
-      const resp = await fetch("/api/ai/calculate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          mode: "program_marks",
-          edition: activeFestival,
-          maxMarks: progMaxMarks,
-          programType: selectedProgram.type || "individual",
-          stageZone: selectedProgram.stageZone || "Stage",
-          entries: anonymizedEntries,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data?.error || "Gemini score verification failed.");
-      }
-      setAiAuditResult(data);
-    } catch (err) {
-      setErrorMsg(err?.message || "Could not run AI calculation audit.");
-    } finally {
-      setAiAuditing(false);
-    }
-  };
-
   const selectOptions = useMemo(() => {
     if (!selectedProgram) return filteredProgramsList;
     if (filteredProgramsList.some((p) => p.id === selectedProgram.id)) {
@@ -852,22 +797,6 @@ export default function MarkEntryPage() {
 
   return (
     <div className="space-y-4">
-      {!judgeFocusMode && (
-        <AdminPageGuide
-          stepLabel="Step 7 · Judge Mark Entry & Publishing"
-          summary={`Score out of ${progMaxMarks}. Pick any competition from the Queue Table or switch Multi-Judge (J1/J2/J3 Avg) mode.`}
-          tips={[
-            "Switch Blind Code Mode to grade purely by randomized letters (A, B, C).",
-            "Toggle Multi-Judge Panel (J1/J2/J3) to type 3 separate judge marks and auto-average them live.",
-            "Publish & Next saves results live and advances cleanly to the next pending competition.",
-          ]}
-          prevTo="/admin/judges"
-          prevLabel="6. Judges"
-          nextTo="/admin/results"
-          nextLabel="8. Results"
-        />
-      )}
-
       {judgeFocusMode ? (
         <LiquidGlassPanel className="rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
@@ -1132,8 +1061,8 @@ export default function MarkEntryPage() {
                         <td className="px-4 py-3 font-mono text-xs text-[var(--color-ink-soft)] tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs font-bold text-[var(--color-sky-700)]">
-                          {p.code}
+                        <td className="px-4 py-3 font-mono text-xs font-bold tabular-nums text-[var(--color-sky-700)]">
+                          {formatProgramNumber(p.code)}
                         </td>
                         <td className="px-4 py-3 font-semibold">{p.name}</td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
@@ -1152,19 +1081,43 @@ export default function MarkEntryPage() {
                           <StatusTag status={statusKey} />
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRequestSelectProgram(p.id);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-3 py-1.5 min-h-[32px] text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
-                          >
-                            <span>
-                              {derived === "published" ? "Edit Scores" : "Score"}
-                            </span>
-                            <ArrowRight className="h-3 w-3" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            {!judgeFocusMode && (
+                              <Link
+                                to={`/admin/programs?view=participants&programId=${encodeURIComponent(p.id)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Manage participants for ${p.name}`}
+                                aria-label={`Manage participants for ${p.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[#7c3aed] hover:bg-[var(--color-surface-muted)]"
+                              >
+                                <Users className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
+                            {derived === "published" && !judgeFocusMode && (
+                              <Link
+                                to={`/admin/results?programId=${encodeURIComponent(p.id)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                title={`View result & certificates for ${p.name}`}
+                                aria-label={`View result for ${p.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#16A34A] hover:bg-[var(--color-surface-muted)]"
+                              >
+                                <Trophy className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRequestSelectProgram(p.id);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-3 py-1.5 min-h-[32px] text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
+                            >
+                              <span>
+                                {derived === "published" ? "Edit Scores" : "Score"}
+                              </span>
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1198,7 +1151,7 @@ export default function MarkEntryPage() {
               >
                 {selectOptions.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.code} · {p.name} ({markOverview.programStates.get(p.id) || p.status})
+                    {formatProgramNumber(p.code)} · {p.name} ({markOverview.programStates.get(p.id) || p.status})
                   </option>
                 ))}
               </select>
@@ -1351,7 +1304,7 @@ export default function MarkEntryPage() {
             <div className="border-b border-[var(--color-line)] bg-[var(--color-surface-muted)]/45 px-5 py-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[var(--color-sky-900)]">
-                  Assign Judges to {selectedProgram.code} · {selectedProgram.name}
+                  Assign Judges to {formatProgramNumber(selectedProgram.code)} · {selectedProgram.name}
                 </span>
                 <Link
                   to="/admin/judges"
@@ -1409,13 +1362,22 @@ export default function MarkEntryPage() {
                   · ⌘S Save
                 </p>
                 {!judgeFocusMode && (
-                  <Link
-                    to={`/admin/programs?programId=${encodeURIComponent(selectedProgram.id)}`}
-                    className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
-                  >
-                    <Users className="h-3 w-3" />
-                    <span>Edit Entries</span>
-                  </Link>
+                  <>
+                    <Link
+                      to={`/admin/programs?view=participants&programId=${encodeURIComponent(selectedProgram.id)}`}
+                      className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
+                    >
+                      <Users className="h-3 w-3" />
+                      <span>Edit Entries</span>
+                    </Link>
+                    <Link
+                      to={`/admin/results?programId=${encodeURIComponent(selectedProgram.id)}`}
+                      className="inline-flex items-center gap-1 font-semibold text-[#16A34A] hover:underline whitespace-nowrap"
+                    >
+                      <Trophy className="h-3 w-3" />
+                      <span>Results &amp; Certificates</span>
+                    </Link>
+                  </>
                 )}
               </div>
             )}
@@ -1467,17 +1429,6 @@ export default function MarkEntryPage() {
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Discard</span>
-                </button>
-              )}
-              {!judgeFocusMode && (
-                <button
-                  type="button"
-                  disabled={aiAuditing || registrations.length === 0}
-                  onClick={handleRunAiScoreAudit}
-                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>{aiAuditing ? "Checking..." : "AI Audit"}</span>
                 </button>
               )}
               <button
@@ -1545,71 +1496,6 @@ export default function MarkEntryPage() {
                 <p className="font-mono text-base font-bold tabular-nums text-[var(--color-ink)]">
                   {markStats.tieGroups}
                 </p>
-              </div>
-            </div>
-          )}
-
-          {aiAuditResult && (
-            <div className="border-b border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-5 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-0.5">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-sky-950)]">
-                    <ShieldCheck className="h-4 w-4 text-[var(--color-sky-700)]" />
-                    <span>
-                      {aiAuditResult.modelLabel || "Gemini 3.5 Flash-Lite"} · Calculation &amp; Tie Check
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-[var(--color-ink-soft)]">
-                    Analyzed anonymized slot codes &amp; marks only — zero student names or chest numbers transmitted.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAiAuditResult(null)}
-                  aria-label="Close AI calculation check"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg liquid-glass-input text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <p className="text-xs leading-relaxed text-[var(--color-ink)]">
-                {aiAuditResult.aiInsights?.summary}
-              </p>
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
-                <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1.5">
-                  <p className="font-semibold text-[var(--color-sky-700)]">
-                    Tie &amp; Margin Analysis
-                  </p>
-                  <p className="text-[var(--color-ink)] leading-relaxed">
-                    {aiAuditResult.aiInsights?.tieAnalysis}
-                  </p>
-                  {aiAuditResult.metrics?.tieGroups?.length > 0 && (
-                    <p className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
-                      Tied Slots:{" "}
-                      {aiAuditResult.metrics.tieGroups
-                        .map((g) => `${g.score} pts (${g.slots.join(", ")})`)
-                        .join(" · ")}
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1.5">
-                  <p className="font-semibold text-[var(--color-sky-700)]">
-                    Checks &amp; Recommendations
-                  </p>
-                  <ul className="space-y-1 text-[var(--color-ink)] list-disc pl-4">
-                    {[
-                      ...(aiAuditResult.aiInsights?.anomalies || []),
-                      ...(aiAuditResult.aiInsights?.recommendations || []),
-                    ]
-                      .slice(0, 4)
-                      .map((line, i) => (
-                        <li key={i}>{line}</li>
-                      ))}
-                  </ul>
-                </div>
               </div>
             </div>
           )}

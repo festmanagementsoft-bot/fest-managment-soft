@@ -12,7 +12,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -169,19 +168,6 @@ export default function AnnouncementsAdminPage() {
           <span>View Public Board</span>
         </Link>
       </div>
-
-      <AdminPageGuide
-        stepLabel="Step 5 · Public Notices (Optional)"
-        summary="Post announcements, stage reporting calls, or urgent updates straight to the public Notices page."
-        tips={[
-          "Write a headline and clear details, and optionally pin urgent notices to the top.",
-          "Keep Publish Live checked to show it publicly, or uncheck to save as a private draft.",
-        ]}
-        prevTo="/admin/schedule"
-        prevLabel="4. Schedule"
-        nextTo="/admin/mark-entry"
-        nextLabel="6. Enter Marks"
-      />
 
       <ActionFeedbackBanner
         status={statusMsg}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Image as ImageIcon, Sparkles, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { formatProgramNumber } from "../lib/programNumbering.ts";
 import {
   FESTIVAL_DOMAIN,
   FESTIVAL_HOST,
@@ -116,7 +117,7 @@ export default function WinnerSpotlightModal({ result, settings, onClose }) {
                 {result.programName}
               </h4>
               <p className="mt-1 text-xs font-semibold text-slate-600">
-                {result.programCode} · {result.categoryName || "General"} ·{" "}
+                {formatProgramNumber(result.programCode)} · {result.categoryName || "General"} ·{" "}
                 {resolveStageZone(result)} ·{" "}
                 {result.programType === "group"
                   ? "Group Event"

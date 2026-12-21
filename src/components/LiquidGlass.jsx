@@ -1,14 +1,18 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { getLiquidGlassDisplacementMapDataUrl } from "../lib/liquidGlassOptics.ts";
+import {
+  computeInteractiveOpticsVars,
+  getLiquidGlassDisplacementMapDataUrl,
+} from "../lib/liquidGlassOptics.ts";
 
 /**
  * Layered architectural optical backdrop behind transparent Liquid Glass surfaces.
- * Supplies rich chromatic ribbons and fine tonal geometry so glass cards, headers,
- * and docks visibly refract underlying color and depth without visual noise.
+ * Supplies rich spectral ribbons, caustic arcs, and hidden-layout SVG Snell displacement
+ * filters so glass cards, headers, and docks visibly refract light with zero blur.
  */
 export function AmbientLiquidCanvas() {
   const standardLensHref = getLiquidGlassDisplacementMapDataUrl("standard");
   const strongLensHref = getLiquidGlassDisplacementMapDataUrl("strong");
+  const capsuleLensHref = getLiquidGlassDisplacementMapDataUrl("capsule");
 
   return (
     <div
@@ -49,7 +53,7 @@ export function AmbientLiquidCanvas() {
             <feDisplacementMap
               in="SourceGraphic"
               in2="opticalLens"
-              scale="22"
+              scale="24"
               xChannelSelector="R"
               yChannelSelector="G"
             />
@@ -75,7 +79,33 @@ export function AmbientLiquidCanvas() {
             <feDisplacementMap
               in="SourceGraphic"
               in2="opticalLensStrong"
-              scale="28"
+              scale="22"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+
+          <filter
+            id="liquid-glass-bend-capsule"
+            x="0%"
+            y="0%"
+            width="100%"
+            height="100%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feImage
+              href={capsuleLensHref}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+              result="opticalLensCapsule"
+            />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="opticalLensCapsule"
+              scale="20"
               xChannelSelector="R"
               yChannelSelector="G"
             />
@@ -86,52 +116,88 @@ export function AmbientLiquidCanvas() {
       <svg
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
-        className="h-full w-full opacity-95 dark:opacity-90"
+        className="h-full w-full opacity-95 dark:opacity-100"
       >
         <defs>
+          <radialGradient id="lgCausticGlowA" cx="18%" cy="16%" r="54%">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.48" />
+            <stop offset="50%" stopColor="#2563eb" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#2563eb" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="lgCausticGlowB" cx="84%" cy="74%" r="50%">
+            <stop offset="0%" stopColor="#818cf8" stopOpacity="0.42" />
+            <stop offset="48%" stopColor="#0ea5e9" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="lgCausticWarm" cx="76%" cy="18%" r="38%">
+            <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.26" />
+            <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+          </radialGradient>
           <linearGradient id="lgRibbonA" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.46" />
-            <stop offset="50%" stopColor="#0ea5e9" stopOpacity="0.38" />
-            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.42" />
+            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.58" />
+            <stop offset="46%" stopColor="#0ea5e9" stopOpacity="0.48" />
+            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.52" />
           </linearGradient>
           <linearGradient id="lgRibbonB" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.32" />
-            <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.36" />
+            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.38" />
+            <stop offset="46%" stopColor="#38bdf8" stopOpacity="0.5" />
+            <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.46" />
           </linearGradient>
           <linearGradient id="lgPrismC" x1="0%" y1="50%" x2="100%" y2="50%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
-            <stop offset="50%" stopColor="#818cf8" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.34" />
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.42" />
+            <stop offset="50%" stopColor="#818cf8" stopOpacity="0.36" />
+            <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.42" />
           </linearGradient>
         </defs>
+
+        <rect width="1440" height="900" fill="url(#lgCausticGlowA)" />
+        <rect width="1440" height="900" fill="url(#lgCausticGlowB)" />
+        <rect width="1440" height="900" fill="url(#lgCausticWarm)" />
+
         <g className="liquid-ribbon-drift-a">
           <path
-            d="M-80,155 C260,25 520,245 860,110 C1140,8 1340,125 1520,55 L1520,-40 L-80,-40 Z"
+            d="M-80,165 C255,30 520,248 865,112 C1140,8 1345,126 1520,54 L1520,-40 L-80,-40 Z"
             fill="url(#lgRibbonA)"
           />
           <circle
             cx="1180"
-            cy="145"
-            r="195"
+            cy="148"
+            r="198"
             fill="none"
-            stroke="rgba(37, 99, 235, 0.34)"
+            stroke="rgba(56, 189, 248, 0.38)"
             strokeWidth="1.5"
+          />
+          <circle
+            cx="1180"
+            cy="148"
+            r="264"
+            fill="none"
+            stroke="rgba(96, 165, 250, 0.24)"
+            strokeWidth="1"
           />
         </g>
         <g className="liquid-prism-drift">
           <path
             d="M-60,395 C320,305 640,485 980,355 C1240,260 1390,390 1520,330 L1520,515 C1240,575 960,445 620,520 C320,585 100,485 -60,540 Z"
             fill="url(#lgPrismC)"
-            opacity="0.78"
+            opacity="0.86"
           />
           <circle
             cx="720"
             cy="440"
-            r="280"
+            r="285"
             fill="none"
-            stroke="rgba(99, 102, 241, 0.24)"
+            stroke="rgba(129, 140, 248, 0.3)"
             strokeWidth="1.25"
+          />
+          <circle
+            cx="720"
+            cy="440"
+            r="355"
+            fill="none"
+            stroke="rgba(56, 189, 248, 0.18)"
+            strokeWidth="1"
           />
         </g>
         <g className="liquid-ribbon-drift-b">
@@ -144,47 +210,56 @@ export function AmbientLiquidCanvas() {
             cy="720"
             r="240"
             fill="none"
-            stroke="rgba(14, 165, 233, 0.34)"
+            stroke="rgba(56, 189, 248, 0.38)"
             strokeWidth="1.5"
+          />
+          <circle
+            cx="220"
+            cy="720"
+            r="310"
+            fill="none"
+            stroke="rgba(251, 191, 36, 0.2)"
+            strokeWidth="1"
           />
         </g>
       </svg>
+
       {/* Light-bending optical side lines: subtle chromatic prism rays without opaque framing */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-80 dark:opacity-50 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-85 dark:opacity-55 z-0"
         style={{
           left: "max(10px, calc(50% - 37rem))",
           background:
-            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.72) 46%, rgba(129, 140, 248, 0.5) 74%, transparent 96%)",
-          boxShadow: "0 0 10px rgba(56, 189, 248, 0.32)",
+            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.78) 46%, rgba(129, 140, 248, 0.56) 74%, transparent 96%)",
+          boxShadow: "0 0 12px rgba(56, 189, 248, 0.36)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-80 dark:opacity-50 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 hidden lg:block w-px opacity-85 dark:opacity-55 z-0"
         style={{
           right: "max(10px, calc(50% - 37rem))",
           background:
-            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.72) 46%, rgba(129, 140, 248, 0.5) 74%, transparent 96%)",
-          boxShadow: "0 0 10px rgba(56, 189, 248, 0.32)",
+            "linear-gradient(180deg, transparent 4%, rgba(255, 255, 255, 0.96) 20%, rgba(56, 189, 248, 0.78) 46%, rgba(129, 140, 248, 0.56) 74%, transparent 96%)",
+          boxShadow: "0 0 12px rgba(56, 189, 248, 0.36)",
         }}
       />
       {/* Viewport perimeter light-bending side seams */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 left-0 w-px opacity-60 dark:opacity-35 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 left-0 w-px opacity-65 dark:opacity-40 z-0"
         style={{
           background:
-            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.92) 22%, rgba(56, 189, 248, 0.55) 54%, transparent 100%)",
+            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.94) 22%, rgba(56, 189, 248, 0.6) 54%, transparent 100%)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 bottom-0 right-0 w-px opacity-60 dark:opacity-35 z-0"
+        className="pointer-events-none fixed top-0 bottom-0 right-0 w-px opacity-65 dark:opacity-40 z-0"
         style={{
           background:
-            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.92) 22%, rgba(56, 189, 248, 0.55) 54%, transparent 100%)",
+            "linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.94) 22%, rgba(56, 189, 248, 0.6) 54%, transparent 100%)",
         }}
       />
     </div>
@@ -193,7 +268,7 @@ export function AmbientLiquidCanvas() {
 
 /**
  * Transparent Liquid Glass content panel with specular border highlight
- * and pointer-tracked optical refraction when interactive.
+ * and rAF-throttled pointer-tracked optical refraction when interactive.
  */
 export function LiquidGlassPanel({
   as: Component = "div",
@@ -201,26 +276,52 @@ export function LiquidGlassPanel({
   className = "",
   onMouseMove,
   onPointerMove,
+  onPointerLeave,
   children,
   ...rest
 }) {
+  const rafRef = useRef(0);
+
   const handlePointerMove = (e) => {
     if (interactive && e.pointerType !== "touch") {
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const x = ((e.clientX - rect.left) / rect.width) * 100;
-        const y = ((e.clientY - rect.top) / rect.height) * 100;
-        e.currentTarget.style.setProperty("--glass-mx", `${x.toFixed(1)}%`);
-        e.currentTarget.style.setProperty("--glass-my", `${y.toFixed(1)}%`);
-      }
+      const target = e.currentTarget;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const rect = target.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const { mxPct, myPct } = computeInteractiveOpticsVars(
+            clientX,
+            clientY,
+            rect,
+          );
+          target.style.setProperty("--glass-mx", mxPct);
+          target.style.setProperty("--glass-my", myPct);
+        }
+      });
     }
     onPointerMove?.(e);
+  };
+
+  const handlePointerLeave = (e) => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    if (interactive) {
+      e.currentTarget.style.removeProperty("--glass-mx");
+      e.currentTarget.style.removeProperty("--glass-my");
+    }
+    onPointerLeave?.(e);
   };
 
   return (
     <Component
       onMouseMove={onMouseMove}
       onPointerMove={interactive || onPointerMove ? handlePointerMove : undefined}
+      onPointerLeave={interactive || onPointerLeave ? handlePointerLeave : undefined}
       className={`liquid-glass ${interactive ? "liquid-glass-interactive" : ""} ${className}`}
       {...rest}
     >

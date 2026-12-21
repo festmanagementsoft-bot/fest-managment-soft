@@ -12,7 +12,9 @@
  *    sequential continuation blocks (Part 1/N, Part 2/N) so no table overflows its quadrant.
  */
 
-export const DEFAULT_MAX_ROWS_PER_SLIP = 12;
+import { computeSafeSlipMaxRows } from "./pdfLayoutMath.ts";
+
+export const DEFAULT_MAX_ROWS_PER_SLIP = 10;
 export const JUDGES_PER_PROGRAM = 2;
 
 /**
@@ -93,7 +95,7 @@ export function buildFourUpJudgeSheets(
   options = {},
 ) {
   const {
-    maxRowsPerSlip = DEFAULT_MAX_ROWS_PER_SLIP,
+    maxRowsPerSlip = null,
     blindMode = false,
     judgesPerProgram = JUDGES_PER_PROGRAM,
     includeEmptyPrograms = true,
@@ -104,8 +106,12 @@ export function buildFourUpJudgeSheets(
 
   const blocks = [];
   programList.forEach((prog) => {
+    const resolvedMaxRows =
+      maxRowsPerSlip != null
+        ? Number(maxRowsPerSlip)
+        : computeSafeSlipMaxRows(prog?.name || "", Boolean(prog?.stageName));
     const chunks = buildProgramSlipChunks(prog, registrations, {
-      maxRowsPerSlip,
+      maxRowsPerSlip: resolvedMaxRows,
     });
     chunks.forEach((chunk) => {
       if (!includeEmptyPrograms && chunk.totalEntries === 0) return;

@@ -2,12 +2,7 @@ export interface AdminNavItem {
   to: string;
   label: string;
   shortLabel?: string;
-  group:
-    | "Start Here"
-    | "Festival Setup (Steps 1–5)"
-    | "Judging & Output (Steps 6–8)"
-    | "Management"
-    | "Public";
+  group: "Core" | "Competition" | "Reports & Tools" | "Governance";
   keywords: string;
   end?: boolean;
   superAdminOnly?: boolean;
@@ -17,101 +12,108 @@ export interface AdminNavItem {
 export const ADMIN_WORKFLOW_ITEMS: readonly AdminNavItem[] = [
   {
     to: "/admin",
-    label: "Dashboard & Live Hub",
-    shortLabel: "Dashboard",
-    group: "Start Here",
-    keywords: "overview home summary guide steps analytics",
+    label: "Dashboard Overview",
+    shortLabel: "Overview",
+    group: "Core",
+    keywords: "overview home summary analytics dashboard",
     end: true,
   },
   {
-    to: "/admin/settings",
-    label: "Settings & Logos",
-    shortLabel: "Settings",
-    group: "Start Here",
-    keywords: "logos theme festival title dates rules loading blur edition",
-  },
-  {
     to: "/admin/teams",
-    label: "1. Teams & Categories",
+    label: "Teams & Categories",
     shortLabel: "Teams",
-    group: "Festival Setup (Steps 1–5)",
-    keywords: "teams zones categories leaders colors",
+    group: "Core",
+    keywords: "teams zones categories classes chest prefix leaders colors",
   },
   {
     to: "/admin/students",
-    label: "2. Students & Chest Nos",
+    label: "Students",
     shortLabel: "Students",
-    group: "Festival Setup (Steps 1–5)",
+    group: "Core",
     keywords: "students chest numbers participants id cards excel import",
   },
   {
     to: "/admin/programs",
-    label: "3. Programs & Entries",
+    label: "Programs",
     shortLabel: "Programs",
-    group: "Festival Setup (Steps 1–5)",
-    keywords: "programs events registrations entries blind codes green room",
+    group: "Core",
+    keywords: "programs events registrations participants workflow blind codes green room",
   },
   {
     to: "/admin/schedule",
-    label: "4. Stage Schedule",
+    label: "Schedule Management",
     shortLabel: "Schedule",
-    group: "Festival Setup (Steps 1–5)",
+    group: "Competition",
     keywords: "stage offstage timetable timeslots breaks conflicts",
   },
   {
-    to: "/admin/announcements",
-    label: "5. Public Notices",
-    shortLabel: "Notices",
-    group: "Festival Setup (Steps 1–5)",
-    keywords: "notices announcements alerts bulletins",
-  },
-  {
     to: "/admin/judges",
-    label: "6. Judges Roster",
+    label: "Judges",
     shortLabel: "Judges",
-    group: "Judging & Output (Steps 6–8)",
+    group: "Competition",
     keywords: "judges panel assignments marksheets scoring",
   },
   {
     to: "/admin/mark-entry",
-    label: "7. Mark Entry & Queue",
+    label: "Mark Entry",
     shortLabel: "Marks",
-    group: "Judging & Output (Steps 6–8)",
+    group: "Competition",
     keywords: "marks judging scores publish ranks grades multi judge",
   },
   {
     to: "/admin/results",
-    label: "8. Results & Certificates",
+    label: "Results",
     shortLabel: "Results",
-    group: "Judging & Output (Steps 6–8)",
+    group: "Competition",
     keywords: "results certificates posters whatsapp publish archive",
   },
   {
     to: "/admin/top-scorers",
-    label: "Top Scorers & Star/Pen",
+    label: "Top Scorers",
     shortLabel: "Top Scorers",
-    group: "Judging & Output (Steps 6–8)",
+    group: "Competition",
     keywords: "top scorers star pen vocal individual champions awards",
   },
   {
     to: "/admin/exports",
-    label: "Exports & Print Center",
+    label: "Exports",
     shortLabel: "Exports",
-    group: "Judging & Output (Steps 6–8)",
+    group: "Reports & Tools",
     keywords: "export pdf excel print chest cards marksheets certificates",
   },
   {
     to: "/admin/finance",
-    label: "Finance Ledger",
+    label: "Finance",
     shortLabel: "Finance",
-    group: "Management",
+    group: "Reports & Tools",
     keywords: "budget income expense ledger balance",
+  },
+  {
+    to: "/admin/settings",
+    label: "Settings",
+    shortLabel: "Settings",
+    group: "Reports & Tools",
+    keywords: "logos theme festival title dates points rules limits",
+  },
+  {
+    to: "/admin/announcements",
+    label: "Notices",
+    shortLabel: "Notices",
+    group: "Governance",
+    keywords: "notices announcements alerts bulletins",
+  },
+  {
+    to: "/admin/guide",
+    label: "How It Works",
+    shortLabel: "Guide",
+    group: "Governance",
+    keywords: "guide how it works tutorial workflow steps setup automatic",
   },
   {
     to: "/admin/security",
     label: "Security Monitor",
     shortLabel: "Security",
-    group: "Management",
+    group: "Governance",
     keywords: "firewall blocked attacks events security",
     badgeKey: "security",
   },
@@ -119,7 +121,7 @@ export const ADMIN_WORKFLOW_ITEMS: readonly AdminNavItem[] = [
     to: "/admin/access",
     label: "Admin Access",
     shortLabel: "Access",
-    group: "Management",
+    group: "Governance",
     keywords: "permissions super admin approvals requests",
     superAdminOnly: true,
     badgeKey: "pendingRequests",
@@ -128,17 +130,17 @@ export const ADMIN_WORKFLOW_ITEMS: readonly AdminNavItem[] = [
 
 export const PUBLIC_SHORTCUT_ITEM: AdminNavItem = {
   to: "/",
-  label: "Open Public Festival Hub",
-  shortLabel: "Public Hub",
-  group: "Public",
+  label: "Open Public Portal",
+  shortLabel: "Public",
+  group: "Reports & Tools",
   keywords: "public site website scoreboard live standings",
 };
 
 export const LIVE_DISPLAY_SHORTCUT_ITEM: AdminNavItem = {
   to: "/live-display",
-  label: "Open Live Auditorium Display",
+  label: "Open Live Screen",
   shortLabel: "Live Display",
-  group: "Public",
+  group: "Reports & Tools",
   keywords: "projector auditorium tv live display stage screen",
 };
 
@@ -147,7 +149,7 @@ export const MOBILE_BOTTOM_NAV_ITEMS: readonly {
   label: string;
   end?: boolean;
 }[] = [
-  { to: "/admin", label: "Home", end: true },
+  { to: "/admin", label: "Dashboard", end: true },
   { to: "/admin/teams", label: "Teams" },
   { to: "/admin/students", label: "Students" },
   { to: "/admin/programs", label: "Programs" },

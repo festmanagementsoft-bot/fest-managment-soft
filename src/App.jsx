@@ -21,6 +21,9 @@ const LiveDisplayPage = lazy(() => import("./pages/LiveDisplayPage.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const PortalLayout = lazy(() => import("./pages/admin/PortalLayout.jsx"));
 const OverviewPage = lazy(() => import("./pages/admin/OverviewPage.jsx"));
+const GuideHowItWorksPage = lazy(() =>
+  import("./pages/admin/GuideHowItWorksPage.jsx"),
+);
 const TeamsCategoriesPage = lazy(() =>
   import("./pages/admin/TeamsCategoriesPage.jsx"),
 );
@@ -135,6 +138,7 @@ export default function App() {
               }
             >
               <Route index element={<OverviewPage />} />
+              <Route path="guide" element={<GuideHowItWorksPage />} />
               <Route path="teams" element={<TeamsCategoriesPage />} />
               <Route path="students" element={<StudentsPortalPage />} />
               <Route path="programs" element={<ProgramsEntriesPage />} />

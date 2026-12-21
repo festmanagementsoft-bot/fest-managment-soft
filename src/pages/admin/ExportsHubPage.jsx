@@ -14,7 +14,6 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import {
   GlassIcon,
   LiquidGlassPanel,
@@ -26,7 +25,10 @@ import {
 } from "../../components/PosterModals.jsx";
 import { ActionFeedbackBanner } from "../../components/UiPrimitives.jsx";
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
-import { computeStarAndPenAwards } from "../../lib/festivalService.js";
+import {
+  computeStarAndPenAwards,
+  formatProgramNumber,
+} from "../../lib/festivalService.js";
 import {
   FESTIVAL_HOST,
   downloadBatchNodesZip,
@@ -393,15 +395,6 @@ export default function ExportsHubPage() {
         </div>
       </div>
 
-      <AdminPageGuide
-        stepLabel="Step 8 · Melad Print & Export Center"
-        summary="Select optional Category, Wing, Team, or Program scopes once below, then export any pre-event, stage, judging, or certificate kit."
-        prevTo="/admin/top-scorers"
-        prevLabel="7. Top Scorers"
-        nextTo="/live-display"
-        nextLabel="Live Display"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -518,7 +511,7 @@ export default function ExportsHubPage() {
               )
               .map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.code} · {p.name}
+                  {formatProgramNumber(p.code)} · {p.name}
                 </option>
               ))}
           </select>
@@ -844,7 +837,7 @@ export default function ExportsHubPage() {
               icon={FileText}
               label={
                 selectedCallSheetProgram
-                  ? `Call Sheet: ${selectedCallSheetProgram.code || selectedCallSheetProgram.name}`
+                  ? `Call Sheet: ${formatProgramNumber(selectedCallSheetProgram.code) || selectedCallSheetProgram.name}`
                   : "Single-Program Call Sheet PDF"
               }
               hint={

@@ -16,7 +16,6 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -444,23 +443,6 @@ export default function ScheduleStagesPage() {
           </button>
         </div>
       </div>
-
-      <AdminPageGuide
-        stepLabel="Step 4 · Stage & Off-Stage Schedule"
-        summary={
-          isPrathibothsava
-            ? "Manage Stage 1/2/3 and Off-Stage slots, set exact times (including simultaneous items and breaks), and filter by stage venue."
-            : "Add events with date (DD/MM/YYYY), Zone, Stage vs Off-Stage, and stage sequence (1st, 2nd, 3rd)."
-        }
-        tips={[
-          "Filter by Stage / Off-Stage or individual venue tabs to inspect parallel rooms cleanly.",
-          "Switch status between Upcoming, Ongoing, and Completed to update the live visitor portal.",
-        ]}
-        prevTo="/admin/programs"
-        prevLabel="3. Programs"
-        nextTo="/admin/announcements"
-        nextLabel="5. Public Notices"
-      />
 
       <ActionFeedbackBanner
         status={statusMsg}
@@ -1041,9 +1023,9 @@ export default function ScheduleStagesPage() {
                             {!s.isBreak && s.programId && s.programId !== "break" && (
                               <>
                                 <Link
-                                  to={`/admin/programs?programId=${encodeURIComponent(s.programId)}`}
-                                  title={`View entries for ${s.programName}`}
-                                  aria-label={`View entries for ${s.programName}`}
+                                  to={`/admin/programs?view=participants&programId=${encodeURIComponent(s.programId)}`}
+                                  title={`View participants for ${s.programName}`}
+                                  aria-label={`View participants for ${s.programName}`}
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)]"
                                 >
                                   <Users className="h-3.5 w-3.5" />

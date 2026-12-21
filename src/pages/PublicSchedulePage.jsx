@@ -153,7 +153,7 @@ export default function PublicSchedulePage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-16 space-y-8">
         {/* Stage Showcase Banner */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <LiquidGlassPanel className="lg:col-span-8 rounded-[24px] p-6 flex flex-col justify-between gap-4">
+          <LiquidGlassPanel interactive className="lg:col-span-8 rounded-[24px] p-6 flex flex-col justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <GlassIcon icon={Calendar} tone="sky" size="md" className="mt-0.5" />
               <div>
@@ -189,7 +189,7 @@ export default function PublicSchedulePage() {
             </div>
           </LiquidGlassPanel>
 
-          <LiquidGlassPanel className="lg:col-span-4 rounded-[24px] p-6 flex flex-col justify-between gap-4">
+          <LiquidGlassPanel interactive className="lg:col-span-4 rounded-[24px] p-6 flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[var(--color-sky-700)]">
                 {stages[0] || "Main Stage"}
@@ -242,6 +242,7 @@ export default function PublicSchedulePage() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {liveSlots.map((slot) => (
                 <LiquidGlassPanel
+                  interactive
                   key={`live-${slot.id}`}
                   className="rounded-2xl p-5 flex items-center justify-between gap-4 min-w-0"
                 >

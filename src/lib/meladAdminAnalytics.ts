@@ -4,6 +4,10 @@ import {
   getPlacementPoints,
   roundTwoDecimals,
 } from "./scoringEngine.js";
+import {
+  formatProgramNumber,
+  sortProgramsByNumber,
+} from "./programNumbering.ts";
 
 /**
  * Pure Admin Analytics, Coverage, Bulk Student Parsing & Program Triage Helpers.
@@ -14,7 +18,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "qiraat",
     name: "Qira'at Recitation",
-    code: "PR-01",
+    code: "101",
     type: "individual",
     stageZone: "Stage",
     gender: "Mixed",
@@ -24,7 +28,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "hifz",
     name: "Hifz-ul-Qur'an",
-    code: "PR-02",
+    code: "102",
     type: "individual",
     stageZone: "Stage",
     gender: "Mixed",
@@ -34,7 +38,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "madh_song",
     name: "Madh Song (Malayalam / Arabic)",
-    code: "PR-03",
+    code: "103",
     type: "individual",
     stageZone: "Stage",
     gender: "Mixed",
@@ -44,7 +48,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "malayalam_speech",
     name: "Elocution (Malayalam)",
-    code: "PR-04",
+    code: "104",
     type: "individual",
     stageZone: "Stage",
     gender: "Mixed",
@@ -54,7 +58,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "english_speech",
     name: "Elocution (English)",
-    code: "PR-05",
+    code: "105",
     type: "individual",
     stageZone: "Stage",
     gender: "Mixed",
@@ -64,7 +68,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "arabic_calligraphy",
     name: "Arabic Calligraphy",
-    code: "PR-06",
+    code: "106",
     type: "individual",
     stageZone: "Off Stage",
     gender: "Mixed",
@@ -74,7 +78,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "essay",
     name: "Essay Writing",
-    code: "PR-07",
+    code: "107",
     type: "individual",
     stageZone: "Off Stage",
     gender: "Mixed",
@@ -84,7 +88,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "poster_design",
     name: "Poster & Wall Magazine",
-    code: "PR-08",
+    code: "108",
     type: "individual",
     stageZone: "Off Stage",
     gender: "Mixed",
@@ -94,7 +98,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "burda_group",
     name: "Burda & Madh Chorus",
-    code: "PR-09",
+    code: "109",
     type: "group",
     stageZone: "Stage",
     gender: "Mixed",
@@ -104,7 +108,7 @@ export const PROGRAM_PRESET_TEMPLATES = Object.freeze([
   {
     key: "seerat_quiz",
     name: "Seerat Open Quiz",
-    code: "PR-10",
+    code: "110",
     type: "general",
     stageZone: "Off Stage",
     gender: "Mixed",
@@ -428,20 +432,18 @@ export function filterAndSortAdminPrograms(
       if (type !== "all" && p.type !== type) return false;
       if (status !== "all" && (p.status || "upcoming") !== status) return false;
       if (q) {
+        const numFormatted = formatProgramNumber(p.code).toLowerCase();
         const hit =
           String(p.name || "").toLowerCase().includes(q) ||
           String(p.code || "").toLowerCase().includes(q) ||
+          numFormatted.includes(q) ||
           String(p.categoryName || "").toLowerCase().includes(q) ||
           String(p.stageName || "").toLowerCase().includes(q);
         if (!hit) return false;
       }
       return true;
     })
-    .sort((a, b) =>
-      String(a.code || "").localeCompare(String(b.code || ""), undefined, {
-        numeric: true,
-      }),
-    );
+    .sort((a, b) => sortProgramsByNumber([a, b])[0] === a ? -1 : 1);
 }
 
 /**
@@ -957,7 +959,7 @@ export function formatProgramResultWhatsAppText(result, settings = {}) {
     .join(" · ");
   if (header) lines.push(`*${header}*`);
   lines.push(
-    `*Result: ${result.programCode ? `${result.programCode} — ` : ""}${result.programName || "Competition"}*`,
+    `*Result: ${result.programCode ? `${formatProgramNumber(result.programCode)} — ` : ""}${result.programName || "Competition"}*`,
   );
   if (result.categoryName || result.zoneType) {
     lines.push(
@@ -1118,9 +1120,9 @@ export function buildUniversalAdminSearchResults(
       hits.push({
         id: `res:${r.programId || r.id}`,
         kind: "result",
-        title: `Result: ${r.programCode ? `${r.programCode} · ` : ""}${r.programName}`,
+        title: `Result: ${r.programCode ? `${formatProgramNumber(r.programCode)} · ` : ""}${r.programName}`,
         subtitle: r.published === false ? "Draft Result" : "Published Result",
-        to: `/admin/results?q=${encodeURIComponent(r.programCode || r.programName)}`,
+        to: `/admin/results?programId=${encodeURIComponent(r.programId || r.id)}`,
         group: "Result",
       });
     }
@@ -1666,6 +1668,80 @@ export function buildTeamLeaderBrief({
     lines.push(`Entries Desk: ${entriesUrl}`);
   }
   return lines.join("\n");
+}
+
+/**
+ * Resolves all unique competition programs a student is enrolled in, sorted numerically
+ * by program number (#101, #102...) along with entry code letter and team context.
+ */
+export function computeStudentRegisteredPrograms(
+  studentId,
+  registrations = [],
+  programs = [],
+) {
+  const sid = String(studentId || "").trim();
+  if (!sid) return [];
+  const programsMap = new Map(
+    (Array.isArray(programs) ? programs : [])
+      .filter((p) => p?.id)
+      .map((p) => [p.id, p]),
+  );
+  const seen = new Map();
+  (Array.isArray(registrations) ? registrations : []).forEach((reg) => {
+    const ids = Array.isArray(reg?.studentIds) ? reg.studentIds : [];
+    if (!ids.includes(sid) || !reg?.programId) return;
+    const prog = programsMap.get(reg.programId);
+    if (!prog) return;
+    if (!seen.has(prog.id)) {
+      seen.set(prog.id, {
+        programId: prog.id,
+        code: prog.code || "",
+        numberLabel: formatProgramNumber(prog.code) || "#—",
+        name: prog.name || "Program",
+        type: prog.type || "individual",
+        categoryName: prog.categoryName || "General",
+        stageZone:
+          prog.stageZone || (prog.isStageItem === false ? "Off Stage" : "Stage"),
+        registrationId: reg.id,
+        codeLetter: reg.codeLetter || "",
+        greenRoomStatus: reg.greenRoomStatus || "pending",
+        entryLabel: reg.entryLabel || "",
+      });
+    }
+  });
+  return sortProgramsByNumber(
+    Array.from(seen.values()).map((row) => ({ ...row, id: row.programId })),
+  ).map(({ id: _ignored, ...rest }) => rest);
+}
+
+/**
+ * Builds canonical deep-linked admin routes so every clickable entity (Program, Team,
+ * Category, Judge, Student) navigates directly to its pre-filtered destination.
+ */
+export function buildAdminEntityLink(target, params = {}) {
+  const baseMap = {
+    participants: "/admin/programs",
+    programs: "/admin/programs",
+    students: "/admin/students",
+    "mark-entry": "/admin/mark-entry",
+    results: "/admin/results",
+    schedule: "/admin/schedule",
+    "top-scorers": "/admin/top-scorers",
+    judges: "/admin/judges",
+    teams: "/admin/teams",
+  };
+  const base = baseMap[target] || "/admin";
+  const usp = new URLSearchParams();
+  if (target === "participants" && !params.view) {
+    usp.set("view", "participants");
+  }
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== "") {
+      usp.set(k, String(v).trim());
+    }
+  });
+  const qs = usp.toString();
+  return qs ? `${base}?${qs}` : base;
 }
 
 

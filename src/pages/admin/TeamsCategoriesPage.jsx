@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowDown,
   ArrowRight,
@@ -14,7 +14,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -27,6 +26,7 @@ import {
   deleteCategory,
   deleteFestivalZone,
   deleteTeam,
+  formatProgramNumber,
   renameFestivalZone,
   reorderFestivalZone,
   saveCategory,
@@ -69,6 +69,10 @@ export default function TeamsCategoriesPage() {
     students,
     zonesList,
   } = useAdminFestivalData();
+
+  const [searchParams] = useSearchParams();
+  const focusTeamId = searchParams.get("teamId") || "";
+  const focusCategoryId = searchParams.get("categoryId") || "";
 
   const isPrathibothsava = activeFestival === "prathibothsava";
   const [teamForm, setTeamForm] = useState(EMPTY_TEAM);
@@ -120,7 +124,7 @@ export default function TeamsCategoriesPage() {
       coverageRow: {
         ...(cov || {}),
         nextPendingProgramCode: nextPending
-          ? `${nextPending.code ? `${nextPending.code} · ` : ""}${nextPending.name}`
+          ? `${nextPending.code ? `${formatProgramNumber(nextPending.code)} · ` : ""}${nextPending.name}`
           : "",
       },
       entriesUrl,
@@ -208,7 +212,7 @@ export default function TeamsCategoriesPage() {
     setZoneBusy(true);
     try {
       await reorderFestivalZone(activeFestival, zoneName, direction, settings);
-      setStatusMsg(`Moved zone "${zoneName}" ${direction}.`);
+      setStatusMsg(`Moved zone "${zoneName}" ${direction} and synced Zone chest numbers automatically.`);
     } catch (err) {
       setErrorMsg(err?.message || "Failed to reorder zone.");
     } finally {
@@ -318,22 +322,6 @@ export default function TeamsCategoriesPage() {
         </p>
       </div>
 
-      <AdminPageGuide
-        stepLabel="Step 1 · Teams, Zones & Categories"
-        summary="Create competing teams, customize your festival Zones (add, rename, reorder, or delete), and link Classes to each Zone."
-        tips={[
-          isPrathibothsava
-            ? "Add each team with its color and student leadership (Boys Team Leader and Boys Asst. Team Leader)."
-            : "Add each team with its color and student leadership (Boys & Girls Team Leaders and Asst. Team Leaders).",
-          "Customize Zones anytime—renaming a zone updates linked categories, programs, schedules, and results automatically.",
-          "Deleting a team cascades cleanup to its students, registrations, and draft mark entries.",
-        ]}
-        prevTo="/admin"
-        prevLabel="Dashboard"
-        nextTo="/admin/students"
-        nextLabel="2. Students & ID Cards"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -368,8 +356,10 @@ export default function TeamsCategoriesPage() {
               return (
                 <Link
                   key={t.id}
-                  to={`/admin/programs?teamId=${encodeURIComponent(t.id)}`}
-                  className="block p-4 space-y-2 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                  to={`/admin/programs?view=participants&teamId=${encodeURIComponent(t.id)}`}
+                  className={`block p-4 space-y-2 hover:bg-[var(--color-surface-muted)]/60 transition-colors ${
+                    focusTeamId === t.id ? "bg-[#7c3aed]/10 ring-1 ring-inset ring-[#7c3aed]/40" : ""
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-semibold text-sm truncate">
@@ -620,16 +610,23 @@ export default function TeamsCategoriesPage() {
                     return (
                       <tr
                         key={t.id}
-                        className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                        className={`transition-colors ${
+                          focusTeamId === t.id
+                            ? "bg-[#7c3aed]/8"
+                            : "hover:bg-[var(--color-surface-muted)]/60"
+                        }`}
                       >
                         <td className="px-4 py-3 font-semibold">
-                          <div className="flex items-center gap-2">
+                          <Link
+                            to={`/admin/programs?view=participants&teamId=${encodeURIComponent(t.id)}`}
+                            className="flex items-center gap-2 hover:text-[#7c3aed] transition-colors"
+                          >
                             <span
                               className="h-3 w-3 rounded-sm shrink-0"
                               style={{ backgroundColor: t.color }}
                             />
                             <span>{t.name}</span>
-                          </div>
+                          </Link>
                         </td>
                         <td className="px-4 py-3 font-mono text-xs">{t.code || "—"}</td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)] space-y-0.5">
@@ -647,7 +644,12 @@ export default function TeamsCategoriesPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                          {cov?.studentCount || 0}
+                          <Link
+                            to={`/admin/students?teamId=${encodeURIComponent(t.id)}`}
+                            className="font-semibold text-[#7c3aed] hover:underline"
+                          >
+                            {cov?.studentCount || 0}
+                          </Link>
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
                           +{t.bonusPoints || 0} / -{t.deductionPoints || 0}
@@ -676,7 +678,7 @@ export default function TeamsCategoriesPage() {
                               <span>Students</span>
                             </Link>
                             <Link
-                              to={`/admin/programs?teamId=${encodeURIComponent(t.id)}`}
+                              to={`/admin/programs?view=participants&teamId=${encodeURIComponent(t.id)}`}
                               title={`Manage entries for ${t.name}`}
                               className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
                             >
@@ -1039,6 +1041,7 @@ export default function TeamsCategoriesPage() {
                   <tr>
                     <th className="px-4 py-2.5">Zone</th>
                     <th className="px-4 py-2.5">Classes</th>
+                    <th className="px-4 py-2.5">Linked Entities</th>
                     <th className="px-4 py-2.5 text-right">Indiv / Group Cap</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
@@ -1049,16 +1052,38 @@ export default function TeamsCategoriesPage() {
                       c.zoneType || c.name || zonesList[0] || "Zero";
                     const maxInd = Number(c.maxIndividualPrograms || 0);
                     const maxGrp = Number(c.maxGroupPrograms || 0);
+                    const stuCount = students.filter((s) => s.categoryId === c.id).length;
+                    const progCount = programs.filter((p) => p.categoryId === c.id).length;
                     return (
                       <tr
                         key={c.id}
-                        className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                        className={`transition-colors ${
+                          focusCategoryId === c.id
+                            ? "bg-[#7c3aed]/8"
+                            : "hover:bg-[var(--color-surface-muted)]/60"
+                        }`}
                       >
                         <td className="px-4 py-3 font-semibold text-[var(--color-sky-900)]">
                           {zoneDisplay}
                         </td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
                           {c.classes || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <div className="inline-flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={`/admin/students?categoryId=${encodeURIComponent(c.id)}`}
+                              className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-ink)] hover:border-[#7c3aed] hover:text-[#7c3aed]"
+                            >
+                              {stuCount} Students
+                            </Link>
+                            <Link
+                              to={`/admin/programs?categoryId=${encodeURIComponent(c.id)}`}
+                              className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-ink)] hover:border-[#7c3aed] hover:text-[#7c3aed]"
+                            >
+                              {progCount} Programs
+                            </Link>
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
                           {maxInd > 0 ? maxInd : "∞"} / {maxGrp > 0 ? maxGrp : "∞"}

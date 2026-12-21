@@ -21,7 +21,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -30,17 +29,22 @@ import {
 } from "../../components/UiPrimitives.jsx";
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
+  DEFAULT_PROGRAM_START_NUMBER,
   STAGE_ZONES,
   batchUpdateRegistrationCodes,
   bulkCreatePrograms,
   bulkSaveRegistrations,
   deleteProgram,
   deleteRegistration,
+  formatProgramNumber,
   generateShuffledCodeLetters,
   getEditionRegistrationPolicy,
   getEligibleStudentsForProgram,
   getNextAvailableCodeLetter,
+  getNextProgramNumber,
   normalizeProgramMaxParticipantsPerTeam,
+  normalizeProgramNumberInput,
+  renumberFestivalPrograms,
   resolveFestivalZones,
   resolveTeamEntryCap,
   saveProgram,
@@ -114,15 +118,19 @@ export default function ProgramsEntriesPage() {
     teams,
     students,
     registrations,
+    results,
     zonesList,
     catsMap,
     teamsMap,
     refresh,
   } = useAdminFestivalData();
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedView = searchParams.get("view") || "";
   const requestedProgramId = searchParams.get("programId") || "";
   const requestedTeamId = searchParams.get("teamId") || "";
+  const requestedCategoryId = searchParams.get("categoryId") || "";
+  const requestedSearch = searchParams.get("q") || "";
 
   const editionPolicy = useMemo(
     () => getEditionRegistrationPolicy(activeFestival),
@@ -131,7 +139,9 @@ export default function ProgramsEntriesPage() {
   const isPrathibothsava = activeFestival === "prathibothsava";
 
   const [viewMode, setViewMode] = useState(() =>
-    requestedProgramId || requestedTeamId ? "entries" : "catalog",
+    requestedView === "participants" || requestedProgramId || requestedTeamId
+      ? "entries"
+      : "catalog",
   );
   const [programModalOpen, setProgramModalOpen] = useState(false);
   const [programForm, setProgramForm] = useState(() =>
@@ -140,8 +150,10 @@ export default function ProgramsEntriesPage() {
   const [editingProg, setEditingProg] = useState(false);
 
   // Unified Program Catalog Filters
-  const [catSearch, setCatSearch] = useState("");
-  const [catCategoryFilter, setCatCategoryFilter] = useState("all");
+  const [catSearch, setCatSearch] = useState(() => requestedSearch);
+  const [catCategoryFilter, setCatCategoryFilter] = useState(
+    () => requestedCategoryId || "all",
+  );
   const [catStageFilter, setCatStageFilter] = useState("all");
   const [catTypeFilter, setCatTypeFilter] = useState("all");
   const [catStatusFilter, setCatStatusFilter] = useState("all");
@@ -153,6 +165,17 @@ export default function ProgramsEntriesPage() {
     PROGRAM_PRESET_TEMPLATES.map((t) => t.name),
   );
   const [presetBusy, setPresetBusy] = useState(false);
+
+  // Number-only sequential renumbering control
+  const [renumberStart, setRenumberStart] = useState(
+    String(DEFAULT_PROGRAM_START_NUMBER),
+  );
+  const [renumberBusy, setRenumberBusy] = useState(false);
+
+  const resultsByProgramId = useMemo(
+    () => new Map((results || []).map((r) => [r.programId || r.id, r])),
+    [results],
+  );
 
   const [selectedProgramId, setSelectedProgramId] = useState("");
   const [regTeamId, setRegTeamId] = useState("");
@@ -220,6 +243,15 @@ export default function ProgramsEntriesPage() {
   ]);
 
   useEffect(() => {
+    if (requestedCategoryId) {
+      setCatCategoryFilter(requestedCategoryId);
+    }
+    if (requestedSearch) {
+      setCatSearch(requestedSearch);
+    }
+  }, [requestedCategoryId, requestedSearch]);
+
+  useEffect(() => {
     if (
       requestedProgramId &&
       programs.some((p) => p.id === requestedProgramId)
@@ -229,12 +261,15 @@ export default function ProgramsEntriesPage() {
       setSelectedStudentIds([]);
       return;
     }
+    if (requestedView === "participants") {
+      setViewMode("entries");
+    }
     if (programs.length > 0 && !programs.some((p) => p.id === selectedProgramId)) {
       setSelectedProgramId(programs[0].id);
     } else if (programs.length === 0 && selectedProgramId) {
       setSelectedProgramId("");
     }
-  }, [programs, selectedProgramId, requestedProgramId]);
+  }, [programs, selectedProgramId, requestedProgramId, requestedView]);
 
   useEffect(() => {
     if (
@@ -471,7 +506,13 @@ export default function ProgramsEntriesPage() {
   ]);
 
   const openAddProgramModal = () => {
-    setProgramForm(makeEmptyProgram(activeFestival, zonesList));
+    const startNum =
+      Number(normalizeProgramNumberInput(renumberStart)) ||
+      DEFAULT_PROGRAM_START_NUMBER;
+    setProgramForm({
+      ...makeEmptyProgram(activeFestival, zonesList),
+      code: getNextProgramNumber(programs, startNum),
+    });
     setEditingProg(false);
     setProgramModalOpen(true);
   };
@@ -497,8 +538,11 @@ export default function ProgramsEntriesPage() {
     setProgramModalOpen(true);
   };
 
-  const openEntriesWorkspace = (programId) => {
+  const openEntriesWorkspace = (programId, nextTeamId = "") => {
     setSelectedProgramId(programId);
+    if (nextTeamId) {
+      setRegTeamId(nextTeamId);
+    }
     setSelectedStudentIds([]);
     setStudentSearch("");
     setStudentAvailFilter("all");
@@ -508,6 +552,25 @@ export default function ProgramsEntriesPage() {
     setEditingRegLabel("");
     setEntrySearch("");
     setViewMode("entries");
+    const nextParams = new URLSearchParams();
+    nextParams.set("view", "participants");
+    if (programId) nextParams.set("programId", programId);
+    if (nextTeamId || regTeamId) {
+      nextParams.set("teamId", nextTeamId || regTeamId);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const closeEntriesWorkspace = () => {
+    setViewMode("catalog");
+    const nextParams = new URLSearchParams();
+    if (catCategoryFilter && catCategoryFilter !== "all") {
+      nextParams.set("categoryId", catCategoryFilter);
+    }
+    if (catSearch.trim()) {
+      nextParams.set("q", catSearch.trim());
+    }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const toggleStudentSelection = (student) => {
@@ -735,6 +798,33 @@ export default function ProgramsEntriesPage() {
     }
   };
 
+  const handleRenumberPrograms = async () => {
+    if (renumberBusy || programs.length === 0) return;
+    const startNum =
+      Number(normalizeProgramNumberInput(renumberStart)) ||
+      DEFAULT_PROGRAM_START_NUMBER;
+    setRenumberBusy(true);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const updatedCount = await renumberFestivalPrograms(
+        activeFestival,
+        programs,
+        startNum,
+      );
+      setRenumberStart(String(startNum));
+      setStatusMsg(
+        updatedCount > 0
+          ? `Renumbered ${updatedCount} programs sequentially starting at #${startNum} and synced linked results.`
+          : `Programs are already numbered sequentially from #${startNum}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to renumber programs.");
+    } finally {
+      setRenumberBusy(false);
+    }
+  };
+
   const handleCreateFromPresets = async (e) => {
     e.preventDefault();
     if (presetBusy || selectedPresetKeys.length === 0) return;
@@ -744,9 +834,6 @@ export default function ProgramsEntriesPage() {
     const zoneLabel = isGenCat
       ? "General"
       : catObj?.zoneType || catObj?.name || zonesList[0] || "Zero";
-    const prefix = isGenCat
-      ? "G"
-      : String(catObj?.code || zoneLabel.slice(0, 2)).toUpperCase();
 
     setPresetBusy(true);
     setErrorMsg("");
@@ -755,10 +842,9 @@ export default function ProgramsEntriesPage() {
       const chosenTemplates = PROGRAM_PRESET_TEMPLATES.filter((t) =>
         selectedPresetKeys.includes(t.name),
       );
-      const startIndex = programs.length + 1;
-      const payloads = chosenTemplates.map((tpl, idx) => ({
+      const payloads = chosenTemplates.map((tpl) => ({
         name: tpl.name,
-        code: `${prefix}-${String(startIndex + idx).padStart(2, "0")}`,
+        code: "",
         type: isGenCat ? "general" : tpl.type,
         categoryId: targetCatId,
         categoryName: isGenCat ? "General" : catObj?.name || zoneLabel,
@@ -776,11 +862,11 @@ export default function ProgramsEntriesPage() {
         ),
         status: "upcoming",
       }));
-      const created = await bulkCreatePrograms(activeFestival, payloads);
+      const createdCount = await bulkCreatePrograms(activeFestival, payloads);
       setStatusMsg(
-        `Created ${created.length} programs in ${
+        `Created ${createdCount} programs in ${
           isGenCat ? "General" : catObj?.name || zoneLabel
-        }.`,
+        } with sequential numbers.`,
       );
       setPresetsOpen(false);
     } catch (err) {
@@ -955,22 +1041,6 @@ export default function ProgramsEntriesPage() {
 
   return (
     <div className="space-y-4">
-      <AdminPageGuide
-        stepLabel="Step 3 · Programs & Entries"
-        summary={editionPolicy.policySummary}
-        tips={[
-          isPrathibothsava
-            ? "Prathibothsava locks every program strictly to 1 entry per team (Boys-only)."
-            : "Jashne Rabeeh allows batch registration of multiple eligible students in one click.",
-          "Click Manage Entries on any program row to open the focused Participant & Green Room Desk.",
-          "Mark participants as Reported or Absent right from the Green Room status bar before stage call.",
-        ]}
-        prevTo="/admin/students"
-        prevLabel="2. Students"
-        nextTo="/admin/schedule"
-        nextLabel="4. Schedule"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -1016,6 +1086,35 @@ export default function ProgramsEntriesPage() {
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Quick Presets</span>
               </button>
+              {programs.length > 0 && (
+                <div className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2 py-1 min-h-[36px] shrink-0">
+                  <label
+                    htmlFor="program-renumber-start"
+                    className="text-[11px] font-semibold text-[var(--color-ink-soft)] whitespace-nowrap"
+                  >
+                    No. from
+                  </label>
+                  <input
+                    id="program-renumber-start"
+                    type="number"
+                    min={1}
+                    max={99999}
+                    value={renumberStart}
+                    onChange={(e) =>
+                      setRenumberStart(e.target.value.replace(/\D+/g, "").slice(0, 5))
+                    }
+                    className="w-16 rounded-md bg-transparent px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[var(--color-ink)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={renumberBusy}
+                    onClick={handleRenumberPrograms}
+                    className="rounded-md px-2 py-1 text-[11px] font-semibold text-[var(--color-sky-700)] hover:bg-[var(--color-surface-muted)] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {renumberBusy ? "Syncing..." : "Renumber"}
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={programs.length === 0}
@@ -1161,31 +1260,49 @@ export default function ProgramsEntriesPage() {
           ) : (
             <div className="overflow-x-auto max-h-[640px]">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)] sticky top-0 bg-[var(--color-surface)]/90">
+                <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)] sticky top-0 bg-[var(--color-surface)]/95 z-10">
                   <tr>
-                    <th className="px-4 py-2.5">Code</th>
+                    <th className="px-3.5 py-2.5 w-12">Sl.</th>
+                    <th className="px-3.5 py-2.5 w-20">No.</th>
                     <th className="px-4 py-2.5">Program</th>
                     <th className="px-4 py-2.5">Category &amp; Stage</th>
-                    <th className="px-4 py-2.5">Rules &amp; Quota</th>
-                    <th className="px-4 py-2.5 text-right">Entries</th>
+                    <th className="px-4 py-2.5">Type &amp; Rules</th>
+                    <th className="px-4 py-2.5">Participants</th>
                     <th className="px-4 py-2.5">Status</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-line)]">
-                  {filteredPrograms.map((p) => {
+                  {filteredPrograms.map((p, idx) => {
                     const pCap = resolveTeamEntryCap(p, activeFestival);
                     const pEntriesCount = entriesByProgramId.get(p.id) || 0;
+                    const linkedResult = resultsByProgramId.get(p.id);
                     return (
                       <tr
                         key={p.id}
                         className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
                       >
-                        <td className="px-4 py-2.5 font-mono text-xs font-bold">
-                          {p.code}
+                        <td className="px-3.5 py-2.5 font-mono text-xs text-[var(--color-ink-soft)] tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openEntriesWorkspace(p.id)}
+                            title={`Open participants for ${p.name}`}
+                            className="font-mono text-xs font-bold tabular-nums text-[var(--color-sky-700)] hover:underline"
+                          >
+                            {formatProgramNumber(p.code) || "—"}
+                          </button>
                         </td>
                         <td className="px-4 py-2.5 font-medium">
-                          <div>{p.name}</div>
+                          <button
+                            type="button"
+                            onClick={() => openEntriesWorkspace(p.id)}
+                            className="text-left font-semibold text-[var(--color-ink)] hover:text-[var(--color-sky-700)] transition-colors"
+                          >
+                            {p.name}
+                          </button>
                           {p.type === "general" &&
                             Array.isArray(p.eligibleZones) &&
                             p.eligibleZones.length > 0 && (
@@ -1195,7 +1312,17 @@ export default function ProgramsEntriesPage() {
                             )}
                         </td>
                         <td className="px-4 py-2.5 text-xs text-[var(--color-ink-soft)]">
-                          {p.categoryName || "General"} ·{" "}
+                          {p.categoryId && p.categoryId !== "general" ? (
+                            <Link
+                              to={`/admin/teams?categoryId=${encodeURIComponent(p.categoryId)}`}
+                              className="font-medium hover:text-[var(--color-sky-700)] hover:underline"
+                            >
+                              {p.categoryName || "Category"}
+                            </Link>
+                          ) : (
+                            <span>{p.categoryName || "General"}</span>
+                          )}
+                          <span> · </span>
                           <span className="text-[var(--color-sky-700)] font-semibold">
                             {p.stageZone ||
                               (p.isStageItem === false ? "Off Stage" : "Stage")}
@@ -1212,8 +1339,19 @@ export default function ProgramsEntriesPage() {
                             {pCap.shortLabel}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums">
-                          {pEntriesCount}
+                        <td className="px-4 py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openEntriesWorkspace(p.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              pEntriesCount > 0
+                                ? "border-[#7c3aed]/25 bg-[#7c3aed]/10 text-[#6d28d9] hover:bg-[#7c3aed]/15"
+                                : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)]"
+                            }`}
+                          >
+                            <Users className="h-3 w-3" />
+                            <span className="font-mono tabular-nums">{pEntriesCount}</span>
+                          </button>
                         </td>
                         <td className="px-4 py-2.5">
                           <select
@@ -1253,7 +1391,7 @@ export default function ProgramsEntriesPage() {
                               className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
                             >
                               <Users className="h-3 w-3" />
-                              <span>Manage Entries</span>
+                              <span>Participants</span>
                             </button>
                             <Link
                               to={`/admin/schedule?programId=${encodeURIComponent(p.id)}`}
@@ -1271,6 +1409,16 @@ export default function ProgramsEntriesPage() {
                             >
                               <Award className="h-3.5 w-3.5" />
                             </Link>
+                            {linkedResult && (
+                              <Link
+                                to={`/admin/results?programId=${encodeURIComponent(p.id)}`}
+                                title={`View Result for ${p.name}`}
+                                aria-label={`View result for ${p.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#16A34A] hover:bg-[var(--color-surface-muted)]"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEditProgramModal(p)}
@@ -1305,117 +1453,162 @@ export default function ProgramsEntriesPage() {
         </LiquidGlassPanel>
       )}
 
-      {/* MODE 2: FOCUSED PARTICIPANTS & GREEN ROOM DESK */}
+      {/* MODE 2: OFFICIAL MELAD 3-COLUMN PARTICIPANTS WORKFLOW */}
       {viewMode === "entries" && (
-        <LiquidGlassPanel className="rounded-2xl p-5 sm:p-6 space-y-5">
-          {/* Top Navigation Bar: Back to Catalog + Prev/Next Program */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-4">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setViewMode("catalog")}
-                className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-2 min-h-[36px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Programs Catalog</span>
-              </button>
-
-              {selectedProgram && (
-                <div className="min-w-0">
-                  <h2 className="font-display text-base sm:text-lg font-bold text-[var(--color-sky-950)] truncate">
-                    <span className="font-mono text-[var(--color-sky-700)] mr-1.5">
-                      {selectedProgram.code}
-                    </span>
-                    {selectedProgram.name}
-                  </h2>
-                  <p className="text-[11px] text-[var(--color-ink-soft)]">
-                    {selectedProgram.categoryName || "General"} ·{" "}
-                    {selectedProgram.stageZone || "Stage"} ·{" "}
-                    <span className="font-mono">{capInfo.shortLabel}</span> · Green Room: Reported{" "}
-                    <strong className="text-[#16A34A]">{greenRoomCounts.reported}</strong> /{" "}
-                    {programRegistrations.length}
-                    {greenRoomCounts.absent > 0
-                      ? ` (${greenRoomCounts.absent} Absent)`
-                      : ""}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                value={selectedProgramId}
-                onChange={(e) => {
-                  setSelectedProgramId(e.target.value);
-                  setSelectedStudentIds([]);
-                }}
-                aria-label="Switch program"
-                className="rounded-lg liquid-glass-input px-2.5 py-2 min-h-[36px] text-xs font-semibold max-w-[240px]"
-              >
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} · {p.name}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                disabled={!prevProgram}
-                onClick={() => prevProgram && openEntriesWorkspace(prevProgram.id)}
-                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-2 min-h-[36px] text-xs font-semibold disabled:opacity-45"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Prev</span>
-              </button>
-              <button
-                type="button"
-                disabled={!nextProgram}
-                onClick={() => nextProgram && openEntriesWorkspace(nextProgram.id)}
-                className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-2 min-h-[36px] text-xs font-semibold disabled:opacity-45"
-              >
-                <span>Next</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-
-              {selectedProgram && (
-                <Link
-                  to={`/admin/mark-entry?programId=${encodeURIComponent(selectedProgram.id)}`}
-                  className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-3 py-2 min-h-[36px] text-xs font-semibold hover:brightness-105 whitespace-nowrap"
+        <div className="space-y-4">
+          {/* Top Navigation Bar: Back to Catalog + Program Switcher + Quick Links */}
+          <LiquidGlassPanel className="rounded-xl px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={closeEntriesWorkspace}
+                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
                 >
-                  <Award className="h-3.5 w-3.5" />
-                  <span>Marks</span>
-                </Link>
-              )}
-            </div>
-          </div>
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Programs</span>
+                </button>
 
-          {/* Interactive Team Selector Pills + Quota Bar */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
-                Select Team to Enroll:
-              </span>
+                {selectedProgram && (
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-[#7c3aed]/12 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#6d28d9]">
+                        {formatProgramNumber(selectedProgram.code)}
+                      </span>
+                      <h2 className="font-display text-base sm:text-lg font-bold text-[var(--color-ink)] truncate">
+                        {selectedProgram.name}
+                      </h2>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
+                      {selectedProgram.categoryName || "General"} ·{" "}
+                      {selectedProgram.stageZone || "Stage"} ·{" "}
+                      <span className="font-mono">{capInfo.shortLabel}</span> ·{" "}
+                      Green Room Reported{" "}
+                      <strong className="text-[#16A34A]">
+                        {greenRoomCounts.reported}
+                      </strong>{" "}
+                      / {programRegistrations.length}
+                      {greenRoomCounts.absent > 0
+                        ? ` (${greenRoomCounts.absent} Absent)`
+                        : ""}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={selectedProgramId}
+                  onChange={(e) => openEntriesWorkspace(e.target.value)}
+                  aria-label="Switch program"
+                  className="rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold max-w-[230px]"
+                >
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {formatProgramNumber(p.code)} · {p.name}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={!prevProgram}
+                  onClick={() => prevProgram && openEntriesWorkspace(prevProgram.id)}
+                  className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold disabled:opacity-45"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Prev</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!nextProgram}
+                  onClick={() => nextProgram && openEntriesWorkspace(nextProgram.id)}
+                  className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold disabled:opacity-45"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+
+                {selectedProgram && (
+                  <>
+                    <Link
+                      to={`/admin/schedule?programId=${encodeURIComponent(selectedProgram.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>Schedule</span>
+                    </Link>
+                    <Link
+                      to={`/admin/mark-entry?programId=${encodeURIComponent(selectedProgram.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-3 py-1.5 min-h-[34px] text-xs font-semibold hover:brightness-105 whitespace-nowrap"
+                    >
+                      <Award className="h-3.5 w-3.5" />
+                      <span>Mark Entry</span>
+                    </Link>
+                    {resultsByProgramId.has(selectedProgram.id) && (
+                      <Link
+                        to={`/admin/results?programId=${encodeURIComponent(selectedProgram.id)}`}
+                        className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[34px] text-xs font-semibold text-[#16A34A] hover:border-[#16A34A] whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Results</span>
+                      </Link>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Team Switcher Strip */}
+            <div className="mt-3 pt-3 border-t border-[var(--color-line)] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {teams.map((t) => {
+                  const selected = regTeamId === t.id;
+                  const count = teamEntryCountsMap.get(t.id) || 0;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setRegTeamId(t.id);
+                        setSelectedStudentIds([]);
+                        setSelectedCloneGroupId("");
+                        setStudentClassFilter("all");
+                        setEditingRegId("");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 min-h-[32px] text-xs font-semibold transition-all whitespace-nowrap ${
+                        selected
+                          ? "liquid-glass-pill-active"
+                          : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: t.color || "#7c3aed" }}
+                      />
+                      <span>{t.name}</span>
+                      <span className="font-mono text-[11px] opacity-85 tabular-nums">
+                        {capInfo.unlimited ? `${count}` : `${count}/${capInfo.cap}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {selectedProgram && regTeamId && (
-                <div className="flex items-center gap-2.5 text-xs">
-                  <span>
-                    <strong className="font-mono text-[var(--color-sky-700)] tabular-nums">
-                      {capInfo.unlimited
-                        ? `${teamEntryCount} registered · Unlimited`
-                        : `${teamEntryCount} / ${capInfo.cap} registered${
-                            capInfo.locked ? " · Fixed 1/team" : ""
-                          }`}
-                    </strong>
+                <div className="flex items-center gap-2 text-xs shrink-0">
+                  <span className="font-mono font-semibold text-[var(--color-sky-700)] tabular-nums">
+                    {capInfo.unlimited
+                      ? `${teamEntryCount} registered`
+                      : `${teamEntryCount} / ${capInfo.cap} slots`}
                   </span>
                   {!capInfo.unlimited && capInfo.cap > 0 && (
-                    <div className="h-1.5 w-24 rounded-sm bg-[var(--color-line)] overflow-hidden">
+                    <div className="h-1.5 w-20 rounded-sm bg-[var(--color-line)] overflow-hidden">
                       <div
                         className="h-full rounded-sm transition-all duration-300"
                         style={{
                           width: `${quotaPct}%`,
-                          backgroundColor: teamQuotaBlocked
-                            ? "#E11D48"
-                            : "var(--color-sky-700)",
+                          backgroundColor: teamQuotaBlocked ? "#E11D48" : "#7c3aed",
                         }}
                       />
                     </div>
@@ -1423,159 +1616,54 @@ export default function ProgramsEntriesPage() {
                 </div>
               )}
             </div>
+          </LiquidGlassPanel>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {teams.map((t) => {
-                const selected = regTeamId === t.id;
-                const count = teamEntryCountsMap.get(t.id) || 0;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setRegTeamId(t.id);
-                      setSelectedStudentIds([]);
-                      setSelectedCloneGroupId("");
-                      setStudentClassFilter("all");
-                      setEditingRegId("");
-                    }}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 min-h-[36px] text-xs font-semibold transition-all whitespace-nowrap ${
-                      selected
-                        ? "liquid-glass-pill-active"
-                        : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
-                    }`}
+          {/* 3-Column Melad Participants Workflow */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
+            {/* COLUMN 1 (Left): Eligible Students Checklist */}
+            <LiquidGlassPanel className="lg:col-span-4 rounded-xl overflow-hidden">
+              <div className="border-b border-[var(--color-line)] px-4 py-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                    Eligible Students ({eligibleStudents.length})
+                  </h3>
+                  <label
+                    className="inline-flex items-center gap-1 cursor-pointer text-[11px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                    title="Allow registering students who reached global or category participation caps"
                   >
-                    <span
-                      className="h-2.5 w-2.5 rounded-sm shrink-0"
-                      style={{ backgroundColor: t.color || "#0284C7" }}
+                    <input
+                      type="checkbox"
+                      checked={overrideLimits}
+                      onChange={(e) => setOverrideLimits(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-[var(--color-line)] accent-[#7c3aed]"
                     />
-                    <span>{t.name}</span>
-                    <span className="font-mono text-[11px] opacity-85 tabular-nums">
-                      {capInfo.unlimited ? `${count}` : `${count}/${capInfo.cap}`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <Unlock className="h-3 w-3 text-[#7c3aed]" />
+                    <span>Override Limits</span>
+                  </label>
+                </div>
 
-          {/* Add Registration Form */}
-          <form onSubmit={handleAddRegistration} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-12 items-end">
-              <div className="md:col-span-5">
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Filter Eligible Students ({eligibleStudents.length})
-                </label>
-                <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
                   <input
                     type="search"
                     value={studentSearch}
                     onChange={(e) => setStudentSearch(e.target.value)}
                     placeholder="Search chest no, name, or class..."
                     aria-label="Filter eligible students"
-                    className="w-full rounded-lg liquid-glass-input pl-8 pr-3 py-2 min-h-[40px] text-xs"
+                    className="w-full rounded-lg liquid-glass-input pl-8 pr-3 py-1.5 min-h-[34px] text-xs"
                   />
                 </div>
-              </div>
 
-              <div className="md:col-span-4">
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Group / Entry Label (optional)
-                </label>
-                <input
-                  value={entryLabel}
-                  onChange={(e) => setEntryLabel(e.target.value)}
-                  disabled={!isGroupProgram && selectedStudentIds.length > 1}
-                  placeholder={
-                    isGroupProgram
-                      ? "e.g. Squad A"
-                      : selectedStudentIds.length > 1
-                        ? "Auto per participant"
-                        : "Auto from student"
-                  }
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs disabled:opacity-60"
-                />
-              </div>
-
-              <div className="md:col-span-3">
-                <button
-                  type="submit"
-                  disabled={
-                    submittingReg ||
-                    !selectedProgram ||
-                    teamQuotaBlocked ||
-                    selectedStudentIds.length === 0 ||
-                    !registrationCheck.ok
-                  }
-                  className="w-full rounded-lg liquid-glass-pill-active px-4 py-2 min-h-[40px] text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
-                >
-                  {submittingReg
-                    ? "Saving..."
-                    : !isGroupProgram && selectedStudentIds.length > 1
-                      ? `Register ${selectedStudentIds.length} Entries`
-                      : "Register Entry"}
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Group Squad Cloner + Student Availability / Class Filter Strip */}
-            {isGroupProgram && groupClonePresets.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/45 px-4 py-2.5 text-xs">
-                <div className="flex items-center gap-2">
-                  <Copy className="h-3.5 w-3.5 text-[var(--color-sky-700)] shrink-0" />
-                  <span className="font-semibold text-[var(--color-sky-950)]">
-                    Clone Existing Squad ({teamsMap.get(regTeamId)?.name || "Team"})
-                  </span>
-                </div>
-                <select
-                  value={selectedCloneGroupId}
-                  onChange={(e) => handleApplyClonePreset(e.target.value)}
-                  aria-label="Clone existing group squad"
-                  className="rounded-lg liquid-glass-input px-3 py-1.5 min-h-[34px] text-xs font-semibold max-w-xs"
-                >
-                  <option value="">Choose an existing squad to copy...</option>
-                  {groupClonePresets.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label} ({preset.studentIds.length} · {preset.programCode || preset.programName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Searchable Multi-Select / Single-Select Checklist */}
-            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/35 overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-4 py-2.5 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-[var(--color-ink-soft)]">
-                    {isGroupProgram
-                      ? `Select squad members${
-                          selectedProgram?.groupSize > 1
-                            ? ` (max ${selectedProgram.groupSize})`
-                            : ""
-                        }`
-                      : allowMultiStudentBatch
-                        ? "Batch Mode: select eligible students"
-                        : isPrathibothsava
-                          ? "Prathibothsava Single-Entry Mode: select 1 student"
-                          : "Select participant"}
-                    {selectedStudentIds.length > 0 && (
-                      <strong className="ml-2 font-mono text-[var(--color-sky-700)] tabular-nums">
-                        ({selectedStudentIds.length} selected)
-                      </strong>
-                    )}
-                  </span>
-
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div
                     role="group"
                     aria-label="Student availability filter"
-                    className="inline-flex items-center gap-1 rounded-lg liquid-glass-input p-0.5"
+                    className="inline-flex items-center gap-0.5 rounded-lg liquid-glass-input p-0.5"
                   >
                     {[
                       { id: "all", label: "All" },
-                      { id: "available", label: "Available" },
-                      { id: "selected", label: `Selected (${selectedStudentIds.length})` },
+                      { id: "available", label: "Free" },
+                      { id: "selected", label: `Picked (${selectedStudentIds.length})` },
                     ].map((tab) => (
                       <button
                         key={tab.id}
@@ -1592,66 +1680,43 @@ export default function ProgramsEntriesPage() {
                     ))}
                   </div>
 
-                  {eligibleClassOptions.length > 1 && (
-                    <select
-                      value={studentClassFilter}
-                      onChange={(e) => setStudentClassFilter(e.target.value)}
-                      aria-label="Filter students by class"
-                      className="rounded-lg liquid-glass-input px-2.5 py-1 min-h-[28px] text-[11px] font-semibold"
-                    >
-                      <option value="all">All Classes</option>
-                      {eligibleClassOptions.map((cls) => (
-                        <option key={cls} value={cls}>
-                          {cls}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <label
-                    className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                    title="Allow registering students who reached global or category participation caps"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={overrideLimits}
-                      onChange={(e) => setOverrideLimits(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
-                    />
-                    <Unlock className="h-3 w-3 text-[var(--color-sky-700)]" />
-                    <span>Override Limits</span>
-                  </label>
-                  {allowMultiCheck && eligibleStudents.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleSelectAllAvailable}
-                      className="text-xs font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap"
-                    >
-                      Select Available
-                    </button>
-                  )}
-                  {selectedStudentIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStudentIds([])}
-                      className="text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] whitespace-nowrap"
-                    >
-                      Clear
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {eligibleClassOptions.length > 1 && (
+                      <select
+                        value={studentClassFilter}
+                        onChange={(e) => setStudentClassFilter(e.target.value)}
+                        aria-label="Filter students by class"
+                        className="rounded-lg liquid-glass-input px-2 py-1 min-h-[28px] text-[11px] font-semibold"
+                      >
+                        <option value="all">All Classes</option>
+                        {eligibleClassOptions.map((cls) => (
+                          <option key={cls} value={cls}>
+                            {cls}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {allowMultiCheck && eligibleStudents.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleSelectAllAvailable}
+                        className="text-[11px] font-semibold text-[#7c3aed] hover:underline whitespace-nowrap"
+                      >
+                        Select Free
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {filteredEligibleStudents.length === 0 ? (
-                <p className="px-4 py-5 text-center text-xs text-[var(--color-ink-soft)]">
+                <p className="px-4 py-8 text-center text-xs text-[var(--color-ink-soft)]">
                   {eligibleStudents.length === 0
-                    ? "No eligible students found in this team for this program's category/wing."
-                    : "No students match the current availability, class, or search filter."}
+                    ? "No eligible students found in this team for this category/wing."
+                    : "No students match your current search or filter."}
                 </p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-3 max-h-56 overflow-y-auto">
+                <div className="divide-y divide-[var(--color-line)] max-h-[470px] overflow-y-auto">
                   {filteredEligibleStudents.map((s) => {
                     const checked = selectedStudentIds.includes(s.id);
                     const limitInfo = studentLimitMap.get(s.id);
@@ -1667,17 +1732,17 @@ export default function ProgramsEntriesPage() {
                         onClick={() => toggleStudentSelection(s)}
                         aria-pressed={checked}
                         title={quotaBlocked ? limitInfo?.reason : undefined}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left text-xs transition-colors min-h-[44px] ${
+                        className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors ${
                           checked
-                            ? "border-[var(--color-sky-700)]/55 bg-[var(--color-sky-700)]/10 text-[var(--color-sky-950)]"
-                            : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/40 hover:bg-[var(--color-surface)]"
+                            ? "bg-[#7c3aed]/10 text-[var(--color-ink)]"
+                            : "hover:bg-[var(--color-surface-muted)]/60"
                         } disabled:opacity-55 disabled:cursor-not-allowed`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             className={`inline-flex h-4 w-4 items-center justify-center rounded border shrink-0 ${
                               checked
-                                ? "border-[var(--color-sky-700)] bg-[var(--color-sky-700)] text-white"
+                                ? "border-[#7c3aed] bg-[#7c3aed] text-white"
                                 : "border-[var(--color-line)] bg-[var(--color-surface)]"
                             }`}
                           >
@@ -1697,7 +1762,7 @@ export default function ProgramsEntriesPage() {
                               : quotaBlocked
                                 ? "text-[var(--color-rose-700)]"
                                 : limitInfo?.cap > 0 || loadTotal > 0
-                                  ? "text-[var(--color-sky-700)]"
+                                  ? "text-[#7c3aed]"
                                   : "text-[var(--color-ink-soft)]"
                           }`}
                         >
@@ -1713,147 +1778,329 @@ export default function ProgramsEntriesPage() {
                   })}
                 </div>
               )}
-            </div>
+            </LiquidGlassPanel>
 
-            {(teamQuotaBlocked ||
-              (selectedStudentIds.length > 0 && !registrationCheck.ok)) && (
-              <p className="text-xs font-semibold text-[var(--color-rose-700)]">
-                {teamQuotaBlocked
-                  ? isPrathibothsava
-                    ? `Prathibothsava limit reached: ${
-                        teamsMap.get(regTeamId)?.name || "This team"
-                      } already registered its 1 allowed entry.`
-                    : `Team quota reached (${teamEntryCount}/${capInfo.cap}).`
-                  : registrationCheck.errors[0]}
-              </p>
-            )}
-          </form>
+            {/* COLUMN 2 (Center): Selection Buffer & Register Action */}
+            <LiquidGlassPanel className="lg:col-span-3 rounded-xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2.5">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                    Enrollment Desk
+                  </h3>
+                  <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5">
+                    {isGroupProgram
+                      ? `Group squad${selectedProgram?.groupSize > 1 ? ` (max ${selectedProgram.groupSize})` : ""}`
+                      : allowMultiStudentBatch
+                        ? "Multi-select batch enrollment"
+                        : "Single-entry registration"}
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-bold text-[#7c3aed] tabular-nums">
+                  {selectedStudentIds.length} picked
+                </span>
+              </div>
 
-          {/* Enrolled Entries & Green Room Desk Table */}
-          <div className="space-y-3 border-t border-[var(--color-line)] pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-mono text-xs font-semibold text-[var(--color-sky-950)] tabular-nums">
-                  {programRegistrations.length} enrolled · Click Code Letter to edit
-                </p>
+              <form onSubmit={handleAddRegistration} className="space-y-3">
+                {isGroupProgram && groupClonePresets.length > 0 && (
+                  <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-muted)]/50 p-2.5 space-y-1.5">
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-ink)]">
+                      <Copy className="h-3 w-3 text-[#7c3aed]" />
+                      <span>Clone Existing Squad</span>
+                    </label>
+                    <select
+                      value={selectedCloneGroupId}
+                      onChange={(e) => handleApplyClonePreset(e.target.value)}
+                      aria-label="Clone existing group squad"
+                      className="w-full rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-xs font-medium"
+                    >
+                      <option value="">Choose squad to copy...</option>
+                      {groupClonePresets.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.label} ({preset.studentIds.length} · {preset.programCode ? `${formatProgramNumber(preset.programCode)} ` : ""}{preset.programName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Selected Students Staging List */}
+                <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-muted)]/35 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[var(--color-ink-soft)]">
+                      Selected Buffer
+                    </span>
+                    {selectedStudentIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStudentIds([])}
+                        className="font-semibold text-rose-600 hover:underline"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                  {selectedStudentIds.length === 0 ? (
+                    <p className="py-3 text-center text-[11px] text-[var(--color-ink-soft)]">
+                      Pick students from the left column to stage enrollment.
+                    </p>
+                  ) : (
+                    <div className="space-y-1 max-h-40 overflow-y-auto">
+                      {selectedStudentIds.map((sid) => {
+                        const stu = students.find((s) => s.id === sid);
+                        if (!stu) return null;
+                        return (
+                          <div
+                            key={sid}
+                            className="flex items-center justify-between gap-2 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs"
+                          >
+                            <span className="truncate font-medium">
+                              <span className="font-mono text-[11px] text-[#7c3aed] mr-1">
+                                {stu.chestNo}
+                              </span>
+                              {stu.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedStudentIds((prev) =>
+                                  prev.filter((id) => id !== sid),
+                                )
+                              }
+                              aria-label={`Deselect ${stu.name}`}
+                              className="text-[var(--color-ink-soft)] hover:text-rose-600 shrink-0"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                    Group / Entry Label (optional)
+                  </label>
+                  <input
+                    value={entryLabel}
+                    onChange={(e) => setEntryLabel(e.target.value)}
+                    disabled={!isGroupProgram && selectedStudentIds.length > 1}
+                    placeholder={
+                      isGroupProgram
+                        ? "e.g. Squad A"
+                        : selectedStudentIds.length > 1
+                          ? "Auto per participant"
+                          : "Auto from student"
+                    }
+                    className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[36px] text-xs disabled:opacity-60"
+                  />
+                </div>
+
+                {(teamQuotaBlocked ||
+                  (selectedStudentIds.length > 0 && !registrationCheck.ok)) && (
+                  <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] font-semibold text-[var(--color-rose-700)]">
+                    {teamQuotaBlocked
+                      ? isPrathibothsava
+                        ? `Limit reached: ${
+                            teamsMap.get(regTeamId)?.name || "This team"
+                          } already used its 1 allowed entry.`
+                        : `Team quota reached (${teamEntryCount}/${capInfo.cap}).`
+                      : registrationCheck.errors[0]}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={
+                    submittingReg ||
+                    !selectedProgram ||
+                    teamQuotaBlocked ||
+                    selectedStudentIds.length === 0 ||
+                    !registrationCheck.ok
+                  }
+                  className="w-full rounded-lg liquid-glass-pill-active px-4 py-2.5 min-h-[38px] text-xs font-semibold hover:brightness-105 disabled:opacity-50"
+                >
+                  {submittingReg
+                    ? "Enrolling..."
+                    : !isGroupProgram && selectedStudentIds.length > 1
+                      ? `Register ${selectedStudentIds.length} Entries`
+                      : "Register Entry"}
+                </button>
+              </form>
+            </LiquidGlassPanel>
+
+            {/* COLUMN 3 (Right): Assigned Participants & Green Room Desk */}
+            <LiquidGlassPanel className="lg:col-span-5 rounded-xl overflow-hidden">
+              <div className="border-b border-[var(--color-line)] px-4 py-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                    Assigned Participants ({programRegistrations.length})
+                  </h3>
+                  {programRegistrations.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSafePdfExport(
+                            () =>
+                              exportProgramCallSheetPdf(
+                                selectedProgram,
+                                programRegistrations,
+                                teamsMap,
+                                settings,
+                              ),
+                            "Could not generate Call Sheet PDF.",
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md liquid-glass-input px-2 py-1 min-h-[28px] text-[11px] font-semibold hover:border-[#7c3aed]"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Call PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSafePdfExport(
+                            () =>
+                              exportGreenRoomSignSheetPdf(
+                                selectedProgram,
+                                programRegistrations,
+                                teamsMap,
+                                settings,
+                              ),
+                            "Could not generate Green Room Sign PDF.",
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md liquid-glass-input px-2 py-1 min-h-[28px] text-[11px] font-semibold hover:border-[#7c3aed]"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Green Room</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleShuffleCodeLetters}
+                        className="inline-flex items-center gap-1 rounded-md liquid-glass-input px-2 py-1 min-h-[28px] text-[11px] font-semibold hover:border-[#7c3aed]"
+                      >
+                        <Shuffle className="h-3 w-3" />
+                        <span>Shuffle</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 {programRegistrations.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleSafePdfExport(
-                          () =>
-                            exportProgramCallSheetPdf(
-                              selectedProgram,
-                              programRegistrations,
-                              teamsMap,
-                              settings,
-                            ),
-                          "Could not generate Call Sheet PDF.",
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
-                    >
-                      <Download className="h-3 w-3" />
-                      <span>Call Sheet PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleSafePdfExport(
-                          () =>
-                            exportGreenRoomSignSheetPdf(
-                              selectedProgram,
-                              programRegistrations,
-                              teamsMap,
-                              settings,
-                            ),
-                          "Could not generate Green Room Sign PDF.",
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
-                    >
-                      <Download className="h-3 w-3" />
-                      <span>Green Room PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleShuffleCodeLetters}
-                      className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
-                    >
-                      <Shuffle className="h-3 w-3" />
-                      <span>Shuffle Code Letters</span>
-                    </button>
-                  </>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
+                    <input
+                      type="search"
+                      value={entrySearch}
+                      onChange={(e) => setEntrySearch(e.target.value)}
+                      placeholder="Filter entries, chest no, code letter..."
+                      aria-label="Filter registered entries"
+                      className="w-full rounded-lg liquid-glass-input pl-8 pr-3 py-1.5 min-h-[34px] text-xs"
+                    />
+                  </div>
                 )}
               </div>
 
-              {programRegistrations.length > 0 && (
-                <div className="relative w-full sm:w-56">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-soft)]" />
-                  <input
-                    type="search"
-                    value={entrySearch}
-                    onChange={(e) => setEntrySearch(e.target.value)}
-                    placeholder="Filter entries, chest, code..."
-                    aria-label="Filter registered entries"
-                    className="w-full rounded-lg liquid-glass-input pl-8 pr-3 py-1.5 min-h-[34px] text-xs"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]">
-                  <tr>
-                    <th className="px-4 py-2.5">Code Letter</th>
-                    <th className="px-4 py-2.5">Participant / Group</th>
-                    <th className="px-4 py-2.5">Chest No(s)</th>
-                    <th className="px-4 py-2.5">Team</th>
-                    <th className="px-4 py-2.5">Green Room Check-In</th>
-                    <th className="px-4 py-2.5 text-right">Remove</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-line)]">
-                  {programRegistrations
-                    .filter((reg) => {
-                      const q = entrySearch.trim().toLowerCase();
-                      if (!q) return true;
-                      const teamName = String(
-                        teamsMap.get(reg.teamId)?.name || reg.teamId || "",
-                      ).toLowerCase();
-                      return (
-                        String(reg.codeLetter || "").toLowerCase().includes(q) ||
-                        String(reg.entryLabel || "").toLowerCase().includes(q) ||
-                        (reg.studentNames || []).join(" ").toLowerCase().includes(q) ||
-                        (reg.chestNumbers || []).join(" ").toLowerCase().includes(q) ||
-                        teamName.includes(q)
-                      );
-                    })
-                    .map((reg) => {
-                      const isEditingCode = editingCodeRegId === reg.id;
-                      const currentGreenRoom = reg.greenRoomStatus || "registered";
-                      return (
-                        <tr
-                          key={reg.id}
-                          className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
-                        >
-                          <td className="px-4 py-2.5 font-mono text-xs font-bold text-[var(--color-gold-700)]">
-                            {isEditingCode ? (
-                              <div className="inline-flex items-center gap-1">
-                                <input
-                                  value={editingCodeVal}
-                                  maxLength={8}
-                                  onChange={(e) =>
-                                    setEditingCodeVal(e.target.value.toUpperCase())
-                                  }
-                                  onKeyDown={async (e) => {
-                                    if (e.key === "Escape") {
-                                      setEditingCodeRegId("");
-                                      setEditingCodeVal("");
-                                    } else if (e.key === "Enter") {
-                                      e.preventDefault();
+              <div className="overflow-x-auto max-h-[520px]">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--color-line)] text-[11px] text-[var(--color-ink-soft)] sticky top-0 bg-[var(--color-surface)]/95 z-10">
+                    <tr>
+                      <th className="px-3 py-2">Code</th>
+                      <th className="px-3 py-2">Participant / Squad</th>
+                      <th className="px-3 py-2">Green Room</th>
+                      <th className="px-3 py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-line)]">
+                    {programRegistrations
+                      .filter((reg) => {
+                        const q = entrySearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const teamName = String(
+                          teamsMap.get(reg.teamId)?.name || reg.teamId || "",
+                        ).toLowerCase();
+                        return (
+                          String(reg.codeLetter || "").toLowerCase().includes(q) ||
+                          String(reg.entryLabel || "").toLowerCase().includes(q) ||
+                          (reg.studentNames || []).join(" ").toLowerCase().includes(q) ||
+                          (reg.chestNumbers || []).join(" ").toLowerCase().includes(q) ||
+                          teamName.includes(q)
+                        );
+                      })
+                      .map((reg) => {
+                        const isEditingCode = editingCodeRegId === reg.id;
+                        const currentGreenRoom = reg.greenRoomStatus || "registered";
+                        return (
+                          <tr
+                            key={reg.id}
+                            className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                          >
+                            <td className="px-3 py-2.5 font-mono font-bold text-[var(--color-gold-700)] align-top">
+                              {isEditingCode ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    value={editingCodeVal}
+                                    maxLength={8}
+                                    onChange={(e) =>
+                                      setEditingCodeVal(e.target.value.toUpperCase())
+                                    }
+                                    onKeyDown={async (e) => {
+                                      if (e.key === "Escape") {
+                                        setEditingCodeRegId("");
+                                        setEditingCodeVal("");
+                                      } else if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        const clean = editingCodeVal.trim().toUpperCase();
+                                        if (!clean) {
+                                          setErrorMsg("Code letter cannot be empty.");
+                                          return;
+                                        }
+                                        const dup = programRegistrations.find(
+                                          (other) =>
+                                            other.id !== reg.id &&
+                                            String(other.codeLetter || "").toUpperCase() ===
+                                              clean,
+                                        );
+                                        if (dup) {
+                                          setErrorMsg(
+                                            `Code "${clean}" is already used by ${
+                                              dup.entryLabel ||
+                                              (dup.studentNames || []).join(", ") ||
+                                              "another entry"
+                                            }.`,
+                                          );
+                                          return;
+                                        }
+                                        setSavingCode(true);
+                                        setErrorMsg("");
+                                        try {
+                                          await batchUpdateRegistrationCodes(
+                                            activeFestival,
+                                            [{ id: reg.id, codeLetter: clean }],
+                                          );
+                                          setEditingCodeRegId("");
+                                          setEditingCodeVal("");
+                                          setStatusMsg(`Updated code letter to ${clean}.`);
+                                        } catch (err) {
+                                          setErrorMsg(
+                                            err?.message || "Failed to update code letter.",
+                                          );
+                                        } finally {
+                                          setSavingCode(false);
+                                        }
+                                      }
+                                    }}
+                                    aria-label="Edit code letter"
+                                    autoFocus
+                                    className="w-14 rounded-md liquid-glass-input px-1.5 py-0.5 text-xs font-mono uppercase"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingCode}
+                                    onClick={async () => {
                                       const clean = editingCodeVal.trim().toUpperCase();
                                       if (!clean) {
                                         setErrorMsg("Code letter cannot be empty.");
@@ -1878,10 +2125,9 @@ export default function ProgramsEntriesPage() {
                                       setSavingCode(true);
                                       setErrorMsg("");
                                       try {
-                                        await batchUpdateRegistrationCodes(
-                                          activeFestival,
-                                          [{ id: reg.id, codeLetter: clean }],
-                                        );
+                                        await batchUpdateRegistrationCodes(activeFestival, [
+                                          { id: reg.id, codeLetter: clean },
+                                        ]);
                                         setEditingCodeRegId("");
                                         setEditingCodeVal("");
                                         setStatusMsg(`Updated code letter to ${clean}.`);
@@ -1892,291 +2138,259 @@ export default function ProgramsEntriesPage() {
                                       } finally {
                                         setSavingCode(false);
                                       }
-                                    }
-                                  }}
-                                  aria-label="Edit code letter"
-                                  autoFocus
-                                  className="w-16 rounded-md liquid-glass-input px-2 py-1 text-xs font-mono uppercase"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={savingCode}
-                                  onClick={async () => {
-                                    const clean = editingCodeVal.trim().toUpperCase();
-                                    if (!clean) {
-                                      setErrorMsg("Code letter cannot be empty.");
-                                      return;
-                                    }
-                                    const dup = programRegistrations.find(
-                                      (other) =>
-                                        other.id !== reg.id &&
-                                        String(other.codeLetter || "").toUpperCase() ===
-                                          clean,
-                                    );
-                                    if (dup) {
-                                      setErrorMsg(
-                                        `Code "${clean}" is already used by ${
-                                          dup.entryLabel ||
-                                          (dup.studentNames || []).join(", ") ||
-                                          "another entry"
-                                        }.`,
-                                      );
-                                      return;
-                                    }
-                                    setSavingCode(true);
-                                    setErrorMsg("");
-                                    try {
-                                      await batchUpdateRegistrationCodes(activeFestival, [
-                                        { id: reg.id, codeLetter: clean },
-                                      ]);
+                                    }}
+                                    aria-label="Save code letter"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md liquid-glass-pill-active"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={savingCode}
+                                    onClick={() => {
                                       setEditingCodeRegId("");
                                       setEditingCodeVal("");
-                                      setStatusMsg(`Updated code letter to ${clean}.`);
-                                    } catch (err) {
-                                      setErrorMsg(
-                                        err?.message || "Failed to update code letter.",
+                                    }}
+                                    aria-label="Cancel code edit"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md liquid-glass-input"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCodeRegId(reg.id);
+                                    setEditingCodeVal(reg.codeLetter || "");
+                                  }}
+                                  title="Click to edit code letter"
+                                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-[var(--color-surface-muted)]"
+                                >
+                                  <span>{reg.codeLetter || "—"}</span>
+                                  <Pencil className="h-2.5 w-2.5 opacity-60" />
+                                </button>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-2.5 align-top">
+                              {editingRegId === reg.id ? (
+                                <div className="space-y-2 py-0.5">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <input
+                                      value={editingRegLabel}
+                                      onChange={(e) => setEditingRegLabel(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Escape") {
+                                          setEditingRegId("");
+                                          setEditingRegLabel("");
+                                        } else if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          handleSaveEditedRegLabel(reg);
+                                        }
+                                      }}
+                                      aria-label="Edit entry or squad label"
+                                      placeholder="Entry or squad label"
+                                      className="w-36 rounded-md liquid-glass-input px-2 py-1 min-h-[28px] text-xs"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={editingRegSaving}
+                                      onClick={() => handleSaveEditedRegLabel(reg)}
+                                      aria-label="Save entry label"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-pill-active"
+                                    >
+                                      <Check className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={editingRegSaving}
+                                      onClick={() => {
+                                        setEditingRegId("");
+                                        setEditingRegLabel("");
+                                      }}
+                                      aria-label="Cancel squad edit"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-input"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </div>
+
+                                  {(reg.studentIds || []).length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      {(reg.studentIds || []).map((sid, sIdx) => {
+                                        const sName =
+                                          (reg.studentNames || [])[sIdx] || sid;
+                                        const sChest = (reg.chestNumbers || [])[sIdx];
+                                        return (
+                                          <span
+                                            key={sid}
+                                            className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-1.5 py-0.5 text-[10px]"
+                                          >
+                                            <span className="truncate max-w-[110px]">
+                                              {sName}
+                                              {sChest ? ` (${sChest})` : ""}
+                                            </span>
+                                            {(reg.studentIds || []).length > 1 && (
+                                              <button
+                                                type="button"
+                                                disabled={editingRegSaving}
+                                                onClick={() =>
+                                                  handleRemoveMemberFromReg(reg, sid)
+                                                }
+                                                aria-label={`Remove ${sName} from squad`}
+                                                className="text-[var(--color-rose-700)] hover:opacity-80"
+                                              >
+                                                <X className="h-2.5 w-2.5" />
+                                              </button>
+                                            )}
+                                          </span>
+                                        );
+                                      })}
+                                      {isGroupProgram && selectedStudentIds.length > 0 && (
+                                        <button
+                                          type="button"
+                                          disabled={editingRegSaving}
+                                          onClick={() => handleAppendSelectedToReg(reg)}
+                                          className="inline-flex items-center gap-1 rounded-md liquid-glass-pill-active px-2 py-0.5 text-[10px] font-semibold"
+                                        >
+                                          <Plus className="h-2.5 w-2.5" />
+                                          <span>Add ({selectedStudentIds.length})</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="space-y-0.5">
+                                  <div className="font-semibold text-[var(--color-ink)]">
+                                    {reg.entryLabel || (reg.studentNames || []).join(", ")}
+                                  </div>
+                                  {(reg.studentIds || []).length > 1 &&
+                                    reg.entryLabel &&
+                                    reg.entryLabel !==
+                                      (reg.studentNames || []).join(", ") && (
+                                      <p className="text-[11px] text-[var(--color-ink-soft)]">
+                                        {(reg.studentNames || []).join(", ")}
+                                      </p>
+                                    )}
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-ink-soft)]">
+                                    <span className="font-mono tabular-nums">
+                                      {(reg.chestNumbers || []).join(", ") || "—"}
+                                    </span>
+                                    <span>·</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRegTeamId(reg.teamId)}
+                                      className="font-medium text-[#7c3aed] hover:underline"
+                                    >
+                                      {teamsMap.get(reg.teamId)?.name || reg.teamId}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-2.5 align-top">
+                              <div
+                                role="group"
+                                aria-label={`Green room status for ${
+                                  reg.entryLabel || reg.codeLetter || "entry"
+                                }`}
+                                className="inline-flex items-center gap-0.5 rounded-md liquid-glass-input p-0.5"
+                              >
+                                {GREEN_ROOM_OPTIONS.map((opt) => {
+                                  const isCurrent = currentGreenRoom === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      disabled={greenRoomBusyId === reg.id}
+                                      onClick={() =>
+                                        handleGreenRoomChange(reg.id, opt.value)
+                                      }
+                                      aria-pressed={isCurrent}
+                                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                                        isCurrent
+                                          ? opt.activeClass
+                                          : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                                      }`}
+                                    >
+                                      {opt.label === "Registered"
+                                        ? "Reg"
+                                        : opt.label === "Reported"
+                                          ? "Rep"
+                                          : "Abs"}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right align-top">
+                              <div className="inline-flex items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingRegId === reg.id) {
+                                      setEditingRegId("");
+                                      setEditingRegLabel("");
+                                    } else {
+                                      setEditingRegId(reg.id);
+                                      setEditingRegLabel(
+                                        reg.entryLabel ||
+                                          (reg.studentNames || []).join(", "),
                                       );
-                                    } finally {
-                                      setSavingCode(false);
                                     }
                                   }}
-                                  aria-label="Save code letter"
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-pill-active"
+                                  aria-label={`Edit squad or label for ${
+                                    reg.entryLabel || reg.codeLetter || "entry"
+                                  }`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
                                 >
-                                  <Check className="h-3.5 w-3.5" />
+                                  <Pencil className="h-3 w-3" />
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={savingCode}
-                                  onClick={() => {
-                                    setEditingCodeRegId("");
-                                    setEditingCodeVal("");
-                                  }}
-                                  aria-label="Cancel code edit"
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-input"
+                                  onClick={() =>
+                                    setConfirmTarget({
+                                      kind: "registration",
+                                      id: reg.id,
+                                      label:
+                                        reg.entryLabel ||
+                                        (reg.studentNames || []).join(", ") ||
+                                        reg.codeLetter ||
+                                        "entry",
+                                    })
+                                  }
+                                  aria-label={`Remove registration ${
+                                    reg.entryLabel || reg.codeLetter || "entry"
+                                  }`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
                                 >
-                                  <X className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3 w-3" />
                                 </button>
                               </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingCodeRegId(reg.id);
-                                  setEditingCodeVal(reg.codeLetter || "");
-                                }}
-                                title="Click to edit code letter"
-                                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 hover:bg-[var(--color-surface-muted)]"
-                              >
-                                <span>{reg.codeLetter || "—"}</span>
-                                <Pencil className="h-3 w-3 opacity-60" />
-                              </button>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 font-medium">
-                            {editingRegId === reg.id ? (
-                              <div className="space-y-2 py-0.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <input
-                                    value={editingRegLabel}
-                                    onChange={(e) => setEditingRegLabel(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Escape") {
-                                        setEditingRegId("");
-                                        setEditingRegLabel("");
-                                      } else if (e.key === "Enter") {
-                                        e.preventDefault();
-                                        handleSaveEditedRegLabel(reg);
-                                      }
-                                    }}
-                                    aria-label="Edit entry or squad label"
-                                    placeholder="Entry or squad label"
-                                    className="w-48 rounded-md liquid-glass-input px-2.5 py-1 min-h-[30px] text-xs"
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={editingRegSaving}
-                                    onClick={() => handleSaveEditedRegLabel(reg)}
-                                    aria-label="Save entry label"
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-pill-active"
-                                  >
-                                    <Check className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={editingRegSaving}
-                                    onClick={() => {
-                                      setEditingRegId("");
-                                      setEditingRegLabel("");
-                                    }}
-                                    aria-label="Cancel squad edit"
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md liquid-glass-input"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-
-                                {(reg.studentIds || []).length > 0 && (
-                                  <div className="flex flex-wrap items-center gap-1">
-                                    {(reg.studentIds || []).map((sid, sIdx) => {
-                                      const sName =
-                                        (reg.studentNames || [])[sIdx] || sid;
-                                      const sChest = (reg.chestNumbers || [])[sIdx];
-                                      return (
-                                        <span
-                                          key={sid}
-                                          className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px]"
-                                        >
-                                          <span className="truncate max-w-[140px]">
-                                            {sName}
-                                            {sChest ? ` (${sChest})` : ""}
-                                          </span>
-                                          {(reg.studentIds || []).length > 1 && (
-                                            <button
-                                              type="button"
-                                              disabled={editingRegSaving}
-                                              onClick={() =>
-                                                handleRemoveMemberFromReg(reg, sid)
-                                              }
-                                              aria-label={`Remove ${sName} from squad`}
-                                              className="text-[var(--color-rose-700)] hover:opacity-80"
-                                            >
-                                              <X className="h-3 w-3" />
-                                            </button>
-                                          )}
-                                        </span>
-                                      );
-                                    })}
-                                    {isGroupProgram && selectedStudentIds.length > 0 && (
-                                      <button
-                                        type="button"
-                                        disabled={editingRegSaving}
-                                        onClick={() => handleAppendSelectedToReg(reg)}
-                                        className="inline-flex items-center gap-1 rounded-md liquid-glass-pill-active px-2 py-0.5 text-[11px] font-semibold"
-                                      >
-                                        <Plus className="h-3 w-3" />
-                                        <span>Add Checked ({selectedStudentIds.length})</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div>
-                                <span>
-                                  {reg.entryLabel || (reg.studentNames || []).join(", ")}
-                                </span>
-                                {(reg.studentIds || []).length > 1 &&
-                                  reg.entryLabel &&
-                                  reg.entryLabel !==
-                                    (reg.studentNames || []).join(", ") && (
-                                    <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5">
-                                      {(reg.studentNames || []).join(", ")}
-                                    </p>
-                                  )}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
-                            {(reg.chestNumbers || []).join(", ")}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs">
-                            {teamsMap.get(reg.teamId)?.name || reg.teamId}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div
-                              role="group"
-                              aria-label={`Green room status for ${
-                                reg.entryLabel || reg.codeLetter || "entry"
-                              }`}
-                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input p-0.5"
-                            >
-                              {GREEN_ROOM_OPTIONS.map((opt) => {
-                                const isCurrent = currentGreenRoom === opt.value;
-                                return (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    disabled={greenRoomBusyId === reg.id}
-                                    onClick={() =>
-                                      handleGreenRoomChange(reg.id, opt.value)
-                                    }
-                                    aria-pressed={isCurrent}
-                                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                      isCurrent
-                                        ? opt.activeClass
-                                        : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                                    }`}
-                                  >
-                                    {opt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (editingRegId === reg.id) {
-                                    setEditingRegId("");
-                                    setEditingRegLabel("");
-                                  } else {
-                                    setEditingRegId(reg.id);
-                                    setEditingRegLabel(
-                                      reg.entryLabel ||
-                                        (reg.studentNames || []).join(", "),
-                                    );
-                                  }
-                                }}
-                                aria-label={`Edit squad or label for ${
-                                  reg.entryLabel || reg.codeLetter || "entry"
-                                }`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmTarget({
-                                    kind: "registration",
-                                    id: reg.id,
-                                    label:
-                                      reg.entryLabel ||
-                                      (reg.studentNames || []).join(", ") ||
-                                      reg.codeLetter ||
-                                      "entry",
-                                  })
-                                }
-                                aria-label={`Remove registration ${
-                                  reg.entryLabel || reg.codeLetter || "entry"
-                                }`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  {programRegistrations.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-4 py-6 text-center text-xs text-[var(--color-ink-soft)]"
-                      >
-                        No entries registered for this program yet. Choose a team above and check off eligible students.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {programRegistrations.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="px-4 py-8 text-center text-xs text-[var(--color-ink-soft)]"
+                        >
+                          No entries enrolled for this program yet. Check eligible students on the left and click Register Entry.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </LiquidGlassPanel>
           </div>
-        </LiquidGlassPanel>
+        </div>
       )}
 
       {/* ADD / EDIT PROGRAM MODAL */}
@@ -2232,19 +2446,21 @@ export default function ProgramsEntriesPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Code
+                  Program No. (#)
                 </label>
                 <input
-                  required
-                  value={programForm.code}
+                  type="number"
+                  min={1}
+                  max={99999}
+                  value={normalizeProgramNumberInput(programForm.code)}
                   onChange={(e) =>
                     setProgramForm({
                       ...programForm,
-                      code: e.target.value.toUpperCase(),
+                      code: normalizeProgramNumberInput(e.target.value),
                     })
                   }
-                  placeholder="P-01"
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono"
+                  placeholder={getNextProgramNumber(programs, DEFAULT_PROGRAM_START_NUMBER)}
+                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
                 />
               </div>
             </div>
@@ -2363,10 +2579,10 @@ export default function ProgramsEntriesPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className={`grid gap-3 ${programForm.type === "group" ? "grid-cols-3" : "grid-cols-2"}`}>
               <div>
                 <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Stage Format
+                  Location
                 </label>
                 <select
                   value={programForm.stageZone || "Stage"}
@@ -2388,7 +2604,7 @@ export default function ProgramsEntriesPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Gender / Wing
+                  Gender
                 </label>
                 <select
                   value={
@@ -2406,141 +2622,146 @@ export default function ProgramsEntriesPage() {
                   {!isPrathibothsava && <option value="Girls">Girls</option>}
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Max Marks
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={programForm.maxMarks ?? 100}
-                  onChange={(e) =>
-                    setProgramForm({
-                      ...programForm,
-                      maxMarks: Math.max(
-                        1,
-                        Math.min(100, Number(e.target.value || 100)),
-                      ),
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
-                />
-              </div>
+              {programForm.type === "group" && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                    Group Size
+                  </label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={Math.max(2, Number(programForm.groupSize || 2))}
+                    onChange={(e) =>
+                      setProgramForm({
+                        ...programForm,
+                        groupSize: Math.max(2, Math.min(30, Number(e.target.value || 2))),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
+                  />
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Entries Allowed / Team
-                </label>
-                {isPrathibothsava ? (
-                  <div className="mt-1 flex min-h-[40px] items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-3 py-2 text-xs">
-                    <span className="font-mono font-bold text-[var(--color-ink)]">
-                      1 Entry / Team
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-medium text-[var(--color-ink-soft)]">
-                      <Lock className="h-3 w-3" />
-                      <span>Fixed</span>
-                    </span>
-                  </div>
-                ) : (
-                  <div className="mt-1 flex items-center gap-2">
-                    <div className="inline-flex flex-1 items-center gap-1 rounded-lg liquid-glass-input p-0.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProgramForm({
-                            ...programForm,
-                            maxParticipantsPerTeam: 0,
-                          })
-                        }
-                        className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                          isUnlimitedForm
-                            ? "liquid-glass-pill-active"
-                            : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                        }`}
-                      >
-                        Unlimited
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProgramForm({
-                            ...programForm,
-                            maxParticipantsPerTeam: isUnlimitedForm
-                              ? 2
-                              : Math.max(
-                                  1,
-                                  Number(programForm.maxParticipantsPerTeam || 2),
-                                ),
-                          })
-                        }
-                        className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                          !isUnlimitedForm
-                            ? "liquid-glass-pill-active"
-                            : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                        }`}
-                      >
-                        Custom Cap
-                      </button>
+            <details className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/40 px-3.5 py-2.5">
+              <summary className="cursor-pointer select-none text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]">
+                Advanced options (Max marks, Team limit, Stage)
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                    Max Marks
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={programForm.maxMarks ?? 100}
+                    onChange={(e) =>
+                      setProgramForm({
+                        ...programForm,
+                        maxMarks: Math.max(
+                          1,
+                          Math.min(100, Number(e.target.value || 100)),
+                        ),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[38px] text-sm font-mono tabular-nums"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                    Entries Allowed / Team
+                  </label>
+                  {isPrathibothsava ? (
+                    <div className="mt-1 flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 px-3 py-2 text-xs">
+                      <span className="font-mono font-bold text-[var(--color-ink)]">
+                        1 Entry / Team
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-[var(--color-ink-soft)]">
+                        <Lock className="h-3 w-3" />
+                        <span>Fixed</span>
+                      </span>
                     </div>
-                    {!isUnlimitedForm && (
-                      <input
-                        type="number"
-                        min={1}
-                        max={500}
-                        aria-label="Custom entries per team cap"
-                        value={programForm.maxParticipantsPerTeam}
-                        onChange={(e) =>
-                          setProgramForm({
-                            ...programForm,
-                            maxParticipantsPerTeam: Math.max(
-                              1,
-                              Math.min(500, Number(e.target.value || 1)),
-                            ),
-                          })
-                        }
-                        className="w-20 rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-mono tabular-nums"
-                      />
-                    )}
-                  </div>
-                )}
+                  ) : (
+                    <div className="mt-1 flex items-center gap-2">
+                      <div className="inline-flex flex-1 items-center gap-1 rounded-lg liquid-glass-input p-0.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProgramForm({
+                              ...programForm,
+                              maxParticipantsPerTeam: 0,
+                            })
+                          }
+                          className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            isUnlimitedForm
+                              ? "liquid-glass-pill-active"
+                              : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                          }`}
+                        >
+                          Unlimited
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProgramForm({
+                              ...programForm,
+                              maxParticipantsPerTeam: isUnlimitedForm
+                                ? 2
+                                : Math.max(
+                                    1,
+                                    Number(programForm.maxParticipantsPerTeam || 2),
+                                  ),
+                            })
+                          }
+                          className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            !isUnlimitedForm
+                              ? "liquid-glass-pill-active"
+                              : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                          }`}
+                        >
+                          Custom Cap
+                        </button>
+                      </div>
+                      {!isUnlimitedForm && (
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          aria-label="Custom entries per team cap"
+                          value={programForm.maxParticipantsPerTeam}
+                          onChange={(e) =>
+                            setProgramForm({
+                              ...programForm,
+                              maxParticipantsPerTeam: Math.max(
+                                1,
+                                Math.min(500, Number(e.target.value || 1)),
+                              ),
+                            })
+                          }
+                          className="w-20 rounded-lg liquid-glass-input px-2.5 py-2 min-h-[38px] text-xs font-mono tabular-nums"
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                    Stage / Venue (optional)
+                  </label>
+                  <input
+                    value={programForm.stageName}
+                    onChange={(e) =>
+                      setProgramForm({ ...programForm, stageName: e.target.value })
+                    }
+                    placeholder="Stage 1 — Courtyard"
+                    className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[38px] text-sm"
+                  />
+                </div>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Group Size
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={programForm.groupSize}
-                  onChange={(e) =>
-                    setProgramForm({
-                      ...programForm,
-                      groupSize: Math.max(1, Number(e.target.value || 1)),
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                Stage / Venue
-              </label>
-              <input
-                value={programForm.stageName}
-                onChange={(e) =>
-                  setProgramForm({ ...programForm, stageName: e.target.value })
-                }
-                placeholder="Stage 1 — Courtyard"
-                className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm"
-              />
-            </div>
+            </details>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-line)]">
               <button

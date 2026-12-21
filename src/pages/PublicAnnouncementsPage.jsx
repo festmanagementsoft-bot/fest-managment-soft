@@ -205,6 +205,7 @@ export default function PublicAnnouncementsPage() {
                   {pinnedItems.map((item) => (
                     <LiquidGlassPanel
                       as="article"
+                      interactive
                       key={item.id}
                       className="rounded-[24px] p-6 flex flex-col justify-between gap-4 min-w-0"
                     >

@@ -21,6 +21,7 @@ import {
   computeTeamLeaderboard,
   FESTIVAL_EDITIONS,
   formatPoints,
+  formatProgramNumber,
   getCachedLogos,
   getCachedPublicCollection,
   getCachedPublishedResults,
@@ -595,8 +596,8 @@ export default function LiveDisplayPage() {
                   className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/45 p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[var(--color-sky-700)]">
-                      {res.programCode}
+                    <span className="font-mono text-[11px] font-bold text-[var(--color-sky-700)] tabular-nums">
+                      {formatProgramNumber(res.programCode)}
                     </span>
                     <span className="text-[11px] text-[var(--color-ink-soft)] truncate">
                       {res.categoryName || res.zoneType || ""}

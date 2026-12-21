@@ -9,7 +9,6 @@ import {
   Search,
   Trophy,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import { ChampionPosterModal } from "../../components/PosterModals.jsx";
 import StarPenAwardsCard from "../../components/StarPenAwardsCard.jsx";
@@ -21,6 +20,7 @@ import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
 import {
   computeStarAndPenAwards,
   formatPoints,
+  formatProgramNumber,
 } from "../../lib/festivalService.js";
 import {
   exportCategoryAndScorersPdf,
@@ -317,15 +317,6 @@ export default function TopScorersPage() {
         </div>
       </div>
 
-      <AdminPageGuide
-        stepLabel="Step 7 · Individual Champions & Star / Pen"
-        summary="Audit individual wins vs. group point shares, test zone scopes, and export official champion rosters."
-        prevTo="/admin/results"
-        prevLabel="Results & Certificates"
-        nextTo="/admin/exports"
-        nextLabel="8. Exports & Print Center"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -518,7 +509,13 @@ export default function TopScorersPage() {
                           #{idx + 1}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-[var(--color-sky-950)] tabular-nums">
-                          {s.chestNo || "—"}
+                          <Link
+                            to={`/admin/students?q=${encodeURIComponent(s.chestNo || s.name || "")}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="hover:text-[#7c3aed] hover:underline"
+                          >
+                            {s.chestNo || "—"}
+                          </Link>
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
@@ -536,16 +533,33 @@ export default function TopScorersPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
-                            <span
-                              className="h-2 w-2 rounded-full shrink-0"
-                              style={{
-                                backgroundColor:
-                                  s.teamColor || "var(--color-sky-700)",
-                              }}
-                            />
-                            <span>{s.teamName || "—"}</span>
-                          </span>
+                          {s.teamId ? (
+                            <Link
+                              to={`/admin/teams?teamId=${encodeURIComponent(s.teamId)}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)] hover:text-[#7c3aed] hover:underline"
+                            >
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor:
+                                    s.teamColor || "var(--color-sky-700)",
+                                }}
+                              />
+                              <span>{s.teamName || "—"}</span>
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor:
+                                    s.teamColor || "var(--color-sky-700)",
+                                }}
+                              />
+                              <span>{s.teamName || "—"}</span>
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
                           <span>{s.categoryName || s.zoneType || "General"}</span>
@@ -582,13 +596,14 @@ export default function TopScorersPage() {
                               </p>
                               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                                 {(s.programs || []).map((ev, eIdx) => (
-                                  <div
+                                  <Link
                                     key={`${ev.programCode || ev.programName}-${eIdx}`}
-                                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs"
+                                    to={`/admin/results?q=${encodeURIComponent(ev.programName || "")}`}
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs hover:border-[#7c3aed] transition-colors"
                                   >
                                     <div className="min-w-0">
                                       <p className="truncate font-semibold text-[var(--color-ink)]">
-                                        {ev.programCode ? `${ev.programCode} · ` : ""}
+                                        {ev.programCode ? `${formatProgramNumber(ev.programCode)} · ` : ""}
                                         {ev.programName}
                                       </p>
                                       <p className="text-[11px] text-[var(--color-ink-soft)]">
@@ -607,7 +622,7 @@ export default function TopScorersPage() {
                                         Raw {formatPoints(ev.rawScore)}
                                       </p>
                                     </div>
-                                  </div>
+                                  </Link>
                                 ))}
                               </div>
                             </div>

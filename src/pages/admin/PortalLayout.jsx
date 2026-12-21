@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Award,
+  BookOpen,
   Calendar,
-  ChevronRight,
   ClipboardCheck,
-  Command,
   Download,
   ExternalLink,
   KeyRound,
@@ -17,14 +16,11 @@ import {
   Monitor,
   Moon,
   MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   Search,
   Settings,
   Shield,
   ShieldAlert,
-  Sparkles,
   Sun,
   Trophy,
   UserCheck,
@@ -32,8 +28,6 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import AdminAiAssistant from "../../components/AdminAiAssistant.jsx";
-import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import { LogoStrip } from "../../components/PublicIdentityHeader.jsx";
 import { ActionFeedbackBanner } from "../../components/UiPrimitives.jsx";
 import {
@@ -56,54 +50,45 @@ import {
 import { buildUniversalAdminSearchResults } from "../../lib/meladAdminAnalytics.ts";
 import { setTheme, useTheme } from "../../lib/themeStore.js";
 
-const SIDEBAR_COLLAPSED_KEY = "fms:admin-sidebar-collapsed";
-
 const ROUTE_TITLES = {
-  "/admin": "Dashboard & Control Center",
-  "/admin/teams": "1. Teams & Categories",
-  "/admin/students": "2. Students & Chest Nos",
-  "/admin/programs": "3. Programs & Entries",
-  "/admin/schedule": "4. Stage Schedule",
-  "/admin/announcements": "5. Public Notices",
-  "/admin/judges": "6. Judges Roster & Packets",
-  "/admin/mark-entry": "7. Mark Entry & Queue",
-  "/admin/results": "8. Results & Certificates",
-  "/admin/top-scorers": "Top Scorers & Star/Pen",
-  "/admin/exports": "Exports & Print Center",
-  "/admin/finance": "Finance Ledger",
+  "/admin": "Dashboard Overview",
+  "/admin/teams": "Teams & Categories",
+  "/admin/students": "Students",
+  "/admin/programs": "Programs",
+  "/admin/schedule": "Schedule Management",
+  "/admin/judges": "Judges",
+  "/admin/mark-entry": "Mark Entry",
+  "/admin/results": "Results",
+  "/admin/top-scorers": "Top Scorers",
+  "/admin/exports": "Exports",
+  "/admin/finance": "Finance",
+  "/admin/settings": "Settings",
+  "/admin/announcements": "Notices",
+  "/admin/guide": "How It Works",
+  "/admin/security": "Security Monitor",
   "/admin/access": "Admin Access",
-  "/admin/security": "Security & Attack Monitor",
-  "/admin/settings": "Settings & Logos",
 };
 
 const ICON_BY_ROUTE = {
   "/admin": LayoutDashboard,
-  "/admin/settings": Settings,
   "/admin/teams": Layers,
   "/admin/students": Users,
   "/admin/programs": ClipboardCheck,
   "/admin/schedule": Calendar,
-  "/admin/announcements": Megaphone,
   "/admin/judges": UserCheck,
   "/admin/mark-entry": Award,
-  "/admin/results": Award,
+  "/admin/results": Trophy,
   "/admin/top-scorers": Trophy,
   "/admin/exports": Download,
   "/admin/finance": Wallet,
+  "/admin/settings": Settings,
+  "/admin/announcements": Megaphone,
+  "/admin/guide": BookOpen,
   "/admin/security": ShieldAlert,
   "/admin/access": Shield,
   "/live-display": Monitor,
   "/": ExternalLink,
 };
-
-function readCollapsedPreference() {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 function getBadgeCount(badgeKey, securityBlocked, pendingRequestCount) {
   if (badgeKey === "security") return securityBlocked;
@@ -139,14 +124,11 @@ function PortalLayoutShell() {
     error: dataError,
     clearError: clearDataError,
   } = useAdminFestivalData();
+
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    readCollapsedPreference(),
-  );
-  const [secretPanelOpen, setSecretPanelOpen] = useState(false);
+  const [editionMenuOpen, setEditionMenuOpen] = useState(false);
   const [switchingEdition, setSwitchingEdition] = useState(false);
   const [pendingRequests, setPendingRequests] = useState([]);
-  const [aiOpen, setAiOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [quickJumpQuery, setQuickJumpQuery] = useState("");
   const [quickJumpIndex, setQuickJumpIndex] = useState(0);
@@ -169,6 +151,23 @@ function PortalLayoutShell() {
     setLayoutError("");
   }, [activeFestival]);
 
+  // Prefetch admin workspace chunks smoothly once mounted so route transitions feel instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void import("./OverviewPage.jsx");
+      void import("./TeamsCategoriesPage.jsx");
+      void import("./StudentsPortalPage.jsx");
+      void import("./ProgramsEntriesPage.jsx");
+      void import("./ScheduleStagesPage.jsx");
+      void import("./JudgesAdminPage.jsx");
+      void import("./MarkEntryPage.jsx");
+      void import("./ResultsCertificatesPage.jsx");
+      void import("./TopScorersPage.jsx");
+      void import("./ExportsHubPage.jsx");
+    }, 150);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const pollSecurity = async () => {
@@ -188,16 +187,16 @@ function PortalLayoutShell() {
           });
         }
       } catch {
-        // Ignore transient offline error
+        // Ignore offline/network pause
       }
     };
     pollSecurity();
-    const timer = setInterval(pollSecurity, 45_000);
+    const timer = setInterval(pollSecurity, 60_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [location.pathname]);
+  }, []);
 
   useEffect(() => {
     if (!isPrimarySuperAdmin) {
@@ -223,7 +222,7 @@ function PortalLayoutShell() {
     const pageMatches = filterQuickJumpItems(quickJumpAllItems, quickJumpQuery).map(
       (item) => ({
         id: `nav:${item.to}`,
-        kind: "Page",
+        kind: "Module",
         title: item.label,
         subtitle: item.group,
         to: item.to,
@@ -272,9 +271,6 @@ function PortalLayoutShell() {
         e.preventDefault();
         setQuickJumpQuery("");
         setQuickJumpOpen((prev) => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        setAiOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         if (quickJumpOpen) setQuickJumpOpen(false);
         if (mobileOpen) setMobileOpen(false);
@@ -284,25 +280,8 @@ function PortalLayoutShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen, quickJumpOpen]);
 
-  const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
-
   const navGroups = useMemo(() => {
-    const groupOrder = [
-      "Start Here",
-      "Festival Setup (Steps 1–5)",
-      "Judging & Output (Steps 6–8)",
-      "Management",
-    ];
+    const groupOrder = ["Core", "Competition", "Reports & Tools", "Governance"];
     return groupOrder
       .map((heading) => ({
         heading,
@@ -321,7 +300,7 @@ function PortalLayoutShell() {
       .filter((g) => g.items.length > 0);
   }, [visibleNavItems, securityAlert.totalBlocked, pendingRequests.length]);
 
-  const currentTitle = ROUTE_TITLES[location.pathname] || "Workspace";
+  const currentTitle = ROUTE_TITLES[location.pathname] || "Admin Dashboard";
   const currentEdition =
     FESTIVAL_EDITIONS[activeFestival] || FESTIVAL_EDITIONS.jashne_rabeeh;
 
@@ -371,68 +350,49 @@ function PortalLayoutShell() {
     }
   };
 
-  const renderSidebar = (compact = false) => (
-    <div className="flex h-full flex-col justify-between liquid-glass-sidebar">
-      <div className="overflow-y-auto overflow-x-hidden">
-        <div
-          className={`border-b border-[var(--color-line)] ${
-            compact ? "px-2.5 py-3.5 flex flex-col items-center gap-2" : "px-4 pr-12 lg:pr-4 py-4"
-          }`}
-        >
-          {compact ? (
-            <Link
-              to="/"
-              title={`${settings.instituteName} · ${currentEdition.label}`}
-              className="flex flex-col items-center"
-            >
-              <LogoStrip
-                settings={settings}
-                logos={logos}
-                size="xs"
-                showFallbackEmblem
-                maxLogos={1}
-              />
-            </Link>
-          ) : (
-            <div className="flex items-center gap-3 min-w-0">
-              <LogoStrip
-                settings={settings}
-                logos={logos}
-                size="xs"
-                showFallbackEmblem
-                maxLogos={1}
-              />
-              <div className="min-w-0 flex-1">
-                <Link
-                  to="/"
-                  className="font-display text-sm font-bold text-[var(--color-sky-950)] block truncate hover:text-[var(--color-sky-700)] transition-colors"
-                >
-                  {settings.instituteName}
-                </Link>
-                <p className="mt-0.5 font-mono text-[11px] text-[var(--color-ink-soft)] truncate">
-                  {isPrimarySuperAdmin
-                    ? "Primary Super Admin"
-                    : isSuperAdmin
-                      ? "Super Admin"
-                      : "Admin"}
-                </p>
-              </div>
+  const renderSidebar = () => (
+    <div className="flex h-full flex-col justify-between melad-admin-sidebar">
+      <div className="flex flex-col flex-1 min-h-0">
+        {/* Brand Header (Matches melad-software #0f172a sidebar-brand) */}
+        <div className="h-[72px] px-5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+          <Link to="/" className="flex items-center gap-3 min-w-0 group">
+            <LogoStrip
+              settings={settings}
+              logos={logos}
+              size="xs"
+              showFallbackEmblem
+              maxLogos={1}
+            />
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-extrabold text-white truncate group-hover:text-violet-300 transition-colors">
+                {settings.instituteName || "Admin Portal"}
+              </p>
+              <p className="text-[11px] font-medium text-slate-400 truncate">
+                {currentEdition.label}
+              </p>
             </div>
-          )}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close sidebar menu"
+            className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
+        {/* Navigation Links (Official melad-software grouped dark list) */}
         <nav
-          aria-label="Workspace navigation"
-          className={compact ? "px-2 py-3 space-y-4" : "px-3 py-4 space-y-5"}
+          aria-label="Admin workspace navigation"
+          className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
         >
           {navGroups.map((group) => (
             <div key={group.heading}>
-              {!compact && (
-                <p className="px-3 text-[11px] font-semibold tracking-wide text-[var(--color-ink-soft)]">
-                  {group.heading}
-                </p>
-              )}
-              <div className={compact ? "space-y-1" : "mt-1.5 space-y-0.5"}>
+              <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {group.heading}
+              </p>
+              <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -440,35 +400,19 @@ function PortalLayoutShell() {
                       key={item.to}
                       to={item.to}
                       end={item.end}
-                      title={item.label}
-                      aria-label={item.label}
                       onClick={() => setMobileOpen(false)}
                       className={({ isActive }) =>
-                        `relative flex items-center ${
-                          compact ? "justify-center px-0 py-2.5" : "gap-2.5 px-3 py-2"
-                        } rounded-xl min-h-[38px] text-[13px] font-medium transition-all whitespace-nowrap shrink-0 ${
-                          isActive
-                            ? "liquid-glass-pill-active font-semibold"
-                            : "text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]/75"
+                        `melad-admin-nav-item gap-2.5 px-3 min-h-[40px] whitespace-nowrap ${
+                          isActive ? "active" : ""
                         }`
                       }
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      {!compact && (
-                        <>
-                          <span className="truncate flex-1">{item.label}</span>
-                          {item.badge > 0 && (
-                            <span className="font-mono text-xs font-bold tabular-nums text-amber-500">
-                              {item.badge}
-                            </span>
-                          )}
-                        </>
-                      )}
-                      {compact && item.badge > 0 && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-amber-500"
-                        />
+                      <Icon className="h-[18px] w-[18px] shrink-0" />
+                      <span className="truncate flex-1">{item.label}</span>
+                      {item.badge > 0 && (
+                        <span className="rounded-full bg-rose-500 px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                          {item.badge}
+                        </span>
                       )}
                     </NavLink>
                   );
@@ -479,29 +423,26 @@ function PortalLayoutShell() {
         </nav>
       </div>
 
-      <div className="border-t border-[var(--color-line)] divide-y divide-[var(--color-line)]">
-        {/* Switch Active Festival (Strictly Primary Super Admin Only) */}
-        {isPrimarySuperAdmin && !compact && (
-          <div className="px-4 py-3">
+      {/* Sidebar Bottom Desk & Edition Control */}
+      <div className="border-t border-white/10 bg-slate-950/40 shrink-0">
+        {isPrimarySuperAdmin && (
+          <div className="px-4 py-3 border-b border-white/10">
             <button
               type="button"
-              onClick={() => setSecretPanelOpen((prev) => !prev)}
-              className="flex w-full items-center justify-between text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-sky-900)]"
+              onClick={() => setEditionMenuOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between text-xs font-semibold text-slate-300 hover:text-white"
             >
               <span className="inline-flex items-center gap-1.5">
-                <KeyRound className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                <span>Active Festival</span>
+                <KeyRound className="h-3.5 w-3.5 text-violet-400" />
+                <span>Edition</span>
               </span>
-              <span className="font-mono text-[11px] text-[var(--color-sky-700)]">
-                {secretPanelOpen ? "Hide" : currentEdition.label}
+              <span className="font-mono text-[11px] text-violet-300">
+                {editionMenuOpen ? "Close" : currentEdition.label}
               </span>
             </button>
 
-            {secretPanelOpen && (
-              <div className="mt-3 space-y-2">
-                <p className="text-[11px] leading-snug text-[var(--color-ink-soft)]">
-                  Switch which festival the admin panel and public site show. Each festival keeps completely separate data.
-                </p>
+            {editionMenuOpen && (
+              <div className="mt-2.5 space-y-2">
                 <div className="grid grid-cols-2 gap-1.5">
                   {Object.values(FESTIVAL_EDITIONS).map((ed) => {
                     const selected = activeFestival === ed.id;
@@ -511,10 +452,10 @@ function PortalLayoutShell() {
                         type="button"
                         disabled={switchingEdition}
                         onClick={() => handleSwitchEdition(ed.id)}
-                        className={`rounded-lg px-2.5 py-2 min-h-[34px] text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                           selected
-                            ? "liquid-glass-pill-active"
-                            : "liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-sky-700)]"
+                            ? "bg-violet-600 text-white"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                         }`}
                       >
                         {ed.label}
@@ -523,9 +464,9 @@ function PortalLayoutShell() {
                   })}
                 </div>
                 {switchingEdition && (
-                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--color-sky-700)]">
+                  <p className="flex items-center gap-1.5 text-[11px] text-violet-300">
                     <RefreshCw className="h-3 w-3 animate-spin" />
-                    <span>Switching festival edition...</span>
+                    <span>Switching edition...</span>
                   </p>
                 )}
               </div>
@@ -533,214 +474,141 @@ function PortalLayoutShell() {
           </div>
         )}
 
-        {/* Public Shortcuts + Account */}
-        <div className={compact ? "px-2 py-3 space-y-2" : "px-4 py-3 space-y-3"}>
-          {compact ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <Link
-                to="/"
-                title="Open Public Hub"
-                aria-label="Open Public Hub"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-sky-700)]"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </Link>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title={`Sign Out (${user?.email || "Admin"})`}
-                aria-label="Sign Out"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg liquid-glass-input text-[var(--color-ink)] hover:border-[var(--color-rose-500)] hover:text-[var(--color-rose-700)]"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <Link
-                  to="/"
-                  className="inline-flex items-center gap-1 font-medium text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Public</span>
-                </Link>
-                <Link
-                  to="/live-display"
-                  className="inline-flex items-center gap-1 font-medium text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)]"
-                >
-                  <Monitor className="h-3.5 w-3.5" />
-                  <span>Live Screen</span>
-                </Link>
-                <Link
-                  to="/announcements"
-                  className="inline-flex items-center gap-1 font-medium text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)]"
-                >
-                  <Megaphone className="h-3.5 w-3.5" />
-                  <span>Notices</span>
-                </Link>
-              </div>
+        <div className="px-4 py-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 font-medium text-slate-400 hover:text-white"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Public Portal</span>
+            </Link>
+            <Link
+              to="/live-display"
+              className="inline-flex items-center gap-1 font-medium text-slate-400 hover:text-white"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              <span>Live Screen</span>
+            </Link>
+          </div>
 
-              <div className="pt-1">
-                <p className="truncate text-xs font-semibold text-[var(--color-ink)]">
-                  {user?.displayName || (isSuperAdmin ? "Super Administrator" : "Festival Admin")}
-                </p>
-                <p className="truncate font-mono text-[11px] text-[var(--color-ink-soft)]">
-                  {user?.email}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg liquid-glass-input px-3 py-2 min-h-[38px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-rose-500)] hover:text-[var(--color-rose-700)] whitespace-nowrap"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            </>
-          )}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-white">
+                {user?.displayName || (isSuperAdmin ? "Super Admin" : "Admin")}
+              </p>
+              <p className="truncate font-mono text-[10px] text-slate-400">
+                {user?.email}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/15 px-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500 hover:text-white transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Exit</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex text-[var(--color-ink)] overflow-x-clip">
-      {/* Persistent Desktop Sidebar (Collapsible Rail) */}
-      <aside
-        className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200 ease-out ${
-          sidebarCollapsed ? "w-[74px]" : "w-[264px]"
-        }`}
-      >
-        {renderSidebar(sidebarCollapsed)}
+    <div className="melad-admin-shell min-h-screen flex overflow-x-clip">
+      {/* Persistent Desktop Sidebar — Always open on desktop (260px) */}
+      <aside className="hidden md:block w-[260px] shrink-0 sticky top-0 h-screen">
+        {renderSidebar()}
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Sidebar Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           <div
             className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative z-10 w-[264px] max-w-[85vw] h-full shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation menu"
-              className="absolute right-2.5 top-2.5 z-20 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            {renderSidebar(false)}
+          <div className="relative z-10 w-[268px] max-w-[86vw] h-full shadow-2xl">
+            {renderSidebar()}
           </div>
         </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 liquid-glass-topbar px-4 sm:px-6">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Clean White SaaS Topbar (Matches melad-software .topbar) */}
+        <header className="melad-admin-topbar sticky top-0 z-20 flex h-[64px] items-center justify-between gap-4 px-4 sm:px-7">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)] lg:hidden shrink-0"
+              aria-label="Open menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 md:hidden shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <button
-              type="button"
-              onClick={toggleSidebarCollapsed}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar for more table space"}
-              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] shrink-0 transition-colors"
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
-
-            <div className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="hidden md:inline text-[var(--color-ink-soft)] truncate">
-                {settings.festivalTitle}
-              </span>
-              <ChevronRight className="hidden md:inline h-3.5 w-3.5 text-[var(--color-ink-soft)] shrink-0" />
-              <h1 className="font-semibold text-[var(--color-ink)] truncate">
-                {currentTitle}
-              </h1>
-              <span className="hidden xl:inline font-mono text-[11px] font-semibold text-[var(--color-sky-700)] ml-1 whitespace-nowrap shrink-0">
-                · {currentEdition.label}
-              </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-lg sm:text-xl font-extrabold text-[var(--color-ink)] truncate">
+                  {currentTitle}
+                </h1>
+                <span className="hidden sm:inline-flex items-center rounded-md bg-violet-50 dark:bg-violet-500/15 border border-violet-200 dark:border-violet-500/30 px-2 py-0.5 font-mono text-[11px] font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0">
+                  {currentEdition.label}
+                </span>
+              </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isPrimarySuperAdmin && pendingRequests.length > 0 && (
+              <Link
+                to="/admin/access"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-500/15 dark:border-amber-500/35 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span>{pendingRequests.length} Pending</span>
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={() => {
                 setQuickJumpQuery("");
                 setQuickJumpOpen(true);
               }}
-              aria-label="Universal Search & Quick Jump"
-              title="Search programs, students, teams, or pages (⌘K)"
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              aria-label="Search workspace"
+              title="Search programs, students, teams (⌘K)"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 min-h-[36px] text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-violet-400 transition-colors whitespace-nowrap"
             >
-              <Command className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="kbd-chip hidden md:inline">⌘K</kbd>
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <span className="hidden sm:inline">Search...</span>
+              <kbd className="hidden md:inline rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                ⌘K
+              </kbd>
             </button>
 
             <button
               type="button"
-              onClick={() => setAiOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              aria-label={theme === "dark" ? "Switch to Light theme" : "Switch to Dark theme"}
+              title={theme === "dark" ? "Light mode" : "Dark mode"}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-violet-400 transition-colors"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-              <span className="hidden sm:inline">Gemini AI</span>
-              <kbd className="kbd-chip hidden md:inline">⌘J</kbd>
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
             </button>
-
-            <div
-              role="group"
-              aria-label="Display mode"
-              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input p-0.5 shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                aria-pressed={theme !== "dark"}
-                aria-label="Switch to Light mode"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                  theme !== "dark"
-                    ? "liquid-glass-pill-active"
-                    : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <Sun className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Light</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                aria-pressed={theme === "dark"}
-                aria-label="Switch to Dark mode"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                  theme === "dark"
-                    ? "liquid-glass-pill-active"
-                    : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <Moon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Dark</span>
-              </button>
-            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 pb-24 sm:p-6 lg:pb-6 max-w-[1380px] w-full mx-auto space-y-5">
+        {/* Workspace Container */}
+        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-8 max-w-[1440px] w-full mx-auto space-y-5">
           <ActionFeedbackBanner
             error={layoutError || dataError}
             onDismissError={() => {
@@ -748,68 +616,14 @@ function PortalLayoutShell() {
               clearDataError();
             }}
           />
-          {securityAlert.totalBlocked > 0 &&
-            location.pathname !== "/admin/security" && (
-              <LiquidGlassPanel className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-amber-500/35">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0" />
-                  <span>
-                    <strong className="font-semibold text-[var(--color-sky-950)]">
-                      {securityAlert.totalBlocked} website security{" "}
-                      {securityAlert.totalBlocked === 1 ? "event" : "events"} blocked
-                    </strong>{" "}
-                    by the application firewall
-                    {securityAlert.recentHighCount > 0
-                      ? ` (${securityAlert.recentHighCount} high-severity probe/payload blocks)`
-                      : ""}
-                    .
-                  </span>
-                </div>
-                <Link
-                  to="/admin/security"
-                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[36px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
-                >
-                  Inspect Attack Log
-                </Link>
-              </LiquidGlassPanel>
-            )}
-          {isPrimarySuperAdmin &&
-            pendingRequests.length > 0 &&
-            location.pathname !== "/admin/access" && (
-              <LiquidGlassPanel className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <Shield className="h-4 w-4 text-amber-500 shrink-0" />
-                  <span>
-                    <strong className="font-semibold text-[var(--color-sky-950)]">
-                      {pendingRequests.length} pending admin access{" "}
-                      {pendingRequests.length === 1 ? "request" : "requests"}
-                    </strong>{" "}
-                    from{" "}
-                    <span className="font-mono">{pendingRequests[0].email}</span>
-                    {pendingRequests.length > 1
-                      ? ` and ${pendingRequests.length - 1} more`
-                      : ""}
-                    .
-                  </span>
-                </div>
-                <Link
-                  to="/admin/access"
-                  className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-2 min-h-[36px] text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
-                >
-                  Review &amp; Decide
-                </Link>
-              </LiquidGlassPanel>
-            )}
-          <div key={location.pathname} className="liquid-page-enter-fade">
-            <Outlet />
-          </div>
+          <Outlet />
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Nav Bar */}
       <nav
-        aria-label="Mobile quick workspace bar"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 liquid-glass-topbar border-t border-[var(--color-line)] px-1.5 py-1.5 flex items-center justify-around gap-1"
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 melad-admin-topbar border-t px-1.5 py-1 flex items-center justify-around gap-1"
       >
         {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
           const Icon = ICON_BY_ROUTE[item.to] || LayoutDashboard;
@@ -819,10 +633,10 @@ function PortalLayoutShell() {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center rounded-xl px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold transition-colors ${
+                `flex flex-col items-center justify-center rounded-lg px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold transition-colors ${
                   isActive
-                    ? "liquid-glass-pill-active"
-                    : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                    ? "bg-violet-600 text-white"
+                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 }`
               }
             >
@@ -834,41 +648,41 @@ function PortalLayoutShell() {
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          aria-label="More workspace screens"
-          className="flex flex-col items-center justify-center rounded-xl px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+          aria-label="More workspace modules"
+          className="flex flex-col items-center justify-center rounded-lg px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400"
         >
           <MoreHorizontal className="h-4 w-4 mb-0.5 shrink-0" />
           <span>More</span>
         </button>
       </nav>
 
-      {/* Universal Admin Search & Quick Jump (⌘K) */}
+      {/* Quick Search Dialog (⌘K) */}
       {quickJumpOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Universal Search & Workspace Jump"
+          aria-label="Search Programs, Students, Teams or Pages"
           onClick={(e) => {
             if (e.target === e.currentTarget) setQuickJumpOpen(false);
           }}
           className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 p-4 pt-16 sm:pt-24 overflow-y-auto"
         >
-          <div className="liquid-glass animate-surface-in w-full max-w-xl rounded-2xl overflow-hidden text-[var(--color-ink)] shadow-2xl">
+          <div className="liquid-glass w-full max-w-xl rounded-xl overflow-hidden text-[var(--color-ink)] shadow-2xl">
             <div className="flex items-center gap-2.5 border-b border-[var(--color-line)] px-4 py-3">
-              <Search className="h-4 w-4 text-[var(--color-sky-700)] shrink-0" />
+              <Search className="h-4 w-4 text-violet-600 shrink-0" />
               <input
                 ref={quickJumpInputRef}
                 type="text"
                 value={quickJumpQuery}
                 onChange={(e) => setQuickJumpQuery(e.target.value)}
                 onKeyDown={handleQuickJumpKeyDown}
-                placeholder="Search any program, chest no, student, team, result, or page..."
+                placeholder="Search #101 program, chest no, student, team, or module..."
                 className="w-full bg-transparent text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-soft)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setQuickJumpOpen(false)}
-                aria-label="Close Universal Search"
+                aria-label="Close Search"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
               >
                 <X className="h-4 w-4" />
@@ -878,7 +692,7 @@ function PortalLayoutShell() {
             <div className="max-h-96 overflow-y-auto p-2 space-y-1">
               {quickJumpUnifiedList.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-[var(--color-ink-soft)]">
-                  No program, student, team, or page matches "{quickJumpQuery}".
+                  No matching program, student, team, or module for "{quickJumpQuery}".
                 </p>
               ) : (
                 quickJumpUnifiedList.map((item, idx) => {
@@ -893,10 +707,10 @@ function PortalLayoutShell() {
                     <div
                       key={item.id}
                       onMouseEnter={() => setQuickJumpIndex(idx)}
-                      className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors ${
+                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
                         active
-                          ? "liquid-glass-pill-active font-semibold"
-                          : "hover:bg-[var(--color-surface-muted)]/70"
+                          ? "bg-violet-600 text-white font-semibold"
+                          : "hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
                       <button
@@ -909,7 +723,7 @@ function PortalLayoutShell() {
                           <p className="truncate font-semibold">{item.title}</p>
                           <p
                             className={`truncate text-[11px] ${
-                              active ? "opacity-85" : "text-[var(--color-ink-soft)]"
+                              active ? "text-violet-100" : "text-[var(--color-ink-soft)]"
                             }`}
                           >
                             {item.subtitle}
@@ -924,10 +738,10 @@ function PortalLayoutShell() {
                             onClick={() =>
                               handleQuickJumpSelect(item, item.secondaryTo)
                             }
-                            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                            className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
                               active
-                                ? "bg-white/20 hover:bg-white/30"
-                                : "liquid-glass-input hover:border-[var(--color-sky-700)]"
+                                ? "bg-white/20 hover:bg-white/30 text-white"
+                                : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                             }`}
                           >
                             {item.secondaryLabel} →
@@ -940,7 +754,7 @@ function PortalLayoutShell() {
                         )}
                         <span
                           className={`text-[10px] font-mono ${
-                            active ? "opacity-85" : "text-[var(--color-ink-soft)]"
+                            active ? "text-violet-100" : "text-[var(--color-ink-soft)]"
                           }`}
                         >
                           {item.kind}
@@ -951,21 +765,9 @@ function PortalLayoutShell() {
                 })
               )}
             </div>
-
-            <div className="border-t border-[var(--color-line)] px-4 py-2 flex items-center justify-between text-[11px] text-[var(--color-ink-soft)]">
-              <span>Search programs, #chestNo, students, or pages · ↑↓ Enter</span>
-              <span className="font-mono">Esc to close</span>
-            </div>
           </div>
         </div>
       )}
-
-      <AdminAiAssistant
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        activeFestival={activeFestival}
-        festivalTitle={settings.festivalTitle}
-      />
     </div>
   );
 }

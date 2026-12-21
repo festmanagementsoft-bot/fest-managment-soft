@@ -9,7 +9,6 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -209,15 +208,6 @@ export default function CommitteeAccessPage() {
           </p>
         </LiquidGlassPanel>
       )}
-
-      <AdminPageGuide
-        stepLabel="Management · Team & Committee Admin Access"
-        summary="Allow committee members to request access with a verified Google account. All requests route to the website Admin Panel and Primary Super Admin email."
-        tips={[
-          "Applicants visit /authorized-by-me/pages/admin and sign in strictly with Google to submit an automatic access request.",
-          "Only the Primary Super Admin can approve, add, promote, or remove admins; no new Super Admin can remove the Primary Super Admin.",
-        ]}
-      />
 
       <ActionFeedbackBanner
         status={statusMsg}

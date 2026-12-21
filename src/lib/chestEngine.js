@@ -271,3 +271,113 @@ export function getZoneOrderIndex(zoneType = "", zonesList = ZONE_TYPES) {
   const idx = activeZones.indexOf(zoneType);
   return idx === -1 ? 99 : idx;
 }
+
+/**
+ * Automatically detects whether a student's chest number needs to be assigned or
+ * moved to a new zone series when their category/zone is selected or changed.
+ */
+export function resolveChestNumberOnZoneChange({
+  nextCategoryId,
+  previousCategoryId = "",
+  currentChestNo = "",
+  studentId = "",
+  students = [],
+  categories = [],
+  zonesList = null,
+}) {
+  const cleanCurrent = String(currentChestNo || "").trim();
+  if (!nextCategoryId) {
+    return { chestNo: cleanCurrent, changed: false, seriesBase: 100 };
+  }
+
+  const nextBase = getCategorySeriesBase(nextCategoryId, categories, zonesList);
+  const prevBase = previousCategoryId
+    ? getCategorySeriesBase(previousCategoryId, categories, zonesList)
+    : null;
+
+  const numericCurrent = parseInt(cleanCurrent.replace(/\D/g, ""), 10);
+  const matchesTargetSeries =
+    !Number.isNaN(numericCurrent) &&
+    numericCurrent >= nextBase &&
+    numericCurrent < nextBase + 100;
+  const zoneChanged =
+    Boolean(previousCategoryId) &&
+    previousCategoryId !== nextCategoryId &&
+    prevBase !== nextBase;
+
+  const duplicateConflict =
+    Boolean(cleanCurrent) &&
+    students.some(
+      (s) =>
+        s.id !== studentId &&
+        String(s.chestNo || "").trim() === cleanCurrent,
+    );
+
+  if (!cleanCurrent || zoneChanged || !matchesTargetSeries || duplicateConflict) {
+    const nextChest = computeAlignedChestNumber({
+      categoryId: nextCategoryId,
+      students,
+      categories,
+      excludeStudentId: studentId,
+      zonesList,
+    });
+    return {
+      chestNo: nextChest,
+      changed: nextChest !== cleanCurrent,
+      seriesBase: nextBase,
+    };
+  }
+
+  return {
+    chestNo: cleanCurrent,
+    changed: false,
+    seriesBase: nextBase,
+  };
+}
+
+/**
+ * Plans sequential zone-aligned chest number updates when a batch of students
+ * is moved to a new zone/category.
+ */
+export function buildBatchZoneChestUpdates({
+  studentIds = [],
+  nextCategoryId = "",
+  students = [],
+  categories = [],
+  zonesList = null,
+}) {
+  const idSet = new Set(studentIds.filter(Boolean));
+  if (!nextCategoryId || idSet.size === 0) {
+    return new Map();
+  }
+
+  const remainingStudents = students.filter((s) => !idSet.has(s.id));
+  const movedStudents = sortStudentsZoneClassOrder(
+    students
+      .filter((s) => idSet.has(s.id))
+      .map((s) => ({ ...s, categoryId: nextCategoryId })),
+    categories,
+    zonesList || ZONE_TYPES,
+  );
+
+  const workingPool = [...remainingStudents];
+  const assignments = new Map();
+
+  for (const stu of movedStudents) {
+    const nextChest = computeAlignedChestNumber({
+      categoryId: nextCategoryId,
+      students: workingPool,
+      categories,
+      excludeStudentId: stu.id,
+      zonesList,
+    });
+    assignments.set(stu.id, nextChest);
+    workingPool.push({
+      ...stu,
+      categoryId: nextCategoryId,
+      chestNo: nextChest,
+    });
+  }
+
+  return assignments;
+}

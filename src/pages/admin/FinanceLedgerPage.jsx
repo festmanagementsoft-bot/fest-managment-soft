@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, Pencil, Plus, Trash2, Wallet } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -195,15 +194,6 @@ export default function FinanceLedgerPage() {
           </button>
         </div>
       </div>
-
-      <AdminPageGuide
-        stepLabel="Management · Festival Finance Ledger"
-        summary="Private income and expense tracker for committee treasurers (never shown on the public website)."
-        tips={[
-          "Choose Income (sponsorships, donations) or Expense (stage, prizes, food) and enter the amount.",
-          "Tap Finance Statement PDF or Export Excel anytime for an instant committee balance sheet.",
-        ]}
-      />
 
       <ActionFeedbackBanner
         status={statusMsg}

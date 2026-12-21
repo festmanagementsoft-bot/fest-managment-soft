@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   CheckCircle2,
   ChevronDown,
@@ -21,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import IdCardsPreviewModal from "../../components/IdCardsPreviewModal.jsx";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
@@ -38,14 +38,17 @@ import {
   bulkUpdateStudentsGroup,
   computeAlignedChestNumber,
   deleteStudent,
+  formatProgramNumber,
   getCategorySeriesBase,
   reorderStudentInGroup,
+  resolveChestNumberOnZoneChange,
   saveStudent,
   sortStudentsZoneClassOrder,
   syncAllStudentReferencesAcrossFestival,
 } from "../../lib/festivalService.js";
 import {
   buildStudentParticipationIndex,
+  computeStudentRegisteredPrograms,
   parseBulkStudentsPaste,
 } from "../../lib/meladAdminAnalytics.ts";
 import {
@@ -90,7 +93,7 @@ export default function StudentsPortalPage() {
   const [editing, setEditing] = useState(false);
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
   const [teamFilter, setTeamFilter] = useState(() => searchParams.get("teamId") || "all");
-  const [catFilter, setCatFilter] = useState("all");
+  const [catFilter, setCatFilter] = useState(() => searchParams.get("categoryId") || "all");
   const [classFilter, setClassFilter] = useState("all");
   const [genderFilter, setGenderFilter] = useState("all");
   const [exportTeamId, setExportTeamId] = useState("all");
@@ -119,20 +122,26 @@ export default function StudentsPortalPage() {
   const [pasteGender, setPasteGender] = useState("Boys");
   const [pasteText, setPasteText] = useState("");
   const [pasteBusy, setPasteBusy] = useState(false);
+  const [zoneAutoHint, setZoneAutoHint] = useState("");
+  const [programsModalStudent, setProgramsModalStudent] = useState(null);
 
   useEffect(() => {
     const q = searchParams.get("q");
     const tid = searchParams.get("teamId");
-    if (q) setSearchQuery(q);
+    const cid = searchParams.get("categoryId");
+    if (q !== null) setSearchQuery(q);
     if (tid) setTeamFilter(tid);
+    if (cid) setCatFilter(cid);
   }, [searchParams]);
 
   useEffect(() => {
     setForm(EMPTY_STUDENT);
     setEditing(false);
+    setZoneAutoHint("");
+    setProgramsModalStudent(null);
     setSearchQuery(searchParams.get("q") || "");
     setTeamFilter(searchParams.get("teamId") || "all");
-    setCatFilter("all");
+    setCatFilter(searchParams.get("categoryId") || "all");
     setClassFilter("all");
     setGenderFilter("all");
     setExportTeamId("all");
@@ -152,6 +161,40 @@ export default function StudentsPortalPage() {
     setStatusMsg("");
     setErrorMsg("");
   }, [activeFestival, searchParams]);
+
+  // Automatically initialize default Team, Zone & sequential Chest No for fast registration
+  useEffect(() => {
+    if (editing || categories.length === 0) return;
+    setForm((prev) => {
+      const nextTeamId = prev.teamId || teams[0]?.id || "";
+      const nextCategoryId = prev.categoryId || categories[0]?.id || "";
+      const needsChest = !prev.chestNo.trim() && Boolean(nextCategoryId);
+      if (
+        nextTeamId === prev.teamId &&
+        nextCategoryId === prev.categoryId &&
+        !needsChest
+      ) {
+        return prev;
+      }
+      const resolved = needsChest
+        ? resolveChestNumberOnZoneChange({
+            nextCategoryId,
+            previousCategoryId: prev.categoryId,
+            currentChestNo: prev.chestNo,
+            studentId: "",
+            students,
+            categories,
+            zonesList,
+          })
+        : { chestNo: prev.chestNo };
+      return {
+        ...prev,
+        teamId: nextTeamId,
+        categoryId: nextCategoryId,
+        chestNo: resolved.chestNo || prev.chestNo,
+      };
+    });
+  }, [editing, teams, categories, students, zonesList]);
 
   const seriesSummary = useMemo(
     () => zonesList.map((z, i) => `${z}: ${(i + 1) * 100}s`).join(" · "),
@@ -265,20 +308,32 @@ export default function StudentsPortalPage() {
     zonesList,
   ]);
 
-  const generateNextChestNo = () => {
-    const targetCategoryId = form.categoryId || categories[0]?.id || "";
-    const suggested = computeAlignedChestNumber({
-      categoryId: targetCategoryId,
+  const handleZoneCategoryChange = (nextCategoryId) => {
+    if (!nextCategoryId) {
+      setZoneAutoHint("");
+      setForm((prev) => ({ ...prev, categoryId: "" }));
+      return;
+    }
+    const resolution = resolveChestNumberOnZoneChange({
+      nextCategoryId,
+      previousCategoryId: form.categoryId,
+      currentChestNo: form.chestNo,
+      studentId: editing ? form.id : "",
       students,
       categories,
-      excludeStudentId: editing ? form.id : "",
       zonesList,
     });
+    const zoneLabel = catsMap.get(nextCategoryId)?.name || "selected zone";
     setForm((prev) => ({
       ...prev,
-      categoryId: prev.categoryId || targetCategoryId,
-      chestNo: suggested,
+      categoryId: nextCategoryId,
+      chestNo: resolution.chestNo,
     }));
+    setZoneAutoHint(
+      resolution.changed
+        ? `Zone changed → Chest No auto-assigned to ${resolution.chestNo} (${zoneLabel})`
+        : "",
+    );
   };
 
   const handleReorderStudent = async (studentId, direction) => {
@@ -310,18 +365,61 @@ export default function StudentsPortalPage() {
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const payload =
-        isPrathibothsava && form.gender === "Girls"
-          ? { ...form, gender: "Boys" }
-          : form;
-      await saveStudent(activeFestival, form.id, payload, !editing);
-      setForm(EMPTY_STUDENT);
-      setEditing(false);
-      setStatusMsg(
-        editing
-          ? "Student updated (and synced to program entries)."
-          : "Student record saved.",
+      const resolvedChest = form.chestNo.trim()
+        ? form.chestNo.trim()
+        : resolveChestNumberOnZoneChange({
+            nextCategoryId: form.categoryId,
+            previousCategoryId: "",
+            currentChestNo: "",
+            studentId: editing ? form.id : "",
+            students,
+            categories,
+            zonesList,
+          }).chestNo;
+      const payload = {
+        ...form,
+        chestNo: resolvedChest,
+        gender:
+          isPrathibothsava && form.gender === "Girls" ? "Boys" : form.gender,
+      };
+      const savedId = await saveStudent(
+        activeFestival,
+        form.id,
+        payload,
+        !editing,
       );
+      setZoneAutoHint("");
+      if (editing) {
+        setForm({
+          ...EMPTY_STUDENT,
+          teamId: teams[0]?.id || "",
+          categoryId: categories[0]?.id || "",
+        });
+        setEditing(false);
+        setStatusMsg("Student updated (and synced to program entries).");
+      } else {
+        const nextPool = [
+          ...students,
+          { id: savedId || "new_stu", categoryId: payload.categoryId, chestNo: resolvedChest },
+        ];
+        const nextChest = payload.categoryId
+          ? computeAlignedChestNumber({
+              categoryId: payload.categoryId,
+              students: nextPool,
+              categories,
+              zonesList,
+            })
+          : "";
+        setForm({
+          ...EMPTY_STUDENT,
+          teamId: payload.teamId,
+          categoryId: payload.categoryId,
+          className: payload.className,
+          gender: payload.gender,
+          chestNo: nextChest,
+        });
+        setStatusMsg("Student record saved.");
+      }
     } catch (err) {
       setErrorMsg(err?.message || "Could not save student record.");
     }
@@ -421,10 +519,13 @@ export default function StudentsPortalPage() {
         categoryId: batchCategoryId,
       });
       setSelectedIds([]);
+      const hadZoneChange = Boolean(batchCategoryId);
       setBatchTeamId("");
       setBatchCategoryId("");
       setStatusMsg(
-        `Updated Team/Zone for ${updated} student${updated === 1 ? "" : "s"}.`,
+        hadZoneChange
+          ? `Moved ${updated} student${updated === 1 ? "" : "s"} to new Zone, auto-assigned Chest Nos, and synced entries.`
+          : `Updated Team for ${updated} student${updated === 1 ? "" : "s"}.`,
       );
     } catch (err) {
       setErrorMsg(err?.message || "Failed to batch update selected students.");
@@ -470,6 +571,7 @@ export default function StudentsPortalPage() {
       const defaultCatId = categories[0]?.id || "";
 
       const mapped = [];
+      const workingPool = [...students];
       let skipped = 0;
 
       rows.forEach((r, idx) => {
@@ -509,9 +611,23 @@ export default function StudentsPortalPage() {
           : ["Boys", "Girls", "Other"].includes(rawGender)
             ? rawGender
             : "Boys";
+        const rawChest = String(r.ChestNo || r.chestNo || "").trim();
+        const resolvedChest =
+          rawChest ||
+          computeAlignedChestNumber({
+            categoryId: targetCatId,
+            students: workingPool,
+            categories,
+            zonesList,
+          });
+        workingPool.push({
+          id: `imp_${idx}`,
+          categoryId: targetCatId,
+          chestNo: resolvedChest,
+        });
         mapped.push({
           name: cleanName,
-          chestNo: String(r.ChestNo || r.chestNo || 101 + idx).trim(),
+          chestNo: resolvedChest,
           teamId: targetTeamId,
           categoryId: targetCatId,
           className: `Class ${classNum}`,
@@ -585,20 +701,6 @@ export default function StudentsPortalPage() {
           Enroll participants, batch-paste lists, align Zone &amp; Class chest numbers ({seriesSummaryCompact}), and print ID cards.
         </p>
       </div>
-
-      <AdminPageGuide
-        stepLabel="Step 2 · Students & Chest Numbers"
-        summary={`Register Class 1–12 students, Quick Paste lists, or import Excel (${seriesSummaryCompact}).`}
-        tips={[
-          "Use Quick Paste Enroll to batch-register a list of names with automatic duplicate checking and Zone chest numbers.",
-          "Tap Align All Chest Nos anytime to renumber students cleanly inside their Zone series (100s, 200s, 300s...) ordered by Class 1–12.",
-          "Editing a student's name or chest number automatically updates linked entries in Programs & Results.",
-        ]}
-        prevTo="/admin/teams"
-        prevLabel="1. Teams"
-        nextTo="/admin/programs"
-        nextLabel="3. Programs & Entries"
-      />
 
       {/* Compact Action + KPI Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1030,23 +1132,28 @@ export default function StudentsPortalPage() {
               <label className="text-xs font-semibold text-[var(--color-ink-soft)]">
                 Chest No · <span className="font-mono">{selectedSeriesBase}s Series</span>
               </label>
-              <button
-                type="button"
-                onClick={generateNextChestNo}
-                className="text-[11px] font-semibold text-[var(--color-sky-700)] hover:underline whitespace-nowrap shrink-0"
-              >
-                Auto-assign
-              </button>
+              <span className="text-[10px] font-mono text-[var(--color-sky-700)]">
+                Auto by Zone
+              </span>
             </div>
             <input
               required
               value={form.chestNo}
-              onChange={(e) => setForm({ ...form, chestNo: e.target.value })}
+              onChange={(e) => {
+                setZoneAutoHint("");
+                setForm({ ...form, chestNo: e.target.value });
+              }}
               placeholder={`e.g. ${selectedSeriesBase + 1}`}
               className="mt-1 w-full rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums"
             />
             <p className="mt-1 text-[10px] text-[var(--color-ink-soft)]">
-              {seriesSummary}
+              {zoneAutoHint ? (
+                <span className="font-semibold text-[var(--color-sky-700)]">
+                  {zoneAutoHint}
+                </span>
+              ) : (
+                seriesSummary
+              )}
             </p>
           </div>
 
@@ -1076,9 +1183,7 @@ export default function StudentsPortalPage() {
               <select
                 required
                 value={form.categoryId}
-                onChange={(e) =>
-                  setForm({ ...form, categoryId: e.target.value })
-                }
+                onChange={(e) => handleZoneCategoryChange(e.target.value)}
                 className="mt-1 w-full rounded-lg liquid-glass-input px-2.5 py-2 min-h-[40px] text-xs font-medium"
               >
                 <option value="">Select Zone</option>
@@ -1147,7 +1252,12 @@ export default function StudentsPortalPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setForm(EMPTY_STUDENT);
+                  setZoneAutoHint("");
+                  setForm({
+                    ...EMPTY_STUDENT,
+                    teamId: teams[0]?.id || "",
+                    categoryId: categories[0]?.id || "",
+                  });
                   setEditing(false);
                 }}
                 className="rounded-lg liquid-glass-input px-3 py-2 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0"
@@ -1399,16 +1509,44 @@ export default function StudentsPortalPage() {
                         </td>
                         <td className="px-4 py-2.5 font-medium">{s.name}</td>
                         <td className="px-4 py-2.5 text-xs text-[var(--color-ink-soft)]">
-                          {teamsMap.get(s.teamId)?.name || "—"}
+                          {s.teamId ? (
+                            <Link
+                              to={`/admin/teams?teamId=${encodeURIComponent(s.teamId)}`}
+                              className="font-medium hover:text-[var(--color-sky-700)] hover:underline"
+                            >
+                              {teamsMap.get(s.teamId)?.name || "—"}
+                            </Link>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-xs text-[var(--color-ink-soft)]">
-                          {catsMap.get(s.categoryId)?.name || "—"}
+                          {s.categoryId ? (
+                            <Link
+                              to={`/admin/teams?categoryId=${encodeURIComponent(s.categoryId)}`}
+                              className="hover:text-[var(--color-sky-700)] hover:underline"
+                            >
+                              {catsMap.get(s.categoryId)?.name || "—"}
+                            </Link>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-xs text-[var(--color-ink-soft)]">
                           {s.className || "Class 1"} · {s.gender}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-[var(--color-ink-soft)]">
-                          {loadCount > 0 ? `${loadCount}` : "0"}
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setProgramsModalStudent(s)}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                              loadCount > 0
+                                ? "border-[#7c3aed]/25 bg-[#7c3aed]/10 text-[#6d28d9] hover:bg-[#7c3aed]/15"
+                                : "border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 text-[var(--color-ink-soft)] hover:text-[var(--color-sky-700)]"
+                            }`}
+                          >
+                            <span>{loadCount} {loadCount === 1 ? "Program" : "Programs"}</span>
+                          </button>
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           <div className="inline-flex items-center gap-0.5">
@@ -1435,6 +1573,7 @@ export default function StudentsPortalPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                setZoneAutoHint("");
                                 setForm({
                                   ...EMPTY_STUDENT,
                                   ...s,
@@ -1675,6 +1814,131 @@ export default function StudentsPortalPage() {
           </form>
         </div>
       )}
+
+      {programsModalStudent && (() => {
+        const studentPrograms = computeStudentRegisteredPrograms(
+          programsModalStudent.id,
+          registrations,
+          programs,
+        );
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Programs for ${programsModalStudent.name}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setProgramsModalStudent(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
+          >
+            <div className="liquid-glass animate-surface-in w-full max-w-xl rounded-2xl p-6 space-y-4 text-[var(--color-ink)] shadow-2xl">
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--color-line)] pb-3">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[var(--color-sky-950)]">
+                    {programsModalStudent.name}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
+                    Chest <span className="font-mono font-semibold text-[#7c3aed]">{programsModalStudent.chestNo}</span> ·{" "}
+                    {teamsMap.get(programsModalStudent.teamId)?.name || "Team"} ·{" "}
+                    {catsMap.get(programsModalStudent.categoryId)?.name || "Zone"} ·{" "}
+                    {programsModalStudent.className || "Class 1"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProgramsModalStudent(null)}
+                  aria-label="Close registered programs dialog"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[var(--color-surface-muted)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {studentPrograms.length === 0 ? (
+                <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/40 p-5 text-center space-y-2">
+                  <p className="text-xs font-semibold text-[var(--color-ink)]">
+                    No programs registered yet for {programsModalStudent.name}.
+                  </p>
+                  <Link
+                    to={`/admin/programs?view=participants&teamId=${encodeURIComponent(programsModalStudent.teamId || "")}`}
+                    onClick={() => setProgramsModalStudent(null)}
+                    className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-2 text-xs font-semibold"
+                  >
+                    <span>Assign in Participants Workflow</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--color-line)] max-h-80 overflow-y-auto rounded-xl border border-[var(--color-line)]">
+                  {studentPrograms.map((item) => (
+                    <div
+                      key={item.registrationId}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-[var(--color-surface-muted)]/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[var(--color-ink)] flex items-center gap-1.5">
+                          <span className="font-mono text-[#7c3aed] tabular-nums">
+                            {formatProgramNumber(item.programCode)}
+                          </span>
+                          <span className="truncate">{item.programName}</span>
+                        </p>
+                        <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5 capitalize">
+                          {item.programType} · {item.stageZone} · Code{" "}
+                          <span className="font-mono font-bold text-[var(--color-gold-700)]">
+                            {item.codeLetter || "—"}
+                          </span>{" "}
+                          · {item.greenRoomStatus || "registered"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Link
+                          to={`/admin/programs?view=participants&programId=${encodeURIComponent(item.programId)}&teamId=${encodeURIComponent(programsModalStudent.teamId || "")}`}
+                          onClick={() => setProgramsModalStudent(null)}
+                          className="rounded-md liquid-glass-input px-2.5 py-1 text-[11px] font-semibold text-[#7c3aed] hover:border-[#7c3aed]"
+                        >
+                          Participants
+                        </Link>
+                        <Link
+                          to={`/admin/mark-entry?programId=${encodeURIComponent(item.programId)}`}
+                          onClick={() => setProgramsModalStudent(null)}
+                          className="rounded-md liquid-glass-input px-2.5 py-1 text-[11px] font-semibold hover:border-[#7c3aed]"
+                        >
+                          Marks
+                        </Link>
+                        <Link
+                          to={`/admin/results?programId=${encodeURIComponent(item.programId)}`}
+                          onClick={() => setProgramsModalStudent(null)}
+                          className="rounded-md liquid-glass-input px-2.5 py-1 text-[11px] font-semibold hover:border-[#7c3aed]"
+                        >
+                          Result
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-line)]">
+                <Link
+                  to={`/admin/programs?view=participants&teamId=${encodeURIComponent(programsModalStudent.teamId || "")}`}
+                  onClick={() => setProgramsModalStudent(null)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#7c3aed] hover:underline"
+                >
+                  <span>Open Team Participants Desk</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setProgramsModalStudent(null)}
+                  className="rounded-lg liquid-glass-input px-4 py-1.5 min-h-[34px] text-xs font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <IdCardsPreviewModal
         open={showIdCards}

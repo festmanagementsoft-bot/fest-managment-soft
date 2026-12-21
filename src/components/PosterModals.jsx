@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { Award, FileText, ImagePlus, SlidersHorizontal, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { formatProgramNumber } from "../lib/programNumbering.ts";
 import {
   FESTIVAL_DOMAIN,
   FESTIVAL_HOST,
@@ -784,7 +785,7 @@ export function EventPosterModal({
                 {result.programName}
               </h4>
               <p className={`mt-1 text-xs font-semibold ${theme.mutedClass}`}>
-                {result.programCode} · {result.categoryName || "General"} ·{" "}
+                {formatProgramNumber(result.programCode)} · {result.categoryName || "General"} ·{" "}
                 {result.stageZone || "Stage"} ·{" "}
                 {result.programType === "group"
                   ? "Group Event"

@@ -229,7 +229,7 @@ export default function LoginPage() {
         </Link>
       </div>
 
-      <LiquidGlassPanel className="mx-auto my-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden items-stretch">
+      <LiquidGlassPanel interactive className="mx-auto my-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden items-stretch">
         <div className="md:col-span-5 relative min-h-[240px] flex flex-col justify-between border-b md:border-b-0 md:border-r border-[var(--color-line)] bg-[var(--color-surface-muted)]/75 p-6 sm:p-8">
           <div className="space-y-4">
             <LogoStrip

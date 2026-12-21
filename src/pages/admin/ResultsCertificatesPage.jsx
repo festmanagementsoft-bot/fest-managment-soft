@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   CheckCircle2,
+  Clock,
   Download,
   Eye,
   EyeOff,
@@ -15,13 +16,12 @@ import {
   RefreshCw,
   Search,
   Share2,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Trophy,
+  Users,
   X,
 } from "lucide-react";
-import AdminPageGuide from "../../components/AdminPageGuide.jsx";
 import {
   LiquidGlassPanel,
   SlidingGlassTabs,
@@ -41,11 +41,11 @@ import {
   StatusTag,
 } from "../../components/UiPrimitives.jsx";
 import { useAdminFestivalData } from "../../lib/adminDataContext.jsx";
-import { auth } from "../../lib/firebase.js";
 import {
   bulkSetResultsPublished,
   computeStarAndPenAwards,
   deleteResult,
+  formatProgramNumber,
   publishProgramResult,
   recalculateAllFestivalResults,
 } from "../../lib/festivalService.js";
@@ -99,6 +99,7 @@ export default function ResultsCertificatesPage() {
   const [searchParams] = useSearchParams();
   const requestedStatus = searchParams.get("status") || "";
   const requestedQuery = searchParams.get("q") || "";
+  const requestedProgramId = searchParams.get("programId") || "";
 
   const isPrathibothsava = activeFestival === "prathibothsava";
 
@@ -132,8 +133,6 @@ export default function ResultsCertificatesPage() {
   const [bulkConfirmAction, setBulkConfirmAction] = useState(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [syncingPoints, setSyncingPoints] = useState(false);
-  const [aiAuditBusy, setAiAuditBusy] = useState(false);
-  const [aiAuditReport, setAiAuditReport] = useState(null);
   const [copiedResultId, setCopiedResultId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -169,7 +168,6 @@ export default function ResultsCertificatesPage() {
     setResultSearch("");
     setResultSort("code");
     setBulkConfirmAction(null);
-    setAiAuditReport(null);
     setStatusMsg("");
     setErrorMsg("");
   }, [activeFestival]);
@@ -187,6 +185,13 @@ export default function ResultsCertificatesPage() {
       setResultSearch(requestedQuery);
     }
   }, [requestedQuery]);
+
+  useEffect(() => {
+    if (requestedProgramId) {
+      setActiveTab("results");
+      setPdfProgram(requestedProgramId);
+    }
+  }, [requestedProgramId]);
 
   const toggleAwardZone = (zone) => {
     setAwardSelectedZones((prev) => {
@@ -453,6 +458,24 @@ export default function ResultsCertificatesPage() {
     [results],
   );
 
+  const resultStageSummary = useMemo(() => {
+    const resultSet = new Set(results.map((r) => r.programId || r.id));
+    const markedSet = new Set(markEntries.map((m) => m.programId));
+    let pending = 0;
+    let inProgress = 0;
+    programs.forEach((p) => {
+      if (resultSet.has(p.id)) return;
+      if (markedSet.has(p.id) || p.status === "ongoing") inProgress += 1;
+      else pending += 1;
+    });
+    return {
+      pending,
+      inProgress,
+      draft: draftResultsCount,
+      published: publishedResults.length,
+    };
+  }, [programs, markEntries, results, draftResultsCount, publishedResults.length]);
+
   const controlledResults = useMemo(() => {
     const q = resultSearch.trim().toLowerCase();
     const list = results.filter((res) => {
@@ -604,63 +627,6 @@ export default function ResultsCertificatesPage() {
     }
   };
 
-  const handleRunResultsAiAudit = async () => {
-    setErrorMsg("");
-    setAiAuditBusy(true);
-    try {
-      const token = await auth.currentUser?.getIdToken?.();
-      if (!token) {
-        throw new Error("Admin session expired. Please sign in again.");
-      }
-
-      const resp = await fetch("/api/ai/calculate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          mode: "results_audit",
-          edition: activeFestival,
-          standingsSummary: {
-            publishedCount: publishedResults.length,
-            draftCount: draftResultsCount,
-            totalPrograms: programs.length,
-            teamTotals: leaderboard.map((t) => ({
-              totalPoints: t.totalPoints,
-              firsts: t.firstCount,
-              seconds: t.secondCount,
-              thirds: t.thirdCount,
-            })),
-            starStatus: {
-              isTie: starAndPen?.star?.isTie,
-              tieResolvedByRawMarks: starAndPen?.star?.tieResolvedByRawMarks,
-              topPoints: starAndPen?.star?.topPoints,
-              runnerUpPoints: starAndPen?.star?.runnerUp?.scopedPoints || 0,
-              topRawMarks: starAndPen?.star?.topRawMarks,
-            },
-            penStatus: {
-              isTie: starAndPen?.pen?.isTie,
-              tieResolvedByRawMarks: starAndPen?.pen?.tieResolvedByRawMarks,
-              topPoints: starAndPen?.pen?.topPoints,
-              runnerUpPoints: starAndPen?.pen?.runnerUp?.scopedPoints || 0,
-              topRawMarks: starAndPen?.pen?.topRawMarks,
-            },
-          },
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data?.error || "Gemini results audit failed.");
-      }
-      setAiAuditReport(data);
-    } catch (err) {
-      setErrorMsg(err?.message || "Could not run AI results audit.");
-    } finally {
-      setAiAuditBusy(false);
-    }
-  };
-
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -751,15 +717,6 @@ export default function ResultsCertificatesPage() {
         </div>
       </div>
 
-      <AdminPageGuide
-        stepLabel="Step 6 · Results, WhatsApp Share & Certificates"
-        summary="Publish draft results, copy formatted WhatsApp summaries, edit marks directly, or open Top Scorers & the Exports Hub."
-        prevTo="/admin/mark-entry"
-        prevLabel="Mark Entry"
-        nextTo="/admin/top-scorers"
-        nextLabel="7. Top Scorers"
-      />
-
       <ActionFeedbackBanner
         status={statusMsg}
         error={errorMsg}
@@ -798,6 +755,78 @@ export default function ResultsCertificatesPage() {
         </span>
       </div>
 
+      {/* Official Melad 4-Card Results Status Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          to="/admin/mark-entry"
+          className="liquid-glass melad-kpi-accent-amber rounded-xl p-4 hover:shadow-md transition-all"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+            Pending Programs
+          </p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+            {resultStageSummary.pending}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-ink-soft)] flex items-center gap-1">
+            <Clock className="h-3 w-3" />
+            <span>Open Mark Entry →</span>
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/mark-entry"
+          className="liquid-glass melad-kpi-accent-indigo rounded-xl p-4 hover:shadow-md transition-all"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+            In Progress Scoring
+          </p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#4F46E5] dark:text-indigo-400">
+            {resultStageSummary.inProgress}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-ink-soft)]">
+            Draft marks started
+          </p>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("results");
+            setResultStatusFilter("draft");
+          }}
+          className="text-left liquid-glass melad-kpi-accent-purple rounded-xl p-4 hover:shadow-md transition-all"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+            Drafts Ready
+          </p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#7C3AED] dark:text-violet-400">
+            {resultStageSummary.draft}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-ink-soft)]">
+            Click to review &amp; publish
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("results");
+            setResultStatusFilter("published");
+          }}
+          className="text-left liquid-glass melad-kpi-accent-green rounded-xl p-4 hover:shadow-md transition-all"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+            Published Results
+          </p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#16A34A] dark:text-emerald-400">
+            {resultStageSummary.published}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-ink-soft)]">
+            Live on Public Portal
+          </p>
+        </button>
+      </div>
+
       {/* TAB 1: Program Results & Live Team Standings */}
       {activeTab === "results" && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
@@ -824,16 +853,6 @@ export default function ResultsCertificatesPage() {
                   >
                     <RefreshCw className={`h-3.5 w-3.5 text-[var(--color-sky-700)] ${syncingPoints ? "animate-spin" : ""}`} />
                     <span>{syncingPoints ? "Syncing..." : "Sync Points"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={aiAuditBusy || results.length === 0}
-                    onClick={handleRunResultsAiAudit}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                    <span>{aiAuditBusy ? "Auditing..." : "AI Results Audit"}</span>
                   </button>
 
                   {filteredDraftTargets.length > 0 && (
@@ -957,61 +976,6 @@ export default function ResultsCertificatesPage() {
                 </select>
               </div>
 
-              {aiAuditReport && (
-                <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/60 p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-sky-950)]">
-                        <ShieldCheck className="h-4 w-4 text-[var(--color-sky-700)]" />
-                        <span>
-                          {aiAuditReport.modelLabel || "Gemini 3.5 Flash-Lite"} ·
-                          Standings &amp; Tie Audit
-                        </span>
-                      </p>
-                      <p className="text-[11px] text-[var(--color-ink-soft)]">
-                        Audited anonymized team totals &amp; champion point
-                        margins only (zero student PII transmitted).
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAiAuditReport(null)}
-                      aria-label="Close AI results audit"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg liquid-glass-input text-[var(--color-ink-soft)]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <p className="text-xs leading-relaxed text-[var(--color-ink)]">
-                    {aiAuditReport.aiInsights?.summary}
-                  </p>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
-                    <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-3 space-y-1">
-                      <p className="font-semibold text-[var(--color-sky-700)]">
-                        Star &amp; Pen Tie Status
-                      </p>
-                      <p className="text-[var(--color-ink)] leading-relaxed">
-                        {aiAuditReport.aiInsights?.tieAnalysis}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-3 space-y-1">
-                      <p className="font-semibold text-[var(--color-sky-700)]">
-                        Quality Checks &amp; Next Actions
-                      </p>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[var(--color-ink)]">
-                        {[
-                          ...(aiAuditReport.aiInsights?.anomalies || []),
-                          ...(aiAuditReport.aiInsights?.recommendations || []),
-                        ]
-                          .slice(0, 4)
-                          .map((line, i) => (
-                            <li key={i}>{line}</li>
-                          ))}
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
             {controlledResults.length === 0 ? (
@@ -1049,16 +1013,28 @@ export default function ResultsCertificatesPage() {
                         className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
                       >
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-[var(--color-sky-950)]">
+                          <Link
+                            to={`/admin/mark-entry?programId=${encodeURIComponent(res.programId || res.id)}`}
+                            className="font-semibold text-[var(--color-sky-950)] hover:text-[#7c3aed] transition-colors"
+                          >
                             {res.programName}
-                          </p>
-                          <p className="font-mono text-xs text-[var(--color-ink-soft)]">
-                            {res.programCode} · {res.stageZone || "Stage"} ·{" "}
+                          </Link>
+                          <p className="font-mono text-xs text-[var(--color-ink-soft)] tabular-nums">
+                            {formatProgramNumber(res.programCode)} · {res.stageZone || "Stage"} ·{" "}
                             {res.programType}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-[var(--color-ink-soft)]">
-                          {res.categoryName || "General"}
+                          {res.categoryId && res.categoryId !== "general" ? (
+                            <Link
+                              to={`/admin/teams?categoryId=${encodeURIComponent(res.categoryId)}`}
+                              className="hover:text-[#7c3aed] hover:underline"
+                            >
+                              {res.categoryName || "General"}
+                            </Link>
+                          ) : (
+                            res.categoryName || "General"
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs">
                           <div className="space-y-1">
@@ -1070,12 +1046,18 @@ export default function ResultsCertificatesPage() {
                                 <span className="font-mono font-bold text-[var(--color-gold-700)] tabular-nums">
                                   {w.rank ? `#${w.rank}` : w.grade}
                                 </span>
-                                <span className="font-medium text-[var(--color-ink)]">
+                                <Link
+                                  to={`/admin/students?q=${encodeURIComponent(w.chestNo || w.participantName || "")}`}
+                                  className="font-medium text-[var(--color-ink)] hover:text-[#7c3aed] hover:underline"
+                                >
                                   {w.participantName}
-                                </span>
-                                <span className="text-[var(--color-ink-soft)]">
+                                </Link>
+                                <Link
+                                  to={`/admin/teams?teamId=${encodeURIComponent(w.teamId || "")}`}
+                                  className="text-[var(--color-ink-soft)] hover:text-[#7c3aed] hover:underline"
+                                >
                                   ({w.teamName})
-                                </span>
+                                </Link>
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1117,6 +1099,14 @@ export default function ResultsCertificatesPage() {
                                 {copiedResultId === res.id ? "Copied" : "WhatsApp"}
                               </span>
                             </button>
+                            <Link
+                              to={`/admin/programs?view=participants&programId=${encodeURIComponent(res.programId || res.id)}`}
+                              title="Open registered participants for this program"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+                            >
+                              <Users className="h-3 w-3 text-[var(--color-sky-700)]" />
+                              <span>Entries</span>
+                            </Link>
                             <Link
                               to={`/admin/mark-entry?programId=${encodeURIComponent(res.programId || res.id)}`}
                               title="Edit scores for this program in Mark Entry"
@@ -1195,9 +1185,10 @@ export default function ResultsCertificatesPage() {
             ) : (
               <div className="divide-y divide-[var(--color-line)]">
                 {leaderboard.map((team, idx) => (
-                  <div
+                  <Link
                     key={team.id}
-                    className="px-5 py-3 flex items-center justify-between gap-3"
+                    to={`/admin/teams?teamId=${encodeURIComponent(team.id)}`}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[var(--color-surface-muted)]/60 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="font-mono text-xs font-bold text-[var(--color-ink-soft)] tabular-nums w-5">
@@ -1227,7 +1218,7 @@ export default function ResultsCertificatesPage() {
                         pts
                       </p>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}

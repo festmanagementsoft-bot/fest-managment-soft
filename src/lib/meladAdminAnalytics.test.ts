@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildAdminEntityLink,
   buildGroupClonePresets,
   buildJudgeQueueWhatsAppInvite,
   buildStudentParticipationBreakdownIndex,
@@ -11,6 +12,7 @@ import {
   computeFinanceCategoryBreakdown,
   computeMarkEntryOverview,
   computeMultiJudgeAverage,
+  computeStudentRegisteredPrograms,
   computeTeamProgramCoverage,
   computeTimeCascadeSlots,
   computeUnsavedMarkChanges,
@@ -154,11 +156,12 @@ describe("computeMarkEntryOverview", () => {
 });
 
 describe("filterAndSortAdminPrograms", () => {
-  it("filters by category, stageZone, type, status, and numeric code sort", () => {
+  it("filters by category, stageZone, type, status, and pure numeric order (#99 < #101)", () => {
     const programs = [
-      { id: "1", code: "P-10", name: "Essay", categoryId: "c1", stageZone: "Off Stage", type: "individual", status: "upcoming" },
-      { id: "2", code: "P-2", name: "Qira'at", categoryId: "c1", stageZone: "Stage", type: "individual", status: "published" },
-      { id: "3", code: "P-1", name: "Burda", categoryId: "c2", stageZone: "Stage", type: "group", status: "upcoming" },
+      { id: "1", code: "102", name: "Essay", categoryId: "c1", stageZone: "Off Stage", type: "individual", status: "upcoming" },
+      { id: "2", code: "99", name: "Qira'at", categoryId: "c1", stageZone: "Stage", type: "individual", status: "published" },
+      { id: "3", code: "101", name: "Elocution", categoryId: "c1", stageZone: "Stage", type: "individual", status: "upcoming" },
+      { id: "4", code: "103", name: "Burda", categoryId: "c2", stageZone: "Stage", type: "group", status: "upcoming" },
     ];
     const filtered = filterAndSortAdminPrograms(programs, {
       categoryId: "c1",
@@ -169,7 +172,7 @@ describe("filterAndSortAdminPrograms", () => {
     });
     assert.deepEqual(
       filtered.map((p) => p.code),
-      ["P-2", "P-10"],
+      ["99", "101", "102"],
     );
   });
 });
@@ -399,7 +402,7 @@ describe("formatProgramResultWhatsAppText", () => {
   it("formats festival, program title, and ranked podium lines cleanly", () => {
     const text = formatProgramResultWhatsAppText(
       {
-        programCode: "PR-01",
+        programCode: "101",
         programName: "Qira'at Recitation",
         categoryName: "Mid",
         stageZone: "Stage",
@@ -411,7 +414,7 @@ describe("formatProgramResultWhatsAppText", () => {
       { festivalTitle: "Jashne Rabeeh", instituteName: "Hidayathussibiyan" },
     );
     assert.ok(text.includes("*Jashne Rabeeh · Hidayathussibiyan*"));
-    assert.ok(text.includes("PR-01 — Qira'at Recitation"));
+    assert.ok(text.includes("#101 — Qira'at Recitation"));
     assert.ok(text.includes("• *1st*: Ahmed (#301) — Al-Ansar [A+]"));
   });
 });
@@ -630,14 +633,37 @@ describe("certificate serials, poster themes, judge invites & team briefs", () =
 
     const brief = buildTeamLeaderBrief({
       team: { name: "Al-Ansar", code: "ANS", boysLeader: "Salman" },
-      coverageRow: { studentCount: 18, entryCount: 24, coveredPrograms: 10, totalPrograms: 12, coveragePct: 83, nextPendingProgramCode: "P-11" },
+      coverageRow: { studentCount: 18, entryCount: 24, coveredPrograms: 10, totalPrograms: 12, coveragePct: 83, nextPendingProgramCode: "111" },
       festivalTitle: "Prathibothsava",
       isPrathibothsava: true,
     });
     assert.ok(brief.includes("Al-Ansar (ANS)"));
     assert.ok(brief.includes("83%"));
-    assert.ok(brief.includes("P-11"));
+    assert.ok(brief.includes("111"));
+  });
+
+  it("computes student registered programs sorted by number and builds cross-module deep links", () => {
+    const programs = [
+      { id: "p2", code: "105", name: "Speech", type: "individual", stageZone: "Stage" },
+      { id: "p1", code: "101", name: "Qira'at", type: "individual", stageZone: "Stage" },
+    ];
+    const regs = [
+      { id: "r2", programId: "p2", studentIds: ["s1"], codeLetter: "B" },
+      { id: "r1", programId: "p1", studentIds: ["s1"], codeLetter: "A" },
+    ];
+    const list = computeStudentRegisteredPrograms("s1", regs, programs);
+    assert.deepEqual(
+      list.map((r) => r.numberLabel),
+      ["#101", "#105"],
+    );
+
+    assert.equal(
+      buildAdminEntityLink("participants", { programId: "p1", teamId: "t2" }),
+      "/admin/programs?view=participants&programId=p1&teamId=t2",
+    );
+    assert.equal(
+      buildAdminEntityLink("mark-entry", { programId: "p1" }),
+      "/admin/mark-entry?programId=p1",
+    );
   });
 });
-
-

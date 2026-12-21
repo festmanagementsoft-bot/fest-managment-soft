@@ -19,6 +19,7 @@ import {
   hasCachedPublicCollection,
   resolveFestivalZones,
   sortCategoriesZoneFirst,
+  sortProgramsByNumber,
   subscribeAdminCollection,
   subscribeLogos,
   subscribePublicCollection,
@@ -28,11 +29,7 @@ import {
 const AdminFestivalDataContext = createContext(null);
 
 function sortProgramsByCode(rows = []) {
-  return [...rows].sort((a, b) =>
-    String(a.code || "").localeCompare(String(b.code || ""), undefined, {
-      numeric: true,
-    }),
-  );
+  return sortProgramsByNumber(rows);
 }
 
 function sortSchedulesByOrder(rows = []) {

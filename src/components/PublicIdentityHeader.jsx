@@ -200,7 +200,7 @@ export default function PublicIdentityHeader({
   if (compact) {
     return (
       <section className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-5 pb-4">
-        <LiquidGlassPanel className="rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <LiquidGlassPanel interactive className="rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 min-w-0">
             <LogoStrip settings={settings} logos={logos} size="sm" showFallbackEmblem />
 
@@ -225,7 +225,7 @@ export default function PublicIdentityHeader({
     <section className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-6 pb-4">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Card 1: Date only -> Logos + Festival Title (Jashne Rabeeh / Prathibothsava) -> Organization · Location */}
-        <LiquidGlassPanel className="lg:col-span-7 rounded-[26px] p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <LiquidGlassPanel interactive className="lg:col-span-7 rounded-[26px] p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div className="space-y-5">
             <p className="font-mono text-xs font-medium text-[var(--color-ink-soft)] tabular-nums truncate">
               {dateLine}
@@ -270,7 +270,7 @@ export default function PublicIdentityHeader({
         </LiquidGlassPanel>
 
         {/* Card 2: Dedicated Organization Card with optional Organization Logo and About Organization */}
-        <LiquidGlassPanel className="lg:col-span-5 rounded-[26px] p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <LiquidGlassPanel interactive className="lg:col-span-5 rounded-[26px] p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-semibold text-[var(--color-sky-700)]">
               Organization
