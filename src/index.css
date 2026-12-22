@@ -3,26 +3,26 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-canvas: #e9eff7;
-  --color-surface: rgba(255, 255, 255, 0.54);
-  --color-surface-muted: rgba(241, 246, 253, 0.52);
+  --color-canvas: #f8fafc;
+  --color-surface: rgba(255, 255, 255, 0.86);
+  --color-surface-muted: rgba(241, 245, 249, 0.78);
   --color-ink: #0f172a;
   --color-ink-soft: #475569;
-  --color-line: rgba(15, 23, 42, 0.11);
+  --color-line: rgba(15, 23, 42, 0.1);
 
-  --color-sky-950: #0c1829;
-  --color-sky-900: #1e3a8a;
-  --color-sky-700: #1d4ed8;
+  --color-sky-950: #0f172a;
+  --color-sky-900: #4338ca;
+  --color-sky-700: #7c3aed;
 
-  --color-gold-700: #92400e;
-  --color-gold-500: #b45309;
+  --color-gold-700: #b45309;
+  --color-gold-500: #f59e0b;
 
   --color-rose-700: #be123c;
   --color-rose-500: #e11d48;
-  --color-rose-100: rgba(255, 228, 230, 0.44);
+  --color-rose-100: rgba(255, 228, 230, 0.52);
 
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -32,16 +32,16 @@
 
 .dark {
   color-scheme: dark;
-  --color-canvas: #070c18;
-  --color-surface: rgba(15, 23, 42, 0.5);
-  --color-surface-muted: rgba(30, 41, 59, 0.42);
-  --color-ink: #eef4fc;
-  --color-ink-soft: #a6b7ce;
-  --color-line: rgba(226, 232, 240, 0.13);
+  --color-canvas: #090d16;
+  --color-surface: rgba(17, 24, 39, 0.86);
+  --color-surface-muted: rgba(26, 35, 51, 0.78);
+  --color-ink: #f8fafc;
+  --color-ink-soft: #cbd5e1;
+  --color-line: rgba(148, 163, 184, 0.16);
 
-  --color-sky-950: #f1f5f9;
-  --color-sky-900: #93c5fd;
-  --color-sky-700: #38bdf8;
+  --color-sky-950: #f8fafc;
+  --color-sky-900: #a5b4fc;
+  --color-sky-700: #a78bfa;
 
   --color-gold-700: #fcd34d;
   --color-gold-500: #f59e0b;
@@ -53,12 +53,12 @@
 
 html {
   scroll-behavior: smooth;
-  background-color: #e9eff7;
+  background-color: #f8fafc;
   color-scheme: only light;
 }
 
 html.dark {
-  background-color: #070c18;
+  background-color: #090d16;
   color-scheme: dark;
 }
 
@@ -317,22 +317,14 @@ svg {
 }
 
 .liquid-glass-pill-active {
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.32) 0%,
-      rgba(255, 255, 255, 0.04) 48%,
-      rgba(15, 23, 42, 0.12) 100%
-    ),
-    linear-gradient(180deg, rgba(37, 99, 235, 0.88) 0%, rgba(29, 78, 216, 0.94) 100%);
-  backdrop-filter: saturate(155%);
-  -webkit-backdrop-filter: saturate(155%);
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  backdrop-filter: saturate(145%);
+  -webkit-backdrop-filter: saturate(145%);
   color: #ffffff;
-  border: 1px solid rgba(191, 219, 254, 0.78);
+  border: 1px solid rgba(196, 181, 253, 0.6);
   box-shadow:
-    0 8px 20px -6px rgba(29, 78, 216, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.84),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.22);
+    0 8px 20px -6px rgba(79, 70, 229, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition:
     transform 180ms cubic-bezier(0.22, 1.35, 0.36, 1),
     filter 150ms ease,
@@ -344,20 +336,12 @@ svg {
 }
 
 .dark .liquid-glass-pill-active {
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.38) 0%,
-      rgba(255, 255, 255, 0.06) 48%,
-      rgba(6, 18, 36, 0.1) 100%
-    ),
-    linear-gradient(180deg, rgba(56, 189, 248, 0.88) 0%, rgba(14, 165, 233, 0.94) 100%);
-  color: #061224;
-  border: 1px solid rgba(224, 242, 254, 0.8);
+  background: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+  color: #ffffff;
+  border: 1px solid rgba(196, 181, 253, 0.48);
   box-shadow:
-    0 8px 20px -6px rgba(56, 189, 248, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.86),
-    inset 0 -1px 0 rgba(6, 18, 36, 0.18);
+    0 8px 22px -6px rgba(99, 102, 241, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 /* Smooth gliding capsule indicator inside nav & dock */
@@ -365,19 +349,11 @@ svg {
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.36) 0%,
-      rgba(255, 255, 255, 0.04) 46%,
-      rgba(15, 23, 42, 0.12) 100%
-    ),
-    linear-gradient(180deg, rgba(37, 99, 235, 0.86) 0%, rgba(29, 78, 216, 0.94) 100%);
-  border: 1px solid rgba(191, 219, 254, 0.78);
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  border: 1px solid rgba(196, 181, 253, 0.6);
   box-shadow:
-    0 8px 20px -6px rgba(29, 78, 216, 0.48),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.22);
+    0 8px 20px -6px rgba(79, 70, 229, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition:
     transform 280ms cubic-bezier(0.22, 1.18, 0.36, 1),
     width 280ms cubic-bezier(0.22, 1.18, 0.36, 1);
@@ -385,19 +361,11 @@ svg {
 }
 
 .dark .liquid-morph-capsule {
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.42) 0%,
-      rgba(255, 255, 255, 0.06) 46%,
-      rgba(6, 18, 36, 0.08) 100%
-    ),
-    linear-gradient(180deg, rgba(56, 189, 248, 0.9) 0%, rgba(14, 165, 233, 0.95) 100%);
-  border: 1px solid rgba(224, 242, 254, 0.82);
+  background: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+  border: 1px solid rgba(196, 181, 253, 0.48);
   box-shadow:
-    0 8px 22px -6px rgba(56, 189, 248, 0.46),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.82),
-    inset 0 -1px 0 rgba(6, 18, 36, 0.16);
+    0 8px 22px -6px rgba(99, 102, 241, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .liquid-glass-input {
@@ -1269,6 +1237,52 @@ select option {
 .dark .melad-admin-shell .melad-dashboard-footer {
   border-top-color: #1e293b;
   color: #94a3b8;
+}
+
+@keyframes ribbonScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.live-arena-shell {
+  background-color: #070b14;
+  background-image:
+    radial-gradient(circle at 18% 15%, rgba(245, 158, 11, 0.14), transparent 44%),
+    radial-gradient(circle at 84% 80%, rgba(99, 102, 241, 0.16), transparent 48%);
+  color: #f8fafc;
+}
+
+.live-ribbon-wrapper {
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+}
+
+.live-ribbon-track {
+  display: flex;
+  align-items: stretch;
+  gap: 0.85rem;
+  width: max-content;
+  will-change: transform;
+  animation: ribbonScroll 34s linear infinite;
+}
+
+.live-ribbon-wrapper:hover .live-ribbon-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-ribbon-track {
+    animation: none !important;
+    flex-wrap: wrap;
+    width: 100%;
+  }
 }
 
 @media print {

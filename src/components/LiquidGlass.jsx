@@ -13,19 +13,19 @@ export function AmbientLiquidCanvas() {
       {/* Left side atmospheric blur */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -left-24 top-0 bottom-0 w-72 sm:w-96 rounded-full opacity-75 dark:opacity-45"
+        className="pointer-events-none fixed -left-24 top-0 bottom-0 w-72 sm:w-96 rounded-full opacity-70 dark:opacity-45"
         style={{
           background:
-            "radial-gradient(closest-side at 28% 36%, rgba(56, 189, 248, 0.34), rgba(59, 130, 246, 0.14) 55%, transparent 100%)",
-          filter: "blur(56px)",
+            "radial-gradient(closest-side at 28% 36%, rgba(124, 58, 237, 0.24), rgba(79, 70, 229, 0.12) 55%, transparent 100%)",
+          filter: "blur(58px)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -left-20 bottom-0 h-[55vh] w-64 sm:w-80 rounded-full opacity-65 dark:opacity-40"
+        className="pointer-events-none fixed -left-20 bottom-0 h-[55vh] w-64 sm:w-80 rounded-full opacity-60 dark:opacity-35"
         style={{
           background:
-            "radial-gradient(closest-side at 24% 68%, rgba(251, 191, 36, 0.22), rgba(56, 189, 248, 0.14) 58%, transparent 100%)",
+            "radial-gradient(closest-side at 24% 68%, rgba(245, 158, 11, 0.16), rgba(99, 102, 241, 0.12) 58%, transparent 100%)",
           filter: "blur(60px)",
         }}
       />
@@ -33,19 +33,19 @@ export function AmbientLiquidCanvas() {
       {/* Right side atmospheric blur */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -right-24 top-0 bottom-0 w-72 sm:w-96 rounded-full opacity-75 dark:opacity-45"
+        className="pointer-events-none fixed -right-24 top-0 bottom-0 w-72 sm:w-96 rounded-full opacity-70 dark:opacity-45"
         style={{
           background:
-            "radial-gradient(closest-side at 72% 30%, rgba(99, 102, 241, 0.3), rgba(56, 189, 248, 0.14) 55%, transparent 100%)",
+            "radial-gradient(closest-side at 72% 30%, rgba(79, 70, 229, 0.24), rgba(124, 58, 237, 0.12) 55%, transparent 100%)",
           filter: "blur(58px)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -right-20 bottom-0 h-[55vh] w-64 sm:w-80 rounded-full opacity-65 dark:opacity-40"
+        className="pointer-events-none fixed -right-20 bottom-0 h-[55vh] w-64 sm:w-80 rounded-full opacity-60 dark:opacity-35"
         style={{
           background:
-            "radial-gradient(closest-side at 76% 72%, rgba(14, 165, 233, 0.28), rgba(129, 140, 248, 0.14) 58%, transparent 100%)",
+            "radial-gradient(closest-side at 76% 72%, rgba(16, 185, 129, 0.18), rgba(99, 102, 241, 0.12) 58%, transparent 100%)",
           filter: "blur(60px)",
         }}
       />
@@ -159,11 +159,11 @@ export function SlidingGlassTabs({
             aria-selected={active}
             onClick={() => onChange?.(opt.id)}
             className={`relative z-10 inline-flex items-center gap-1.5 rounded-full font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${buttonClassName} ${
-              active
-                ? pill.width > 0
-                  ? "text-white dark:text-[#061224]"
-                  : "liquid-glass-pill-active"
-                : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                active
+                  ? pill.width > 0
+                    ? "text-white"
+                    : "liquid-glass-pill-active"
+                  : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
             }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.15} />}
@@ -176,14 +176,12 @@ export function SlidingGlassTabs({
 }
 
 const ICON_TONES = {
-  sky: "bg-gradient-to-br from-sky-400/28 via-blue-500/18 to-indigo-500/22 text-[var(--color-sky-700)]",
-  amber:
-    "bg-gradient-to-br from-amber-400/30 via-orange-400/18 to-yellow-500/22 text-amber-600 dark:text-amber-300",
-  emerald:
-    "bg-gradient-to-br from-emerald-400/28 via-teal-400/18 to-sky-500/18 text-emerald-700 dark:text-emerald-300",
-  indigo:
-    "bg-gradient-to-br from-indigo-400/28 via-violet-500/18 to-sky-500/22 text-indigo-700 dark:text-indigo-300",
-  rose: "bg-gradient-to-br from-rose-400/28 via-pink-500/18 to-amber-500/16 text-[var(--color-rose-700)]",
+  sky: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  purple: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  amber: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  indigo: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+  rose: "bg-rose-500/15 text-[var(--color-rose-700)]",
 };
 
 /**

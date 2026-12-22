@@ -133,7 +133,7 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
                   className={`relative z-10 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
                     active
                       ? desktopPill.width > 0
-                        ? "text-white dark:text-[#061224]"
+                        ? "text-white"
                         : "liquid-glass-pill-active"
                       : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                   }`}
@@ -145,13 +145,20 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
             })}
           </nav>
 
-          {/* Zone 3: 1 Clean Surface Mode Control */}
-          <div className="hidden md:flex items-center shrink-0">
+          {/* Zone 3: Live TV Display Link & Surface Mode Control */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <Link
+              to="/live-display"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full liquid-glass-input px-3 py-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:border-violet-500 whitespace-nowrap shrink-0"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>Live Display</span>
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-full liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:border-violet-500 whitespace-nowrap shrink-0"
             >
               {isDark ? (
                 <SunMedium
@@ -160,7 +167,7 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
                 />
               ) : (
                 <MoonStar
-                  className="h-4 w-4 text-[var(--color-sky-700)] shrink-0"
+                  className="h-4 w-4 text-violet-600 shrink-0"
                   strokeWidth={2.15}
                 />
               )}
@@ -210,7 +217,7 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
                 className={`relative z-10 flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] font-semibold transition-colors duration-150 min-w-0 ${
                   active
                     ? mobilePill.width > 0
-                      ? "text-white dark:text-[#061224]"
+                      ? "text-white"
                       : "liquid-glass-pill-active"
                     : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                 }`}

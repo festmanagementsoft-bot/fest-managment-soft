@@ -3,9 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import {
   Award,
   Download,
+  Layers,
   Medal,
   RotateCcw,
   Search,
+  Sparkles,
   Trophy,
 } from "lucide-react";
 import {
@@ -13,6 +15,7 @@ import {
   LiquidGlassPanel,
   SlidingGlassTabs,
 } from "../components/LiquidGlass.jsx";
+import { TeamStandingsPosterModal } from "../components/PosterModals.jsx";
 import PublicIdentityHeader from "../components/PublicIdentityHeader.jsx";
 import StarPenAwardsCard from "../components/StarPenAwardsCard.jsx";
 import { ActionFeedbackBanner, EmptyState } from "../components/UiPrimitives.jsx";
@@ -36,6 +39,7 @@ import {
   subscribeSettings,
 } from "../lib/festivalService.js";
 import { exportResultsSummaryPdf } from "../lib/festivalExports.js";
+import { computeCategoryStandings } from "../lib/publicHubAnalytics.ts";
 
 export default function PublicResultsPage() {
   const { activeFestival } = useAuth();
@@ -66,6 +70,9 @@ export default function PublicResultsPage() {
   );
   const [activeTab, setActiveTab] = useState("programs");
   const [spotlightResult, setSpotlightResult] = useState(null);
+  const [standingsPosterOpen, setStandingsPosterOpen] = useState(false);
+  const [posterTheme, setPosterTheme] = useState("light");
+  const [exportError, setExportError] = useState("");
   const [loading, setLoading] = useState(
     () => !getCachedPublishedResults(activeFestival, 250).hasCached,
   );
@@ -160,6 +167,11 @@ export default function PublicResultsPage() {
     [teams, results],
   );
 
+  const categoryStandings = useMemo(
+    () => computeCategoryStandings(teams, results, categories),
+    [teams, results, categories],
+  );
+
   const allScorers = useMemo(
     () => computeTopScorers(results, [], programs, categories),
     [results, programs, categories],
@@ -252,6 +264,15 @@ export default function PublicResultsPage() {
     setSearchQuery("");
   };
 
+  const runSafeExport = async (fn, label = "Export") => {
+    setExportError("");
+    try {
+      await fn();
+    } catch (err) {
+      setExportError(err?.message || `Unable to export ${label}.`);
+    }
+  };
+
   return (
     <>
       <PublicIdentityHeader
@@ -264,32 +285,49 @@ export default function PublicResultsPage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-16 space-y-6">
         <LiquidGlassPanel className="rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5 min-w-0">
-            <GlassIcon icon={Trophy} tone="amber" size="md" />
+            <GlassIcon icon={Trophy} tone="purple" size="md" />
             <div className="min-w-0">
-              <h2 className="font-display text-2xl font-bold text-[var(--color-sky-950)] truncate">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--color-sky-950)] sm:truncate">
                 Published Results Archive
               </h2>
               <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
-                Select any event card to export a printable PNG or A4 PDF Winner Card.
+                Select any event card to export a Winner Card, or generate Team Point Posters and Official PDFs.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={results.length === 0}
-            onClick={() =>
-              exportResultsSummaryPdf(results, leaderboard, settings)
-            }
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-pill-active px-4 py-2 text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap self-start sm:self-auto shrink-0"
-          >
-            <Download className="h-4 w-4" />
-            <span>Official Results PDF</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              disabled={leaderboard.length === 0}
+              onClick={() => setStandingsPosterOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="h-4 w-4 text-[var(--color-sky-700)]" />
+              <span>Team Point Poster</span>
+            </button>
+            <button
+              type="button"
+              disabled={results.length === 0}
+              onClick={() =>
+                runSafeExport(
+                  () => exportResultsSummaryPdf(results, leaderboard, settings),
+                  "Official Results PDF",
+                )
+              }
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-pill-active px-4 py-2 text-xs font-semibold hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Download className="h-4 w-4" />
+              <span>Official Results PDF</span>
+            </button>
+          </div>
         </LiquidGlassPanel>
 
         <ActionFeedbackBanner
-          error={loadError}
-          onDismissError={() => setLoadError("")}
+          error={loadError || exportError}
+          onDismissError={() => {
+            setLoadError("");
+            setExportError("");
+          }}
           onRetry={() => setRetryToken((t) => t + 1)}
         />
 
@@ -311,6 +349,11 @@ export default function PublicResultsPage() {
                   id: "scorers",
                   label: `Top Scorers (${wingScorers.length})`,
                   icon: Medal,
+                },
+                {
+                  id: "categories",
+                  label: `Categories (${categoryStandings.length})`,
+                  icon: Layers,
                 },
               ]}
             />
@@ -576,12 +619,134 @@ export default function PublicResultsPage() {
             </div>
           </LiquidGlassPanel>
         )}
+        {activeTab === "categories" && (
+          <section className="animate-surface-in space-y-4">
+            {categoryStandings.length === 0 ? (
+              <LiquidGlassPanel className="rounded-2xl">
+                <EmptyState
+                  icon={Layers}
+                  title="No category standings yet"
+                  description="Category leaderboards will populate automatically once program results are published."
+                />
+              </LiquidGlassPanel>
+            ) : (
+              categoryStandings.map((cat) => (
+                <LiquidGlassPanel
+                  key={cat.key}
+                  className="rounded-[24px] overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-[var(--color-line)] px-6 py-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="h-5 w-1 rounded-full bg-[var(--color-sky-700)] shrink-0"
+                      />
+                      <h3 className="font-display text-lg font-extrabold uppercase tracking-wide text-[var(--color-sky-950)] truncate">
+                        {cat.categoryName}
+                      </h3>
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-[var(--color-ink-soft)] tabular-nums shrink-0">
+                      {cat.resultCount} events
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]">
+                        <tr>
+                          <th className="px-6 py-3 w-16">Rank</th>
+                          <th className="px-4 py-3">Team</th>
+                          <th className="px-3 py-3 text-right">1st</th>
+                          <th className="px-3 py-3 text-right">2nd</th>
+                          <th className="px-3 py-3 text-right">3rd</th>
+                          <th className="px-4 py-3 text-right">Points</th>
+                          <th className="px-6 py-3 hidden sm:table-cell w-44">
+                            Share
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-line)]">
+                        {cat.teams.map((t) => (
+                          <tr
+                            key={t.id}
+                            className="hover:bg-[var(--color-surface-muted)]/60 transition-colors"
+                          >
+                            <td
+                              className={`px-6 py-3 font-display font-black tabular-nums ${
+                                t.rank === 1
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : t.rank === 2
+                                    ? "text-slate-500 dark:text-slate-300"
+                                    : t.rank === 3
+                                      ? "text-orange-600 dark:text-orange-400"
+                                      : "text-[var(--color-ink-soft)]"
+                              }`}
+                            >
+                              #{t.rank}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-sm shrink-0"
+                                  style={{
+                                    backgroundColor: t.color || "#7C3AED",
+                                  }}
+                                />
+                                <span className="truncate">{t.name}</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-[var(--color-ink-soft)]">
+                              {t.firstCount}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-[var(--color-ink-soft)]">
+                              {t.secondCount}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-[var(--color-ink-soft)]">
+                              {t.thirdCount}
+                            </td>
+                            <td className="px-4 py-3 text-right font-display font-black tabular-nums text-[var(--color-sky-950)]">
+                              {formatPoints(t.totalPoints)}
+                            </td>
+                            <td className="px-6 py-3 hidden sm:table-cell w-44">
+                              <div className="flex items-center gap-2">
+                                <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-300/60 dark:bg-white/15 border border-[var(--color-line)]">
+                                  <div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#A855F7] to-[#7C3AED]"
+                                    style={{ width: `${t.pct}%` }}
+                                  />
+                                </div>
+                                <span className="w-8 text-right font-mono text-[11px] font-bold tabular-nums text-[var(--color-ink-soft)]">
+                                  {t.pct}%
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </LiquidGlassPanel>
+              ))
+            )}
+          </section>
+        )}
       </main>
 
       <WinnerSpotlightModal
         result={spotlightResult}
         settings={settings}
         onClose={() => setSpotlightResult(null)}
+      />
+
+      <TeamStandingsPosterModal
+        open={standingsPosterOpen}
+        settings={settings}
+        leaderboard={leaderboard}
+        publishedCount={results.length}
+        posterTheme={posterTheme}
+        onSelectTheme={setPosterTheme}
+        runSafeExport={runSafeExport}
+        onClose={() => setStandingsPosterOpen(false)}
       />
     </>
   );

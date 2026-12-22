@@ -35,7 +35,7 @@ export function FestivalMonogram({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center font-display font-bold tracking-tight text-white shadow-sm ring-1 ring-white/50 dark:ring-white/20 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-600 ${dims} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center font-display font-bold tracking-tight text-white shadow-sm ring-1 ring-white/50 dark:ring-white/20 bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-600 ${dims} ${className}`}
     >
       {initials}
     </span>
