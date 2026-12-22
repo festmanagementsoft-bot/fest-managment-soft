@@ -9,13 +9,11 @@ import {
   KeyRound,
   Lock,
   MapPin,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   Unlock,
   Users,
@@ -39,7 +37,6 @@ import {
   syncAllStudentReferencesAcrossFestival,
 } from "../../lib/festivalService.js";
 import { safeImageSource } from "../../lib/securityFirewall.js";
-import { dispatchLoadingEffectReplay } from "../../lib/entranceSequence.ts";
 
 function resizeLogoToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -1256,106 +1253,6 @@ export default function InstitutionSettingsPage() {
               </>
             );
           })()}
-        </LiquidGlassPanel>
-
-        <LiquidGlassPanel className="rounded-2xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-2">
-            <div>
-              <h3 className="flex items-center gap-2 text-sm font-bold">
-                <Sparkles className="h-4 w-4 text-[var(--color-sky-700)]" />
-                <span>Loading Effect &amp; Admin Login Entrance</span>
-              </h3>
-              <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
-                Configure the optical Liquid Glass entrance screen across public pages and the Admin Login page.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => dispatchLoadingEffectReplay(form)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-1.5 text-xs font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span>Preview Effect</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex items-start gap-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/55 p-3.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.loadingEffectEnabled !== false}
-                onChange={(e) =>
-                  setForm({ ...form, loadingEffectEnabled: e.target.checked })
-                }
-                className="mt-0.5 h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
-              />
-              <div>
-                <span className="block text-xs font-semibold text-[var(--color-ink)]">
-                  Enable Website Loading Effect
-                </span>
-                <span className="mt-0.5 block text-[11px] text-[var(--color-ink-soft)]">
-                  Show the optical Liquid Glass FMS entrance screen when visitors open the portal.
-                </span>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/55 p-3.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.loadingEffectOnAdminLogin !== false}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    loadingEffectOnAdminLogin: e.target.checked,
-                  })
-                }
-                className="mt-0.5 h-4 w-4 rounded border-[var(--color-line)] accent-[var(--color-sky-700)]"
-              />
-              <div>
-                <span className="block text-xs font-semibold text-[var(--color-ink)]">
-                  Show on Admin Login Page
-                </span>
-                <span className="mt-0.5 block text-[11px] text-[var(--color-ink-soft)]">
-                  Default behavior for /authorized-by-me/pages/admin when set to Auto.
-                </span>
-              </div>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-muted)]/55 px-3.5 py-2.5">
-              <p className="text-xs font-semibold text-[var(--color-ink)]">
-                Optical Light Bending Engine
-              </p>
-              <p className="mt-0.5 text-[11px] text-[var(--color-ink-soft)]">
-                Pure SVG refractive glass lens with crystalline split-curtain reveal and zero backdrop blur.
-              </p>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-ink-soft)]">
-                <label htmlFor="loading-duration-range">Loading Duration</label>
-                <span className="font-mono tabular-nums text-[var(--color-sky-900)]">
-                  {(Number(form.loadingEffectDurationMs ?? 3600) / 1000).toFixed(1)}s
-                </span>
-              </div>
-              <input
-                id="loading-duration-range"
-                type="range"
-                min={1000}
-                max={6000}
-                step={200}
-                value={Number(form.loadingEffectDurationMs ?? 3600)}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    loadingEffectDurationMs: Number(e.target.value),
-                  })
-                }
-                className="mt-2 w-full accent-[var(--color-sky-700)]"
-              />
-            </div>
-          </div>
         </LiquidGlassPanel>
 
         <div className="flex flex-wrap items-center gap-2.5">

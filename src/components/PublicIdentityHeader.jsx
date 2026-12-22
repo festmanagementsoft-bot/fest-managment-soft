@@ -3,6 +3,7 @@ import { Building2, MapPin } from "lucide-react";
 import { GlassIcon, LiquidGlassPanel } from "./LiquidGlass.jsx";
 import { FESTIVAL_HOST } from "../lib/festivalExports.js";
 import {
+  cleanMetadataField,
   formatHeroDateLine,
   formatOrganizationLocationLine,
   getOptionalFestivalAbout,
@@ -15,14 +16,15 @@ export function FestivalMonogram({
   size = "sm",
   className = "",
 }) {
-  const initials = String(title || "FMS")
+  const words = String(title || "FMS")
     .trim()
     .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase() || "FM";
+    .map((w) => w.replace(/[^A-Za-z0-9]/g, ""))
+    .filter(Boolean);
+  const initials =
+    words.length >= 2
+      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+      : (words[0] || "FM").slice(0, 2).toUpperCase();
   const dims =
     size === "lg"
       ? "h-16 w-16 sm:h-20 sm:w-20 rounded-2xl text-xl"
@@ -190,8 +192,11 @@ export default function PublicIdentityHeader({
   const organizationAbout = getOptionalOrganizationAbout(settings);
   const festivalAbout = getOptionalFestivalAbout(settings);
   const organizationName =
-    String(settings?.instituteName || "").trim() || "Hidayathussibiyan Madrasa";
-  const locationLabel = String(settings?.location || "").trim();
+    cleanMetadataField(settings?.instituteName, 140) ||
+    "Hidayathussibiyan Madrasa";
+  const locationLabel = cleanMetadataField(settings?.location, 100);
+  const academicYearLabel = cleanMetadataField(settings?.academicYear, 40);
+  const cleanTagline = cleanMetadataField(settings?.tagline, 200);
   const orgLogoShape = settings?.organizationLogoShape || "circle";
   const orgLogoUrl = !orgLogoError
     ? safeImageSource(settings?.organizationLogoUrl)
@@ -240,7 +245,7 @@ export default function PublicIdentityHeader({
                 </h1>
                 <p className="mt-2.5 max-w-xl text-sm sm:text-base leading-relaxed text-[var(--color-ink-soft)]">
                   {subtitle ||
-                    settings?.tagline ||
+                    cleanTagline ||
                     "Official Festival Results Hub & Stage Portal"}
                 </p>
                 {festivalAbout && (
@@ -324,7 +329,7 @@ export default function PublicIdentityHeader({
                 />
               )}
               <span className="break-words">
-                {locationLabel || settings?.academicYear || "Festival Host"}
+                {locationLabel || academicYearLabel || "Festival Host"}
               </span>
             </span>
             <span className="font-mono font-semibold text-[var(--color-sky-900)] shrink-0">

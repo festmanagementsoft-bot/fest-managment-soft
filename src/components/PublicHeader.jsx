@@ -12,6 +12,7 @@ import { PUBLIC_NAV_ROUTES } from "../lib/publicNavigation.ts";
 import { prefetchPublicRoute } from "../lib/publicRouteLoaders.js";
 import { toggleTheme, useTheme } from "../lib/themeStore.js";
 import { FESTIVAL_HOST } from "../lib/festivalExports.js";
+import { cleanMetadataField } from "../lib/headerFormatting.ts";
 
 const ROUTE_ICONS = {
   "/": LayoutGrid,
@@ -248,17 +249,26 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
 }
 
 export function PublicFooter({ settings }) {
+  const instituteName =
+    cleanMetadataField(settings?.instituteName, 140) ||
+    "Hidayathussibiyan Madrasa";
+  const festivalTitle =
+    cleanMetadataField(settings?.festivalTitle, 140) || "Festival Portal";
+  const academicYear = cleanMetadataField(settings?.academicYear, 40);
+  const location = cleanMetadataField(settings?.location, 100);
+  const footerMeta = [festivalTitle, academicYear, location]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <footer className="no-print mt-auto border-t border-[var(--color-line)] liquid-glass-footer pb-24 md:pb-8">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-7 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <p className="font-display text-lg font-bold text-[var(--color-sky-950)]">
-            {settings?.instituteName || "Hidayathussibiyan Madrasa"}
+            {instituteName}
           </p>
           <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
-            {settings?.festivalTitle || "Festival Portal"}
-            {settings?.academicYear ? ` · ${settings.academicYear}` : ""}
-            {settings?.location ? ` · ${settings.location}` : ""}
+            {footerMeta}
           </p>
         </div>
 

@@ -175,7 +175,7 @@ export default function GuideHowItWorksPage() {
     {
       icon: Command,
       title: "Fast Desktop Navigation & Shortcuts",
-      body: "Keep the sidebar open on desktop to jump between workspaces immediately. Press Cmd/Ctrl + K anywhere to jump to any page or search a student, chest number, or program directly; press Cmd/Ctrl + J for the built-in Festival Assistant.",
+      body: "Keep the sidebar open on desktop to switch between festival modules immediately. Press Cmd/Ctrl + K anywhere inside the Admin Panel to search any program, student, chest number, team, or page.",
     },
   ];
 

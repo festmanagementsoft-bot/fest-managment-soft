@@ -51,27 +51,9 @@ import {
 } from "../../lib/festivalService.js";
 import { formatProgramResultWhatsAppText } from "../../lib/meladAdminAnalytics.ts";
 import {
-  FESTIVAL_HOST,
   downloadBatchNodesZip,
-  exportBatchCallListPdf,
   exportBatchCertificatesPdf,
-  exportCategoryAndScorersPdf,
-  exportChestCardsPdf,
-  exportChestNumberRosterPdf,
-  exportFourUpJudgeSheetsPdf,
-  exportGenderParticipationExcel,
-  exportGenderParticipationPdf,
-  exportGreenRoomSignSheetPdf,
-  exportParticipantsWithoutMajorPrizesPdf,
-  exportPrizeDistributionRegisterPdf,
-  exportProgramParticipationRegisterPdf,
-  exportResultsSummaryPdf,
   exportRowsToExcel,
-  exportStageSlipsPdf,
-  exportStudentParticipationSummaryPdf,
-  exportStudentPrizeDistributionPdf,
-  exportTeamWiseResultsPdf,
-  exportTeamZoneClassRosterPdf,
 } from "../../lib/festivalExports.js";
 
 export default function ResultsCertificatesPage() {
@@ -81,17 +63,12 @@ export default function ResultsCertificatesPage() {
     teams,
     categories,
     programs,
-    students,
-    registrations,
     markEntries,
-    schedules,
     results,
     publishedResults,
     leaderboard,
     allScorers: topScorers,
     zonesList,
-    teamsMap,
-    catsMap,
     programsMap,
     refresh,
   } = useAdminFestivalData();
@@ -224,39 +201,6 @@ export default function ResultsCertificatesPage() {
     [topScorers, activeFestival, awardScopeMode, awardSelectedZones, zonesList],
   );
 
-  const scopedPrograms = useMemo(() => {
-    return programs.filter((p) => {
-      if (pdfCategory !== "all" && p.categoryId !== pdfCategory) return false;
-      if (
-        pdfStageZone !== "all" &&
-        (p.stageZone || (p.isStageItem === false ? "Off Stage" : "Stage")) !==
-          pdfStageZone
-      ) {
-        return false;
-      }
-      if (pdfGender !== "all" && (p.gender || "Mixed") !== pdfGender) {
-        return false;
-      }
-      if (pdfProgram !== "all" && p.id !== pdfProgram) return false;
-      return true;
-    });
-  }, [programs, pdfCategory, pdfStageZone, pdfGender, pdfProgram]);
-
-  const scopedStudents = useMemo(() => {
-    return students.filter((s) => {
-      if (pdfCategory !== "all" && s.categoryId !== pdfCategory) return false;
-      if (pdfTeam !== "all" && s.teamId !== pdfTeam) return false;
-      if (
-        pdfGender !== "all" &&
-        pdfGender !== "Mixed" &&
-        s.gender !== pdfGender
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [students, pdfCategory, pdfTeam, pdfGender]);
-
   const scopedResults = useMemo(() => {
     return publishedResults.filter((r) => {
       if (pdfCategory !== "all" && r.categoryId !== pdfCategory) return false;
@@ -273,14 +217,6 @@ export default function ResultsCertificatesPage() {
       return true;
     });
   }, [publishedResults, pdfCategory, pdfStageZone, pdfGender, pdfProgram]);
-
-  const scopedRegistrations = useMemo(() => {
-    return registrations.filter((reg) => {
-      if (pdfTeam !== "all" && reg.teamId !== pdfTeam) return false;
-      if (pdfProgram !== "all" && reg.programId !== pdfProgram) return false;
-      return true;
-    });
-  }, [registrations, pdfTeam, pdfProgram]);
 
   const allWinnerEntries = useMemo(() => {
     const items = [];
@@ -738,15 +674,10 @@ export default function ResultsCertificatesPage() {
               label: `Top Scorers & Star/Pen (${topScorers.length})`,
               icon: Award,
             },
-            {
-              id: "exports",
-              label: "Print, Posters & PDFs",
-              icon: Printer,
-            },
           ]}
           value={activeTab}
           onChange={setActiveTab}
-          ariaLabel="Results & PDF sections"
+          ariaLabel="Results sections"
         />
 
         <span className="font-mono text-[11px] font-semibold text-[var(--color-ink-soft)] tabular-nums">
@@ -759,7 +690,7 @@ export default function ResultsCertificatesPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
           to="/admin/mark-entry"
-          className="liquid-glass melad-kpi-accent-amber rounded-xl p-4 hover:shadow-md transition-all"
+          className="melad-stat-card p-4"
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
             Pending Programs
@@ -775,7 +706,7 @@ export default function ResultsCertificatesPage() {
 
         <Link
           to="/admin/mark-entry"
-          className="liquid-glass melad-kpi-accent-indigo rounded-xl p-4 hover:shadow-md transition-all"
+          className="melad-stat-card p-4"
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
             In Progress Scoring
@@ -794,7 +725,7 @@ export default function ResultsCertificatesPage() {
             setActiveTab("results");
             setResultStatusFilter("draft");
           }}
-          className="text-left liquid-glass melad-kpi-accent-purple rounded-xl p-4 hover:shadow-md transition-all"
+          className="text-left melad-stat-card p-4"
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
             Drafts Ready
@@ -813,7 +744,7 @@ export default function ResultsCertificatesPage() {
             setActiveTab("results");
             setResultStatusFilter("published");
           }}
-          className="text-left liquid-glass melad-kpi-accent-green rounded-xl p-4 hover:shadow-md transition-all"
+          className="text-left melad-stat-card p-4"
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
             Published Results
@@ -1396,574 +1327,6 @@ export default function ResultsCertificatesPage() {
             )}
           </LiquidGlassPanel>
         </div>
-      )}
-
-      {/* TAB 3: Print, Posters & Official A4 PDF Suite */}
-      {activeTab === "exports" && (
-        <LiquidGlassPanel as="section" className="rounded-2xl overflow-hidden">
-          <div className="p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-3.5">
-              <div>
-                <h3 className="text-base font-bold text-[var(--color-sky-950)] flex items-center gap-2">
-                  <Printer className="h-4 w-4 text-[var(--color-sky-700)]" />
-                  <span>Print &amp; PDF Generator Suite</span>
-                </h3>
-                <p className="text-xs text-[var(--color-ink-soft)]">
-                  Filter below or leave on All to generate complete A4 PDFs with{" "}
-                  {FESTIVAL_HOST} QR verification.
-                </p>
-              </div>
-              <span className="font-mono text-[11px] font-semibold text-[var(--color-sky-700)] tabular-nums">
-                {scopedPrograms.length} Programs · {scopedStudents.length}{" "}
-                Students · {scopedResults.length} Results
-              </span>
-            </div>
-
-            {/* Scope Filters */}
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-              <select
-                value={pdfCategory}
-                onChange={(e) => {
-                  setPdfCategory(e.target.value);
-                  setPdfProgram("all");
-                }}
-                aria-label="Scope by category"
-                className="min-h-[38px] rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold"
-              >
-                <option value="all">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={pdfStageZone}
-                onChange={(e) => setPdfStageZone(e.target.value)}
-                aria-label="Scope by stage format"
-                className="min-h-[38px] rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold"
-              >
-                <option value="all">Stage &amp; Off Stage</option>
-                <option value="Stage">Stage Only</option>
-                <option value="Off Stage">Off Stage Only</option>
-              </select>
-
-              <select
-                value={
-                  isPrathibothsava && pdfGender === "Girls" ? "all" : pdfGender
-                }
-                onChange={(e) => setPdfGender(e.target.value)}
-                aria-label="Scope by wing"
-                className="min-h-[38px] rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold"
-              >
-                <option value="all">All Wings</option>
-                <option value="Boys">Boys</option>
-                {!isPrathibothsava && <option value="Girls">Girls</option>}
-                <option value="Mixed">Mixed</option>
-              </select>
-
-              <select
-                value={pdfTeam}
-                onChange={(e) => setPdfTeam(e.target.value)}
-                aria-label="Scope by team"
-                className="min-h-[38px] rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold"
-              >
-                <option value="all">All Teams</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={pdfProgram}
-                onChange={(e) => setPdfProgram(e.target.value)}
-                aria-label="Scope by program"
-                className="min-h-[38px] rounded-lg liquid-glass-input px-3 py-2 text-xs font-semibold"
-              >
-                <option value="all">All Programs</option>
-                {programs
-                  .filter(
-                    (p) => pdfCategory === "all" || p.categoryId === pdfCategory,
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code} · {p.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Hairline-divided Report Matrix (zero nested boxed cards) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 border-t border-[var(--color-line)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
-            {/* Group 1: Results & Prize Ceremony */}
-            <div className="p-5 space-y-3">
-              <p className="text-xs font-semibold text-[var(--color-sky-700)]">
-                Results &amp; Prize Reports
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportResultsSummaryPdf(
-                          scopedResults,
-                          leaderboard,
-                          settings,
-                        ),
-                      "Results Summary PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Results Summary</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportTeamWiseResultsPdf(
-                          teams,
-                          scopedResults,
-                          leaderboard,
-                          settings,
-                        ),
-                      "Team-Wise Results PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Team-Wise Results</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportCategoryAndScorersPdf(
-                          categories,
-                          teams,
-                          scopedResults,
-                          topScorers,
-                          settings,
-                          {
-                            festivalId: activeFestival,
-                            scopeMode: awardScopeMode,
-                            selectedZones: awardSelectedZones,
-                            availableZones: zonesList,
-                          },
-                        ),
-                      "Category & Scorers PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Category &amp; Scorers</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportStudentPrizeDistributionPdf(
-                          scopedResults,
-                          teamsMap,
-                          settings,
-                        ),
-                      "Prize Distribution Tally PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Prize Distribution Tally</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportPrizeDistributionRegisterPdf(
-                          scopedResults,
-                          settings,
-                        ),
-                      "Prize Ceremony Register PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Prize Ceremony Register</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportParticipantsWithoutMajorPrizesPdf(
-                          scopedStudents,
-                          scopedRegistrations,
-                          publishedResults,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                        ),
-                      "Without Major Prizes PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Without Major Prizes</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Group 2: Stage, Green Room & Evaluation */}
-            <div className="p-5 space-y-3">
-              <p className="text-xs font-semibold text-[var(--color-sky-700)]">
-                Stage &amp; Evaluation Sheets
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportBatchCallListPdf(
-                          scopedPrograms,
-                          scopedRegistrations,
-                          teamsMap,
-                          settings,
-                        ),
-                      "Master Call List PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Master Call List</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportGreenRoomSignSheetPdf(
-                          scopedPrograms,
-                          scopedRegistrations,
-                          teamsMap,
-                          settings,
-                        ),
-                      "Green Room Sign Sheets PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Green Room Sign Sheets</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={scopedPrograms.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportFourUpJudgeSheetsPdf(
-                          scopedPrograms,
-                          scopedRegistrations,
-                          settings,
-                          { blindMode: false },
-                        ),
-                      "4-Up Judge Sheets PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>4-Up Judge Sheets (2×2 Cut)</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={scopedPrograms.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportFourUpJudgeSheetsPdf(
-                          scopedPrograms,
-                          scopedRegistrations,
-                          settings,
-                          { blindMode: true },
-                        ),
-                      "4-Up Blind Judge Sheets PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <EyeOff className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>4-Up Blind Judge Sheets</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={schedules.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () => exportStageSlipsPdf(schedules, settings, activeFestival),
-                      "Stage Schedule PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Stage Schedule PDF</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Group 3: Participants & Registration Registers */}
-            <div className="p-5 space-y-3">
-              <p className="text-xs font-semibold text-[var(--color-sky-700)]">
-                Participant &amp; Register Lists
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  disabled={scopedStudents.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportChestCardsPdf(
-                          scopedStudents,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                          scopedRegistrations,
-                          programsMap,
-                        ),
-                      "Chest & Program Cards PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Chest &amp; Program Cards</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={scopedStudents.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportChestNumberRosterPdf(
-                          scopedStudents,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                          "category",
-                        ),
-                      "Chest List (Category) PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Chest List (Category)</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={scopedStudents.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportChestNumberRosterPdf(
-                          scopedStudents,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                          "class",
-                        ),
-                      "Chest List (Class) PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Chest List (Class)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportProgramParticipationRegisterPdf(
-                          scopedPrograms,
-                          scopedRegistrations,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                        ),
-                      "Program Participation Register PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Program Participation Register</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={scopedStudents.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportStudentParticipationSummaryPdf(
-                          scopedStudents,
-                          scopedRegistrations,
-                          programsMap,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                        ),
-                      "Student Summary PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Student Summary</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={students.length === 0 || teams.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportTeamZoneClassRosterPdf(
-                          students,
-                          categories,
-                          teams,
-                          registrations,
-                          programsMap,
-                          settings,
-                          pdfTeam,
-                          activeFestival,
-                        ),
-                      "Team Zone & Class Roster PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Team Zone &amp; Class PDF</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={students.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportGenderParticipationPdf(
-                          "Boys",
-                          students,
-                          registrations,
-                          programsMap,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                        ),
-                      "Boys Programs PDF",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Boys Programs PDF</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={students.length === 0}
-                  onClick={() =>
-                    runSafeExport(
-                      () =>
-                        exportGenderParticipationExcel(
-                          "Boys",
-                          students,
-                          registrations,
-                          programsMap,
-                          teamsMap,
-                          catsMap,
-                          settings,
-                        ),
-                      "Boys Programs Excel",
-                    )
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                  <span>Boys Excel</span>
-                </button>
-                {!isPrathibothsava && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={students.length === 0}
-                      onClick={() =>
-                        runSafeExport(
-                          () =>
-                            exportGenderParticipationPdf(
-                              "Girls",
-                              students,
-                              registrations,
-                              programsMap,
-                              teamsMap,
-                              catsMap,
-                              settings,
-                            ),
-                          "Girls Programs PDF",
-                        )
-                      }
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                      <span>Girls Programs PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={students.length === 0}
-                      onClick={() =>
-                        runSafeExport(
-                          () =>
-                            exportGenderParticipationExcel(
-                              "Girls",
-                              students,
-                              registrations,
-                              programsMap,
-                              teamsMap,
-                              catsMap,
-                              settings,
-                            ),
-                          "Girls Programs Excel",
-                        )
-                      }
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg liquid-glass-input px-2.5 py-1.5 text-xs font-medium hover:border-[var(--color-sky-700)] disabled:opacity-50"
-                    >
-                      <Download className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
-                      <span>Girls Excel</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </LiquidGlassPanel>
       )}
 
       {/* Offscreen stage node for batch PNG ZIP capture */}

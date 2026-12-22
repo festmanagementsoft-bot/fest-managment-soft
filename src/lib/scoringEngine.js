@@ -158,8 +158,8 @@ export function getDefaultSettings(festivalId = "jashne_rabeeh") {
     zones: [...ZONE_TYPES],
     awardScopeMode: "all",
     awardSelectedZones: [...ZONE_TYPES],
-    loadingEffectEnabled: true,
-    loadingEffectOnAdminLogin: true,
+    loadingEffectEnabled: false,
+    loadingEffectOnAdminLogin: false,
     loadingEffectBlur: 42,
     loadingEffectDurationMs: 3600,
     participationLimits: {

@@ -23,8 +23,8 @@ export interface LoadingEffectConfig {
 }
 
 export const DEFAULT_LOADING_EFFECT_CONFIG: LoadingEffectConfig = {
-  enabled: true,
-  showOnAdminLogin: true,
+  enabled: false,
+  showOnAdminLogin: false,
   blurPx: 42,
   assembleMs: ENTRANCE_TIMING.assembleMs,
 };

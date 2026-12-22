@@ -48,10 +48,11 @@ import {
   useAdminFestivalData,
 } from "../../lib/adminDataContext.jsx";
 import { buildUniversalAdminSearchResults } from "../../lib/meladAdminAnalytics.ts";
+import { cleanMetadataField } from "../../lib/headerFormatting.ts";
 import { setTheme, useTheme } from "../../lib/themeStore.js";
 
 const ROUTE_TITLES = {
-  "/admin": "Dashboard Overview",
+  "/admin": "Dashboard",
   "/admin/teams": "Teams & Categories",
   "/admin/students": "Students",
   "/admin/programs": "Programs",
@@ -281,7 +282,7 @@ function PortalLayoutShell() {
   }, [mobileOpen, quickJumpOpen]);
 
   const navGroups = useMemo(() => {
-    const groupOrder = ["Core", "Competition", "Reports & Tools", "Governance"];
+    const groupOrder = ["Workspace", "Tools & Governance"];
     return groupOrder
       .map((heading) => ({
         heading,
@@ -365,7 +366,7 @@ function PortalLayoutShell() {
             />
             <div className="min-w-0">
               <p className="font-display text-[15px] font-extrabold text-white truncate group-hover:text-violet-300 transition-colors">
-                {settings.instituteName || "Admin Portal"}
+                {cleanMetadataField(settings.instituteName, 140) || "Admin Portal"}
               </p>
               <p className="text-[11px] font-medium text-slate-400 truncate">
                 {currentEdition.label}
@@ -519,8 +520,8 @@ function PortalLayoutShell() {
 
   return (
     <div className="melad-admin-shell min-h-screen flex overflow-x-clip">
-      {/* Persistent Desktop Sidebar — Always open on desktop (260px) */}
-      <aside className="hidden md:block w-[260px] shrink-0 sticky top-0 h-screen">
+      {/* Persistent Desktop Sidebar — Always open on desktop (270px) */}
+      <aside className="hidden md:block w-[270px] shrink-0 sticky top-0 h-screen">
         {renderSidebar()}
       </aside>
 
@@ -608,7 +609,7 @@ function PortalLayoutShell() {
         </header>
 
         {/* Workspace Container */}
-        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-8 max-w-[1440px] w-full mx-auto space-y-5">
+        <main className="flex-1 p-4 pb-6 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
           <ActionFeedbackBanner
             error={layoutError || dataError}
             onDismissError={() => {
@@ -618,12 +619,16 @@ function PortalLayoutShell() {
           />
           <Outlet />
         </main>
+
+        <footer className="melad-dashboard-footer px-6 py-4 pb-24 md:pb-5 text-center text-xs font-medium">
+          © JK HIMAMI. All Rights Reserved.
+        </footer>
       </div>
 
-      {/* Mobile Bottom Nav Bar */}
+      {/* Mobile Bottom Nav Bar (5 items: Home, Teams, Students, Programs, More) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 melad-admin-topbar border-t px-1.5 py-1 flex items-center justify-around gap-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 melad-admin-topbar border-t px-2 py-1 grid grid-cols-5 items-center gap-1"
       >
         {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
           const Icon = ICON_BY_ROUTE[item.to] || LayoutDashboard;
@@ -633,7 +638,7 @@ function PortalLayoutShell() {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center rounded-lg px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold transition-colors ${
+                `flex flex-col items-center justify-center rounded-lg px-1.5 py-1 min-h-[44px] text-[10px] font-semibold transition-colors ${
                   isActive
                     ? "bg-violet-600 text-white"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -641,7 +646,7 @@ function PortalLayoutShell() {
               }
             >
               <Icon className="h-4 w-4 mb-0.5 shrink-0" />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate max-w-full">{item.label}</span>
             </NavLink>
           );
         })}
@@ -649,7 +654,7 @@ function PortalLayoutShell() {
           type="button"
           onClick={() => setMobileOpen(true)}
           aria-label="More workspace modules"
-          className="flex flex-col items-center justify-center rounded-lg px-2 py-1 min-w-[54px] min-h-[44px] text-[10px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400"
+          className="flex flex-col items-center justify-center rounded-lg px-1.5 py-1 min-h-[44px] text-[10px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400"
         >
           <MoreHorizontal className="h-4 w-4 mb-0.5 shrink-0" />
           <span>More</span>

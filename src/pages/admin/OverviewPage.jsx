@@ -4,14 +4,20 @@ import {
   ArrowRight,
   Award,
   BarChart3,
-  BookOpen,
+  Check,
+  ClipboardCheck,
+  Copy,
   Database,
   ExternalLink,
   FileText,
   Layers,
+  Monitor,
   PieChart,
+  Share2,
+  Sparkles,
   Trophy,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { LiquidGlassPanel, ProgressRing } from "../../components/LiquidGlass.jsx";
 import StarPenAwardsCard from "../../components/StarPenAwardsCard.jsx";
@@ -45,7 +51,6 @@ export default function OverviewPage() {
   const {
     activeFestival,
     settings,
-    logos,
     teams,
     categories,
     programs,
@@ -65,6 +70,7 @@ export default function OverviewPage() {
   const [seeding, setSeeding] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [copiedHubLink, setCopiedHubLink] = useState("");
   const [awardScopeMode, setAwardScopeMode] = useState("all");
   const [awardSelectedZones, setAwardSelectedZones] = useState(() => zonesList);
 
@@ -219,6 +225,36 @@ export default function OverviewPage() {
     }
   };
 
+  const buildPublicPathUrl = (routePath) => {
+    if (typeof window !== "undefined" && window.location?.origin) {
+      return `${window.location.origin}${routePath}`;
+    }
+    return routePath;
+  };
+
+  const handleCopyPortalLink = async (key, routePath, label) => {
+    setErrorMsg("");
+    try {
+      const fullUrl = buildPublicPathUrl(routePath);
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+        setCopiedHubLink(key);
+        setStatusMsg(`${label} copied: ${fullUrl}`);
+        setTimeout(() => {
+          setCopiedHubLink((prev) => (prev === key ? "" : prev));
+        }, 2200);
+      } else {
+        throw new Error("Clipboard permission unavailable.");
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || `Could not copy ${label}.`);
+    }
+  };
+
+  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(
+    `*${settings?.festivalTitle || editionLabel} — Live Results*\nView published results and team standings:\n${buildPublicPathUrl("/results")}`,
+  )}`;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -291,85 +327,110 @@ export default function OverviewPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         <Link
           to="/admin/teams"
-          className="liquid-glass melad-kpi-accent-indigo rounded-xl p-4 hover:border-indigo-300 transition-colors"
+          className="melad-stat-card p-4 flex items-start justify-between gap-2.5"
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Teams
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
-            {teams.length}
-          </p>
-          <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
-            {zonesList.length} zones →
-          </p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Teams
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
+              {teams.length}
+            </p>
+            <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              {zonesList.length} zones →
+            </p>
+          </div>
+          <span className="h-9 w-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+            <Layers className="h-4 w-4" />
+          </span>
         </Link>
 
         <Link
           to="/admin/students"
-          className="liquid-glass melad-kpi-accent-violet rounded-xl p-4 hover:border-violet-300 transition-colors"
+          className="melad-stat-card p-4 flex items-start justify-between gap-2.5"
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Students
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
-            {students.length}
-          </p>
-          <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
-            B: {telemetrySplits.boys}
-            {activeFestival !== "prathibothsava"
-              ? ` · G: ${telemetrySplits.girls}`
-              : ""}
-          </p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Students
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
+              {students.length}
+            </p>
+            <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              B: {telemetrySplits.boys}
+              {activeFestival !== "prathibothsava"
+                ? ` · G: ${telemetrySplits.girls}`
+                : ""}
+            </p>
+          </div>
+          <span className="h-9 w-9 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+            <Users className="h-4 w-4" />
+          </span>
         </Link>
 
         <Link
           to="/admin/programs"
-          className="liquid-glass melad-kpi-accent-indigo rounded-xl p-4 hover:border-indigo-300 transition-colors"
+          className="melad-stat-card p-4 flex items-start justify-between gap-2.5"
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Programs
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
-            {programs.length}
-          </p>
-          <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
-            Stg {telemetrySplits.stagePrograms} · Off {telemetrySplits.offStagePrograms}
-          </p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Programs
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
+              {programs.length}
+            </p>
+            <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              Stg {telemetrySplits.stagePrograms} · Off {telemetrySplits.offStagePrograms}
+            </p>
+          </div>
+          <span className="h-9 w-9 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+            <ClipboardCheck className="h-4 w-4" />
+          </span>
         </Link>
 
         <Link
           to="/admin/programs"
-          className="liquid-glass melad-kpi-accent-emerald rounded-xl p-4 hover:border-emerald-300 transition-colors"
+          className="melad-stat-card p-4 flex items-start justify-between gap-2.5"
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Entries
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
-            {registrations.length}
-          </p>
-          <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
-            {schedules.length} scheduled
-          </p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Entries
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
+              {registrations.length}
+            </p>
+            <p className="mt-1 text-[11px] font-mono text-[var(--color-ink-soft)] tabular-nums">
+              {schedules.length} scheduled
+            </p>
+          </div>
+          <span className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <BarChart3 className="h-4 w-4" />
+          </span>
         </Link>
 
         <Link
           to="/admin/judges"
-          className="liquid-glass melad-kpi-accent-amber rounded-xl p-4 hover:border-amber-300 transition-colors"
+          className="melad-stat-card p-4 flex items-start justify-between gap-2.5"
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Judges
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
-            {telemetrySplits.activeJudges}
-          </p>
-          <p className="mt-1 text-[11px] text-violet-700 dark:text-violet-300 font-semibold">
-            Manage Panel →
-          </p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+              Judges
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums text-[var(--color-sky-950)]">
+              {telemetrySplits.activeJudges}
+            </p>
+            <p className="mt-1 text-[11px] text-violet-700 dark:text-violet-300 font-semibold">
+              Manage Panel →
+            </p>
+          </div>
+          <span className="h-9 w-9 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <UserCheck className="h-4 w-4" />
+          </span>
         </Link>
 
         <Link
           to="/admin/results"
-          className="liquid-glass melad-kpi-accent-violet rounded-xl p-4 flex items-center justify-between gap-2 hover:border-violet-300 transition-colors"
+          className="melad-stat-card p-4 flex items-center justify-between gap-2"
         >
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
@@ -900,6 +961,124 @@ export default function OverviewPage() {
             )}
           </div>
         </LiquidGlassPanel>
+      </div>
+
+      {/* Official Melad-Software Portal Showcase Action Cards */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="melad-stat-card p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className="h-11 w-11 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[var(--color-sky-950)]">
+                Result Poster Portal
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--color-ink-soft)]">
+                Download high-resolution event posters, team standing boards, and winner certificates.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Link
+              to="/admin/results"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-1.5 text-xs font-semibold hover:brightness-105"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              <span>Open Posters &amp; Results</span>
+            </Link>
+            <Link
+              to="/admin/exports"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Exports Hub</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="melad-stat-card p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className="h-11 w-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <ExternalLink className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[var(--color-sky-950)]">
+                Public Results Hub
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--color-ink-soft)]">
+                Share the verified live public results page and standings board with teachers and parents.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleCopyPortalLink("public", "/results", "Public Results link")}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              {copiedHubLink === "public" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-emerald-600" />
+              )}
+              <span>{copiedHubLink === "public" ? "Copied" : "Copy Link"}</span>
+            </button>
+            <a
+              href={whatsappShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              <Share2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Share via WhatsApp</span>
+            </a>
+            <Link
+              to="/results"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Open Public Results</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="melad-stat-card p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className="h-11 w-11 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Monitor className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[var(--color-sky-950)]">
+                Live Championship Display
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--color-ink-soft)]">
+                Project real-time team scores, published podium cards, and ticker updates on stage screens.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleCopyPortalLink("display", "/live-display", "Live Display link")}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              {copiedHubLink === "display" ? (
+                <Check className="h-3.5 w-3.5 text-amber-600" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-amber-600" />
+              )}
+              <span>{copiedHubLink === "display" ? "Copied" : "Copy Display Link"}</span>
+            </button>
+            <Link
+              to="/live-display"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              <span>Open Live Display</span>
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

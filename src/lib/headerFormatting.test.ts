@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cleanMetadataField,
   formatHeroDateLine,
   formatHeroDateParts,
   formatOrganizationLocationLine,
@@ -31,6 +32,27 @@ describe("headerFormatting", () => {
 
   it("falls back cleanly to Annual Edition when all date fields are blank", () => {
     assert.equal(formatHeroDateLine({ instituteName: "Custom Madrasa" }), "Annual Edition");
+  });
+
+  it("strips placeholder tokens like No, N/A, and hyphens from metadata fields", () => {
+    assert.equal(cleanMetadataField("No"), "");
+    assert.equal(cleanMetadataField(" n/a "), "");
+    assert.equal(cleanMetadataField("-"), "");
+    assert.equal(
+      formatHeroDateLine({
+        eventDate: "No",
+        eventTime: "N/A",
+        academicYear: "no",
+      }),
+      "Annual Edition",
+    );
+    assert.equal(
+      formatOrganizationLocationLine({
+        instituteName: "Hidayathussibiyan Madrasa",
+        location: "No",
+      }),
+      "Hidayathussibiyan Madrasa",
+    );
   });
 
   it("formats bottom organization and location line cleanly", () => {

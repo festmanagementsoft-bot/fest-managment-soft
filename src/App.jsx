@@ -1,8 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { AmbientLiquidCanvas } from "./components/LiquidGlass.jsx";
-import LiquidGlassEntrance from "./components/LiquidGlassEntrance.jsx";
 import PortalGuard from "./components/PortalGuard.jsx";
 import PublicLayout from "./components/PublicLayout.jsx";
 import PublicFestivalHub from "./pages/PublicFestivalHub.jsx";
@@ -66,13 +65,7 @@ const InstitutionSettingsPage = lazy(() =>
 );
 
 function RouteLoadingFallback() {
-  return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <div className="liquid-glass rounded-2xl px-6 py-3 text-xs font-semibold text-[var(--color-ink-soft)]">
-        Loading portal view...
-      </div>
-    </div>
-  );
+  return <div className="min-h-screen" aria-busy="true" />;
 }
 
 function AdminBoundary({ children }) {
@@ -85,8 +78,6 @@ function AdminBoundary({ children }) {
 }
 
 export default function App() {
-  const [entrancePhase, setEntrancePhase] = useState("assemble");
-
   useEffect(() => {
     const timer = setTimeout(() => {
       prefetchAllPublicRoutes();
@@ -94,24 +85,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  const appRevealStyle =
-    entrancePhase === "assemble"
-      ? {
-          opacity: 0.88,
-          transition: "opacity 680ms cubic-bezier(0.22, 1, 0.36, 1)",
-        }
-      : entrancePhase === "tear"
-        ? {
-            opacity: 1,
-            transition: "opacity 680ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }
-        : undefined;
-
   return (
     <ErrorBoundary scope="app">
       <AmbientLiquidCanvas />
-      <LiquidGlassEntrance onPhaseChange={setEntrancePhase} />
-      <div style={appRevealStyle}>
+      <div>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
