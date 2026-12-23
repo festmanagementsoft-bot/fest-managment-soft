@@ -3,18 +3,26 @@
     "rules": "firestore.rules"
   },
   "hosting": {
-    "public": "dist",
+    "public": "dist/melad",
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**",
-      "assets/aistudio/**"
+      "**/node_modules/**"
     ],
-    "rewrites": [
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
+    "redirects": [
+      { "source": "/authorized-by-me/pages/admin", "destination": "/pages/admin-dashboard.html", "type": 302 },
+      { "source": "/admin", "destination": "/pages/admin-dashboard.html", "type": 302 },
+      { "source": "/admin/**", "destination": "/pages/admin-dashboard.html", "type": 302 },
+      { "source": "/super-admin", "destination": "/pages/super-admin.html", "type": 302 },
+      { "source": "/results", "destination": "/pages/public-results.html?id=hidayathussibiyan", "type": 302 },
+      { "source": "/schedule", "destination": "/pages/public-results-hub.html?id=hidayathussibiyan", "type": 302 },
+      { "source": "/announcements", "destination": "/pages/public-results-hub.html?id=hidayathussibiyan", "type": 302 },
+      { "source": "/live-display", "destination": "/pages/live-display.html?id=hidayathussibiyan", "type": 302 },
+      { "source": "/team-point-poster", "destination": "/pages/team-point-poster.html?id=hidayathussibiyan", "type": 302 },
+      { "source": "/certificate-studio", "destination": "/pages/certificate-generator.html", "type": 302 },
+      { "source": "/leader-portal", "destination": "/pages/leader-portal.html", "type": 302 },
+      { "source": "/judge-portal", "destination": "/pages/judge-portal.html", "type": 302 },
+      { "source": "/finance-access", "destination": "/pages/finance-access.html", "type": 302 }
     ],
     "headers": [
       {
@@ -52,7 +60,7 @@
         ]
       },
       {
-        "source": "/admin{,/**}",
+        "source": "/admin/**",
         "headers": [
           {
             "key": "X-Robots-Tag",
@@ -65,7 +73,7 @@
         ]
       },
       {
-        "source": "/authorized-by-me{,/**}",
+        "source": "/authorized-by-me/**",
         "headers": [
           {
             "key": "X-Robots-Tag",
