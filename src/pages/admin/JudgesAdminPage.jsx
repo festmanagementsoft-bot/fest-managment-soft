@@ -149,18 +149,18 @@ export default function JudgesAdminPage() {
 
   const handleCopyQueueLink = async (judge) => {
     setErrorMsg("");
-    const url = `${window.location.origin}/admin/mark-entry?judgeId=${encodeURIComponent(judge.id)}&focus=judge`;
+    const url = `${window.location.origin}/judge-portal?judgeId=${encodeURIComponent(judge.id)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setStatusMsg(`Copied Judge Focus Mode link for ${judge.name}.`);
+      setStatusMsg(`Copied Judge Portal link for ${judge.name}.`);
     } catch {
-      setStatusMsg(`Focus path: /admin/mark-entry?judgeId=${judge.id}&focus=judge`);
+      setStatusMsg(`Judge Portal path: /judge-portal?judgeId=${judge.id}`);
     }
   };
 
   const handleCopyWhatsAppInvite = async (judge, assignedList) => {
     setErrorMsg("");
-    const portalUrl = `${window.location.origin}/admin/mark-entry?judgeId=${encodeURIComponent(judge.id)}&focus=judge`;
+    const portalUrl = `${window.location.origin}/judge-portal?judgeId=${encodeURIComponent(judge.id)}`;
     const text = buildJudgeQueueWhatsAppInvite({
       judge,
       portalUrl,
@@ -494,18 +494,18 @@ export default function JudgesAdminPage() {
                           <span>Copy Invite</span>
                         </button>
                         <Link
-                          to={`/admin/mark-entry?judgeId=${encodeURIComponent(judge.id)}&focus=judge`}
+                          to={`/judge-portal?judgeId=${encodeURIComponent(judge.id)}`}
                           className="inline-flex items-center gap-1 rounded-lg liquid-glass-pill-active px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
                         >
                           <Focus className="h-3.5 w-3.5" />
-                          <span>Focus Desk</span>
+                          <span>Judge Portal</span>
                         </Link>
                         <Link
                           to={`/admin/mark-entry?judgeId=${encodeURIComponent(judge.id)}`}
                           className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1.5 min-h-[32px] text-[11px] font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Queue</span>
+                          <span>Admin Queue</span>
                         </Link>
                         <button
                           type="button"

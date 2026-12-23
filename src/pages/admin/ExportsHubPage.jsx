@@ -386,6 +386,22 @@ export default function ExportsHubPage() {
           </button>
 
           <Link
+            to="/team-point-poster"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+          >
+            <Image className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Poster Studio</span>
+          </Link>
+
+          <Link
+            to="/certificate-studio"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap"
+          >
+            <Award className="h-3.5 w-3.5 text-amber-500" />
+            <span>Certificate Studio</span>
+          </Link>
+
+          <Link
             to="/live-display"
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-1.5 text-xs font-semibold hover:brightness-105 whitespace-nowrap"
           >

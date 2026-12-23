@@ -468,11 +468,11 @@ function firewallHeadersMiddleware(
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' data: https://fonts.gstatic.com",
       "img-src 'self' data: blob: https:",
-      "connect-src 'self' https://*.googleapis.com https://apis.google.com https://*.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com https://*.web.app wss://*.firebaseio.com https://accounts.google.com",
+      `connect-src 'self' ${!isProduction ? "ws://localhost:* " : ""}https://*.googleapis.com https://apis.google.com https://*.gstatic.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com https://*.web.app wss://*.firebaseio.com https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net`,
       "frame-src 'self' https://*.firebaseapp.com https://*.web.app https://accounts.google.com",
       "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog",
       "object-src 'none'",
@@ -1268,6 +1268,13 @@ async function startServer() {
       const mapped = mapGeminiError(err);
       res.status(mapped.status).json({ error: mapped.message });
     }
+  });
+
+  app.get("/melad", (_req, res) => {
+    res.redirect("/melad/index.html");
+  });
+  app.get("/melad/", (_req, res) => {
+    res.redirect("/melad/index.html");
   });
 
   if (!isProduction) {

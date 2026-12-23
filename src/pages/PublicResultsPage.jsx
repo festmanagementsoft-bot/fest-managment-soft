@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Award,
   Download,
@@ -303,8 +303,22 @@ export default function PublicResultsPage() {
               className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Sparkles className="h-4 w-4 text-[var(--color-sky-700)]" />
-              <span>Team Point Poster</span>
+              <span>Quick Poster</span>
             </button>
+            <Link
+              to="/team-point-poster"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+            >
+              <Trophy className="h-4 w-4 text-amber-500" />
+              <span>Poster Studio</span>
+            </Link>
+            <Link
+              to="/certificate-studio"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl liquid-glass-input px-3.5 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+            >
+              <Award className="h-4 w-4 text-[var(--color-sky-700)]" />
+              <span>Certificates</span>
+            </Link>
             <button
               type="button"
               disabled={results.length === 0}

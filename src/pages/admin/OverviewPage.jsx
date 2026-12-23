@@ -594,7 +594,7 @@ export default function OverviewPage() {
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className="h-2.5 w-2.5 rounded-sm shrink-0"
-                          style={{ backgroundColor: row.color || "#0284C7" }}
+                          style={{ backgroundColor: row.color || "#4F46E5" }}
                         />
                         <span className="font-semibold text-[var(--color-ink)] truncate">
                           {row.teamName}
@@ -747,7 +747,7 @@ export default function OverviewPage() {
                       >
                         <span
                           className="h-2.5 w-2.5 rounded-sm shrink-0"
-                          style={{ backgroundColor: row.color || "#0284C7" }}
+                          style={{ backgroundColor: row.color || "#4F46E5" }}
                         />
                         <span>{row.teamName}</span>
                         {row.teamCode && (
@@ -873,7 +873,7 @@ export default function OverviewPage() {
                           >
                             <span
                               className="h-3 w-3 rounded-sm shrink-0"
-                              style={{ backgroundColor: t.color || "#0284C7" }}
+                              style={{ backgroundColor: t.color || "#4F46E5" }}
                             />
                             <span className="font-semibold">{t.name}</span>
                             {t.code && (
@@ -985,14 +985,21 @@ export default function OverviewPage() {
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-pill-active px-3.5 py-1.5 text-xs font-semibold hover:brightness-105"
             >
               <Trophy className="h-3.5 w-3.5" />
-              <span>Open Posters &amp; Results</span>
+              <span>Results &amp; Posters</span>
             </Link>
             <Link
-              to="/admin/exports"
+              to="/team-point-poster"
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
             >
-              <FileText className="h-3.5 w-3.5" />
-              <span>Exports Hub</span>
+              <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+              <span>Team Point Poster</span>
+            </Link>
+            <Link
+              to="/certificate-studio"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              <Award className="h-3.5 w-3.5 text-violet-600" />
+              <span>Certificate Studio</span>
             </Link>
           </div>
         </div>
@@ -1004,10 +1011,10 @@ export default function OverviewPage() {
             </span>
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-[var(--color-sky-950)]">
-                Public Results Hub
+                Public &amp; Role Portals
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--color-ink-soft)]">
-                Share the verified live public results page and standings board with teachers and parents.
+                Share the verified public results hub or launch standalone Team Leader and Judge scoring portals.
               </p>
             </div>
           </div>
@@ -1024,6 +1031,20 @@ export default function OverviewPage() {
               )}
               <span>{copiedHubLink === "public" ? "Copied" : "Copy Link"}</span>
             </button>
+            <Link
+              to="/leader-portal"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              <Users className="h-3.5 w-3.5 text-indigo-600" />
+              <span>Leader Portal</span>
+            </Link>
+            <Link
+              to="/judge-portal"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-violet-600" />
+              <span>Judge Portal</span>
+            </Link>
             <a
               href={whatsappShareUrl}
               target="_blank"
@@ -1031,14 +1052,14 @@ export default function OverviewPage() {
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold"
             >
               <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Share via WhatsApp</span>
+              <span>WhatsApp</span>
             </a>
             <Link
               to="/results"
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              <span>Open Public Results</span>
+              <span>Public Results</span>
             </Link>
           </div>
         </div>

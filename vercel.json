@@ -10,7 +10,7 @@
       "destination": "https://miladnabi.onrender.com/sitemap.xml"
     },
     {
-      "source": "/((?!assets/).*)",
+      "source": "/((?!assets/|melad/).*)",
       "destination": "/index.html"
     }
   ],

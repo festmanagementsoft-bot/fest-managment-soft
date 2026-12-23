@@ -31,6 +31,7 @@ import {
 import { LogoStrip } from "../../components/PublicIdentityHeader.jsx";
 import { ActionFeedbackBanner } from "../../components/UiPrimitives.jsx";
 import {
+  EXTRA_PORTAL_SHORTCUTS,
   filterQuickJumpItems,
   getVisibleAdminNavItems,
   LIVE_DISPLAY_SHORTCUT_ITEM,
@@ -88,6 +89,11 @@ const ICON_BY_ROUTE = {
   "/admin/security": ShieldAlert,
   "/admin/access": Shield,
   "/live-display": Monitor,
+  "/team-point-poster": Trophy,
+  "/certificate-studio": Award,
+  "/leader-portal": Users,
+  "/judge-portal": UserCheck,
+  "/finance-access": Wallet,
   "/": ExternalLink,
 };
 
@@ -215,7 +221,12 @@ function PortalLayoutShell() {
   );
 
   const quickJumpAllItems = useMemo(
-    () => [...visibleNavItems, LIVE_DISPLAY_SHORTCUT_ITEM, PUBLIC_SHORTCUT_ITEM],
+    () => [
+      ...visibleNavItems,
+      ...EXTRA_PORTAL_SHORTCUTS,
+      LIVE_DISPLAY_SHORTCUT_ITEM,
+      PUBLIC_SHORTCUT_ITEM,
+    ],
     [visibleNavItems],
   );
 

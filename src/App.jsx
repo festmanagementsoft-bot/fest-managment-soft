@@ -17,6 +17,11 @@ const PublicResultsPage = lazy(loadPublicResults);
 const PublicSchedulePage = lazy(loadPublicSchedule);
 const PublicAnnouncementsPage = lazy(loadPublicAnnouncements);
 const LiveDisplayPage = lazy(() => import("./pages/LiveDisplayPage.jsx"));
+const TeamPointPosterPage = lazy(() => import("./pages/TeamPointPosterPage.jsx"));
+const CertificateStudioPage = lazy(() => import("./pages/CertificateStudioPage.jsx"));
+const LeaderPortalPage = lazy(() => import("./pages/LeaderPortalPage.jsx"));
+const JudgePortalPage = lazy(() => import("./pages/JudgePortalPage.jsx"));
+const FinanceAccessPage = lazy(() => import("./pages/FinanceAccessPage.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const PortalLayout = lazy(() => import("./pages/admin/PortalLayout.jsx"));
 const OverviewPage = lazy(() => import("./pages/admin/OverviewPage.jsx"));
@@ -68,6 +73,15 @@ function RouteLoadingFallback() {
   return <div className="min-h-screen" aria-busy="true" />;
 }
 
+function MeladAdminRedirect({ to = "/melad/pages/admin-dashboard.html" }) {
+  useEffect(() => {
+    const hash = window.location.hash || "";
+    const search = window.location.search || "";
+    window.location.replace(`${to}${search}${hash}`);
+  }, [to]);
+  return <RouteLoadingFallback />;
+}
+
 function AdminBoundary({ children }) {
   const location = useLocation();
   return (
@@ -98,14 +112,23 @@ export default function App() {
               <Route path="/announcements" element={<PublicAnnouncementsPage />} />
             </Route>
 
-            {/* Fullscreen auditorium projector live display */}
+            {/* Fullscreen auditorium projector & studio portals */}
             <Route path="/live-display" element={<LiveDisplayPage />} />
+            <Route path="/team-point-poster" element={<TeamPointPosterPage />} />
+            <Route path="/certificate-studio" element={<CertificateStudioPage />} />
+            <Route path="/leader-portal" element={<LeaderPortalPage />} />
+            <Route path="/judge-portal" element={<JudgePortalPage />} />
+            <Route path="/finance-access" element={<FinanceAccessPage />} />
 
-            {/* Dedicated secret URL for Super Admin Login */}
-            <Route path="/authorized-by-me/pages/admin" element={<LoginPage />} />
+            {/* Exact copy-paste melad-software admin panel replacement */}
+            <Route path="/authorized-by-me/pages/admin" element={<MeladAdminRedirect to="/melad/pages/admin-dashboard.html" />} />
+            <Route path="/admin/*" element={<MeladAdminRedirect to="/melad/pages/admin-dashboard.html" />} />
+            <Route path="/admin" element={<MeladAdminRedirect to="/melad/pages/admin-dashboard.html" />} />
 
+            {/* Preserved existing React admin build (kept aside untouched) */}
+            <Route path="/legacy-login" element={<LoginPage />} />
             <Route
-              path="/admin"
+              path="/legacy-admin"
               element={
                 <PortalGuard>
                   <AdminBoundary>
@@ -124,6 +147,7 @@ export default function App() {
               <Route path="judges" element={<JudgesAdminPage />} />
               <Route path="mark-entry" element={<MarkEntryPage />} />
               <Route path="results" element={<ResultsCertificatesPage />} />
+              <Route path="certificates" element={<CertificateStudioPage />} />
               <Route path="top-scorers" element={<TopScorersPage />} />
               <Route path="exports" element={<ExportsHubPage />} />
               <Route path="finance" element={<FinanceLedgerPage />} />

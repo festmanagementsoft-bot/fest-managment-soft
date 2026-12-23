@@ -144,6 +144,44 @@ export const LIVE_DISPLAY_SHORTCUT_ITEM: AdminNavItem = {
   keywords: "projector auditorium tv live display stage screen",
 };
 
+export const EXTRA_PORTAL_SHORTCUTS: readonly AdminNavItem[] = [
+  {
+    to: "/team-point-poster",
+    label: "Team Point Poster Studio",
+    shortLabel: "Team Poster",
+    group: "Tools & Governance",
+    keywords: "poster standings team points canvas png pdf backgrounds",
+  },
+  {
+    to: "/certificate-studio",
+    label: "Official Certificate Studio",
+    shortLabel: "Certificates",
+    group: "Tools & Governance",
+    keywords: "certificates batch pdf png studio signature serial",
+  },
+  {
+    to: "/leader-portal",
+    label: "Team Leader Portal",
+    shortLabel: "Leader Portal",
+    group: "Tools & Governance",
+    keywords: "captain leader team portal assign entries students",
+  },
+  {
+    to: "/judge-portal",
+    label: "Judge Scoring Portal",
+    shortLabel: "Judge Portal",
+    group: "Tools & Governance",
+    keywords: "judge standalone scoring marksheet queue",
+  },
+  {
+    to: "/finance-access",
+    label: "Committee Finance View",
+    shortLabel: "Finance View",
+    group: "Tools & Governance",
+    keywords: "finance treasurer public access statement ledger",
+  },
+];
+
 export const MOBILE_BOTTOM_NAV_ITEMS: readonly {
   to: string;
   label: string;

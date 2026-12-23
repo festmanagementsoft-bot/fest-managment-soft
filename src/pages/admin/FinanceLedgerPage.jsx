@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Download, ExternalLink, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { LiquidGlassPanel } from "../../components/LiquidGlass.jsx";
 import {
   ActionFeedbackBanner,
@@ -183,6 +184,13 @@ export default function FinanceLedgerPage() {
             <Download className="h-3.5 w-3.5" />
             <span>Finance Statement PDF</span>
           </button>
+          <Link
+            to="/finance-access"
+            className="inline-flex items-center gap-1.5 rounded-lg liquid-glass-input px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Committee View</span>
+          </Link>
           <button
             type="button"
             disabled={records.length === 0}

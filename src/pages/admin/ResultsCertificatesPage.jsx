@@ -637,6 +637,20 @@ export default function ResultsCertificatesPage() {
             <span>{zipProgress ? "Zipping..." : "PNG ZIP"}</span>
           </button>
           <Link
+            to="/team-point-poster"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[var(--color-sky-700)]" />
+            <span>Poster Studio</span>
+          </Link>
+          <Link
+            to="/certificate-studio"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
+          >
+            <Award className="h-3.5 w-3.5 text-amber-500" />
+            <span>Cert Studio</span>
+          </Link>
+          <Link
             to="/admin/top-scorers"
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg liquid-glass-input px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-sky-700)] whitespace-nowrap shrink-0"
           >

@@ -15,6 +15,10 @@ import {
   formatCertificateSerial,
   resolvePosterThemePreset,
 } from "../lib/meladAdminAnalytics.ts";
+import {
+  EVENT_POSTER_BACKGROUNDS,
+  TEAM_POSTER_BACKGROUNDS,
+} from "../lib/portalStudioLogic.ts";
 
 function readImageAsDataUrl(file, onLoad) {
   if (!file) return;
@@ -35,8 +39,12 @@ function PosterCustomizerBar({
   backdropUrl,
   onBackdropUpload,
   onClearBackdrop,
+  backdropGallery = "event",
   taglinePlaceholder = "Optional subtitle or event tagline...",
 }) {
+  const galleryList =
+    backdropGallery === "team" ? TEAM_POSTER_BACKGROUNDS : EVENT_POSTER_BACKGROUNDS;
+
   return (
     <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/90 p-3 space-y-2.5 text-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -53,7 +61,7 @@ function PosterCustomizerBar({
                 onClick={() => onSelectTheme(preset.id)}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors whitespace-nowrap ${
                   active
-                    ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
+                    ? "bg-[#4F46E5] text-white border-[#4F46E5]"
                     : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
                 }`}
               >
@@ -62,6 +70,37 @@ function PosterCustomizerBar({
             );
           })}
         </div>
+      </div>
+
+      {/* Authentic Main-Soft Backdrop Gallery */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={onClearBackdrop}
+          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
+            !backdropUrl
+              ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
+              : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+          }`}
+        >
+          Clean
+        </button>
+        {galleryList.map((bg) => (
+          <button
+            key={bg.id}
+            type="button"
+            title={bg.label}
+            aria-label={`Use ${bg.label} poster backdrop`}
+            onClick={() => onBackdropUpload(bg.src)}
+            className={`relative h-8 w-12 shrink-0 overflow-hidden rounded-lg border-2 transition-transform ${
+              backdropUrl === bg.src
+                ? "border-[#4F46E5] scale-105 ring-2 ring-indigo-300"
+                : "border-slate-200 hover:border-slate-400"
+            }`}
+          >
+            <img src={bg.src} alt={bg.label} className="h-full w-full object-cover" />
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -74,8 +113,8 @@ function PosterCustomizerBar({
           className="flex-1 min-w-[180px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
         />
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap">
-          <ImagePlus className="h-3.5 w-3.5 text-[#1D4ED8]" />
-          <span>{backdropUrl ? "Replace Backdrop" : "Backdrop Photo"}</span>
+          <ImagePlus className="h-3.5 w-3.5 text-[#4F46E5]" />
+          <span>{backdropUrl ? "Replace Photo" : "Custom Photo"}</span>
           <input
             type="file"
             accept="image/*"
@@ -436,7 +475,7 @@ export function CertificateWaveModal({
               aria-expanded={customizeOpen}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 customizeOpen
-                  ? "bg-sky-50 border-[#1D4ED8] text-[#1D4ED8]"
+                  ? "bg-indigo-50 border-[#4F46E5] text-[#4F46E5]"
                   : "border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -471,7 +510,7 @@ export function CertificateWaveModal({
                   "Certificate PDF",
                 )
               }
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF]"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#4F46E5] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#4338CA]"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Download PDF</span>
@@ -716,7 +755,7 @@ export function EventPosterModal({
                   "Event Poster PDF",
                 )
               }
-              className="min-h-[34px] rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF]"
+              className="min-h-[34px] rounded-lg bg-[#4F46E5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4338CA]"
             >
               PDF
             </button>
@@ -925,7 +964,7 @@ export function TeamStandingsPosterModal({
                   "Standings Poster PDF",
                 )
               }
-              className="min-h-[34px] rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF]"
+              className="min-h-[34px] rounded-lg bg-[#4F46E5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4338CA]"
             >
               PDF
             </button>
@@ -960,6 +999,7 @@ export function TeamStandingsPosterModal({
           backdropUrl={backdropUrl}
           onBackdropUpload={setBackdropUrl}
           onClearBackdrop={() => setBackdropUrl("")}
+          backdropGallery="team"
           taglinePlaceholder="e.g. Grand Finale Standings · Day 2"
         />
 
@@ -1083,7 +1123,7 @@ export function ChampionPosterModal({
                   "Champion Poster PDF",
                 )
               }
-              className="min-h-[34px] rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF]"
+              className="min-h-[34px] rounded-lg bg-[#4F46E5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4338CA]"
             >
               PDF
             </button>

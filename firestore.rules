@@ -388,7 +388,7 @@ service cloud.firestore {
     }
 
     match /config/{docId} {
-      allow get: if docId == 'activeFestival';
+      allow get: if docId == 'activeFestival' || docId == 'super_admin';
       allow create, update: if isValidId(docId)
         && docId == 'activeFestival'
         && isPrimarySuperAdmin()
@@ -718,6 +718,249 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidFestivalId(festivalId) && isValidId(judgeId) && isAdmin();
       }
+    }
+
+    // =====================================================
+    // MELAD-SOFTWARE ADMIN PANEL TENANT HELPERS & COLLECTIONS
+    // =====================================================
+    function isMeladAuth() {
+      return request.auth != null;
+    }
+
+    function isMeladSuperAdmin() {
+      return isBootstrappedAdmin() || (
+        isMeladAuth()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin'
+      );
+    }
+
+    function isMeladInstituteActive(instituteId) {
+      return exists(/databases/$(database)/documents/institutes/$(instituteId))
+        && get(/databases/$(database)/documents/institutes/$(instituteId)).data.status == 'active'
+        && (
+          !('expiryDate' in get(/databases/$(database)/documents/institutes/$(instituteId)).data)
+          || get(/databases/$(database)/documents/institutes/$(instituteId)).data.expiryDate == null
+          || !(get(/databases/$(database)/documents/institutes/$(instituteId)).data.expiryDate is timestamp)
+          || get(/databases/$(database)/documents/institutes/$(instituteId)).data.expiryDate > request.time
+        );
+    }
+
+    function isMeladInstituteAdmin(instituteId) {
+      return isMeladSuperAdmin() || (
+        isMeladAuth()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.instituteId == instituteId
+        && isMeladInstituteActive(instituteId)
+      );
+    }
+
+    function isMeladLeaderSession(instituteId) {
+      return isMeladAuth()
+        && exists(/databases/$(database)/documents/institutes/$(instituteId)/leaderSessions/$(request.auth.uid));
+    }
+
+    function isMeladFinanceSession(instituteId) {
+      return isMeladAuth()
+        && exists(/databases/$(database)/documents/institutes/$(instituteId)/financeSessions/$(request.auth.uid));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isMeladAuth() && request.auth.uid == userId) || isMeladSuperAdmin());
+      allow list: if isMeladSuperAdmin();
+      allow create, update: if isValidId(userId)
+        && isMeladSuperAdmin()
+        && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
+        && incoming().role in ['admin', 'super_admin'];
+      allow delete: if isValidId(userId) && isMeladSuperAdmin();
+    }
+
+    match /teachers/{uid} {
+      allow get: if isValidId(uid) && ((isMeladAuth() && request.auth.uid == uid) || isMeladSuperAdmin());
+      allow list: if isMeladSuperAdmin();
+      allow create: if isValidId(uid)
+        && isMeladAuth()
+        && request.auth.uid == uid
+        && incoming().fullName is string && incoming().fullName.size() >= 1 && incoming().fullName.size() <= 120
+        && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
+        && incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 30
+        && incoming().place is string && incoming().place.size() >= 1 && incoming().place.size() <= 120
+        && incoming().status == 'pending';
+      allow update, delete: if isValidId(uid) && isMeladSuperAdmin();
+    }
+
+    match /pending_admins/{uid} {
+      allow get: if isValidId(uid) && isMeladSuperAdmin();
+      allow list: if isMeladSuperAdmin();
+      allow create: if isValidId(uid) && isMeladAuth() && request.auth.uid == uid;
+      allow update, delete: if isValidId(uid) && isMeladSuperAdmin();
+    }
+
+    match /finance_tokens/{token} {
+      allow get: if isValidId(token) && (isMeladAuth() || true);
+      allow list: if isMeladSuperAdmin();
+      allow create, update: if isValidId(token)
+        && incoming().instituteId is string
+        && isMeladInstituteAdmin(incoming().instituteId);
+      allow delete: if isValidId(token) && isMeladInstituteAdmin(existing().instituteId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isMeladSuperAdmin();
+      allow list: if isMeladSuperAdmin();
+      allow write: if false;
+    }
+
+    match /institutes/{instituteId} {
+      allow get: if isValidId(instituteId);
+      allow list: if isMeladSuperAdmin();
+      allow create, update, delete: if isValidId(instituteId) && isMeladSuperAdmin();
+
+      match /leaderAccess/{token} {
+        allow get: if isValidId(token);
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update, delete: if isValidId(token) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /leaderSessions/{uid} {
+        allow get: if isValidId(uid) && ((isMeladAuth() && request.auth.uid == uid) || isMeladInstituteAdmin(instituteId));
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update: if isValidId(uid)
+          && isMeladAuth()
+          && request.auth.uid == uid
+          && incoming().token is string
+          && exists(/databases/$(database)/documents/institutes/$(instituteId)/leaderAccess/$(incoming().token));
+        allow delete: if isValidId(uid) && isMeladAuth() && (request.auth.uid == uid || isMeladInstituteAdmin(instituteId));
+      }
+
+      match /financeSessions/{uid} {
+        allow get: if isValidId(uid) && ((isMeladAuth() && request.auth.uid == uid) || isMeladInstituteAdmin(instituteId));
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update: if isValidId(uid)
+          && isMeladAuth()
+          && request.auth.uid == uid
+          && incoming().token is string
+          && exists(/databases/$(database)/documents/finance_tokens/$(incoming().token));
+        allow delete: if isValidId(uid) && isMeladAuth() && (request.auth.uid == uid || isMeladInstituteAdmin(instituteId));
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isValidId(categoryId);
+        allow list: if true;
+        allow create, delete: if isValidId(categoryId) && isMeladInstituteAdmin(instituteId);
+        allow update: if isValidId(categoryId) && (
+          isMeladInstituteAdmin(instituteId)
+          || (isMeladLeaderSession(instituteId) && incoming().diff(existing()).affectedKeys().hasOnly(['nextChestNumber', 'updatedAt']))
+        );
+      }
+
+      match /students/{studentId} {
+        allow get: if isValidId(studentId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+        allow list: if isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId);
+        allow create, update, delete: if isValidId(studentId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+      }
+
+      match /programs/{programId} {
+        allow get: if isValidId(programId);
+        allow list: if true;
+        allow create, delete: if isValidId(programId) && isMeladInstituteAdmin(instituteId);
+        allow update: if isValidId(programId) && (
+          isMeladInstituteAdmin(instituteId)
+          || (isMeladLeaderSession(instituteId) && incoming().diff(existing()).affectedKeys().hasOnly(['participantCount']))
+        );
+
+        match /participants/{participantId} {
+          allow get: if isValidId(participantId);
+          allow list: if true;
+          allow create, update, delete: if isValidId(participantId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+        }
+      }
+
+      match /teams/{teamId} {
+        allow get: if isValidId(teamId);
+        allow list: if true;
+        allow create, delete: if isValidId(teamId) && isMeladInstituteAdmin(instituteId);
+        allow update: if isValidId(teamId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+
+        match /categories/{categoryId} {
+          allow get, create, update, delete: if isValidId(categoryId) && isMeladInstituteAdmin(instituteId);
+          allow list: if isMeladInstituteAdmin(instituteId);
+
+          match /students/{studentId} {
+            allow get, create, update, delete: if isValidId(studentId) && isMeladInstituteAdmin(instituteId);
+            allow list: if isMeladInstituteAdmin(instituteId);
+          }
+        }
+      }
+
+      match /results/{resultId} {
+        allow get: if isValidId(resultId);
+        allow list: if true;
+        allow create, update, delete: if isValidId(resultId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /markEntries/{entryId} {
+        allow get: if isValidId(entryId) && isMeladInstituteAdmin(instituteId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update, delete: if isValidId(entryId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /judges/{judgeId} {
+        allow get: if isValidId(judgeId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update, delete: if isValidId(judgeId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /exports/{exportId} {
+        allow get, create, update, delete: if isValidId(exportId) && isMeladInstituteAdmin(instituteId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+      }
+
+      match /schedules/{scheduleId} {
+        allow get: if isValidId(scheduleId);
+        allow list: if true;
+        allow create, update, delete: if isValidId(scheduleId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /stages/{stageId} {
+        allow get: if isValidId(stageId);
+        allow list: if true;
+        allow create, update, delete: if isValidId(stageId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /topScorers/{docId} {
+        allow get: if isValidId(docId);
+        allow list: if true;
+        allow create, update, delete: if isValidId(docId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /metadata/{docId} {
+        allow get: if isValidId(docId);
+        allow list: if true;
+        allow create, update, delete: if isValidId(docId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /recoveryBin/{docId} {
+        allow get, create, update, delete: if isValidId(docId) && isMeladInstituteAdmin(instituteId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+      }
+
+      match /migrationStatus/{docId} {
+        allow get: if isValidId(docId) && isMeladInstituteAdmin(instituteId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create, update, delete: if isValidId(docId) && isMeladSuperAdmin();
+      }
+
+      match /finance_records/{recordId} {
+        allow get: if isValidId(recordId) && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
+        allow list: if isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId);
+        allow create, update, delete: if isValidId(recordId) && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
+      }
+    }
+
+    match /{path=**}/participants/{participantId} {
+      allow list: if isMeladAuth();
     }
   }
 }

@@ -678,6 +678,13 @@ export default function TeamsCategoriesPage() {
                               <span>Students</span>
                             </Link>
                             <Link
+                              to={`/leader-portal?teamId=${encodeURIComponent(t.id)}`}
+                              title={`Open Team Leader Portal for ${t.name}`}
+                              className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold text-[#4F46E5] hover:border-[#4F46E5] whitespace-nowrap"
+                            >
+                              <span>Leader Portal</span>
+                            </Link>
+                            <Link
                               to={`/admin/programs?view=participants&teamId=${encodeURIComponent(t.id)}`}
                               title={`Manage entries for ${t.name}`}
                               className="inline-flex items-center gap-1 rounded-lg liquid-glass-input px-2.5 py-1 min-h-[30px] text-[11px] font-semibold text-[var(--color-sky-700)] hover:border-[var(--color-sky-700)] whitespace-nowrap"
