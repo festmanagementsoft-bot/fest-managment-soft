@@ -1270,12 +1270,54 @@ async function startServer() {
     }
   });
 
-  app.get("/melad", (_req, res) => {
-    res.redirect("/melad/index.html");
+  const meladDir = isProduction
+    ? path.resolve(__dirname, "dist", "melad")
+    : path.resolve(__dirname, "public", "melad");
+
+  const meladRedirects: Array<[string | RegExp, string]> = [
+    ["/authorized-by-me/pages/admin", "/pages/admin-dashboard.html"],
+    ["/admin", "/pages/admin-dashboard.html"],
+    [/^\/admin\/.*/, "/pages/admin-dashboard.html"],
+    ["/super-admin", "/pages/super-admin.html"],
+    ["/results", "/pages/public-results.html?id=hidayathussibiyan"],
+    ["/schedule", "/pages/public-results-hub.html?id=hidayathussibiyan"],
+    ["/announcements", "/pages/public-results-hub.html?id=hidayathussibiyan"],
+    ["/live-display", "/pages/live-display.html?id=hidayathussibiyan"],
+    ["/team-point-poster", "/pages/team-point-poster.html?id=hidayathussibiyan"],
+    ["/certificate-studio", "/pages/certificate-generator.html"],
+    ["/leader-portal", "/pages/leader-portal.html"],
+    ["/judge-portal", "/pages/judge-portal.html"],
+    ["/finance-access", "/pages/finance-access.html"],
+    ["/melad", "/"],
+    ["/melad/", "/"],
+  ];
+
+  for (const [routePattern, destination] of meladRedirects) {
+    app.get(routePattern, (_req, res) => {
+      res.redirect(destination);
+    });
+  }
+
+  app.get(["/", "/index.html"], (_req, res) => {
+    res.sendFile(path.join(meladDir, "index.html"));
   });
-  app.get("/melad/", (_req, res) => {
-    res.redirect("/melad/index.html");
-  });
+
+  app.use(
+    express.static(meladDir, {
+      dotfiles: "deny",
+      index: ["index.html"],
+      maxAge: isProduction ? "1h" : 0,
+    }),
+  );
+
+  app.use(
+    "/melad",
+    express.static(meladDir, {
+      dotfiles: "deny",
+      index: ["index.html"],
+      maxAge: isProduction ? "1h" : 0,
+    }),
+  );
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
@@ -1301,7 +1343,7 @@ async function startServer() {
       }),
     );
     app.get("*", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+      res.sendFile(path.join(meladDir, "index.html"));
     });
   }
 

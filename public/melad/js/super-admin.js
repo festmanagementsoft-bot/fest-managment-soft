@@ -21,6 +21,8 @@ onAuthStateChanged(auth, async (user) => {
         window.location.href = '../pages/login.html';
         return;
     }
+    const { ensureBootstrapAdminAccess } = await import('./auth.js');
+    await ensureBootstrapAdminAccess(user);
     const userProfile = await getUserProfile(user.uid);
     if (userProfile && userProfile.role === 'super_admin') {
         document.body.style.display = 'flex';

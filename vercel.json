@@ -10,8 +10,32 @@
       "destination": "https://miladnabi.onrender.com/sitemap.xml"
     },
     {
-      "source": "/((?!assets/|melad/).*)",
-      "destination": "/index.html"
+      "source": "/",
+      "destination": "/melad/index.html"
+    },
+    {
+      "source": "/pages/:path*",
+      "destination": "/melad/pages/:path*"
+    },
+    {
+      "source": "/js/:path*",
+      "destination": "/melad/js/:path*"
+    },
+    {
+      "source": "/css/:path*",
+      "destination": "/melad/css/:path*"
+    },
+    {
+      "source": "/assets/:path*",
+      "destination": "/melad/assets/:path*"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "/melad/images/:path*"
+    },
+    {
+      "source": "/((?!assets/|melad/|pages/|js/|css/|images/|certificate-generator\\.js|manifest-live\\.json|sw-live\\.js|favicon|apple-touch-icon).*)",
+      "destination": "/melad/index.html"
     }
   ],
   "headers": [

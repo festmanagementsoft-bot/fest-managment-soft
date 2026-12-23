@@ -20,7 +20,8 @@ function resolveInstituteId() {
     return localStorage.getItem('currentInstituteId') ||
         localStorage.getItem('melad_institute_id') ||
         sessionStorage.getItem('currentInstituteId') ||
-        sessionStorage.getItem('melad_institute_id');
+        sessionStorage.getItem('melad_institute_id') ||
+        'hidayathussibiyan';
 }
 
 const instId = resolveInstituteId();
@@ -724,12 +725,15 @@ async function initPublicResultsHub() {
             dashboardData = data;
             leaderboardData = data.publicLeaderboard || [];
             categoryPerformanceData = data.publicCategoryPerformance || [];
-
-            updateSummaryStats();
-            renderTeamChampionship();
-            renderCategoryStandings();
-            saveHubDataCache();
+        } else {
+            dashboardData = null;
+            leaderboardData = [];
+            categoryPerformanceData = [];
         }
+        updateSummaryStats();
+        renderTeamChampionship();
+        renderCategoryStandings();
+        saveHubDataCache();
     }, err => handleDataError(err, "Dashboard metadata"));
 
     // Real-time Published Results listener for dropdown options, result sheets & cache synchronization

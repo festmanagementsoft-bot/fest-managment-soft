@@ -20,7 +20,7 @@ function resolveTeamName(teamId, fallbackName) {
     }
     return fallbackName || '—';
 }
-let instId = new URLSearchParams(window.location.search).get('id') || new URLSearchParams(window.location.search).get('instId');
+let instId = new URLSearchParams(window.location.search).get('id') || new URLSearchParams(window.location.search).get('instId') || 'hidayathussibiyan';
 let instituteDetails = null;
 let eventConfig = null;
 let currentDisplayedResult = null;
@@ -712,12 +712,17 @@ async function init() {
         const instSnap = await getDoc(doc(db, "institutes", instId));
         if (!instSnap.exists()) {
             renderError("Madrasa Not Found", "The requested Madrasa results portal does not exist.");
+            hideOverlay();
             isInitInProgress = false;
             return;
         }
 
         instituteDetails = { id: instSnap.id, ...instSnap.data() };
-        publicStudentMap = await getCachedStudentsMap(instId, false);
+        try {
+            publicStudentMap = await getCachedStudentsMap(instId, false);
+        } catch {
+            publicStudentMap = new Map();
+        }
 
         // Timezone-safe UTC absolute timestamp comparison (Option B)
         const expiryDateObj = instituteDetails.expiryDate?.toDate?.() || (instituteDetails.expiryDate ? new Date(instituteDetails.expiryDate) : null);
