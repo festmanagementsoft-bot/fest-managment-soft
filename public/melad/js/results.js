@@ -1,4 +1,4 @@
-import { db, updateDashboardMetadata, computeDenseRanking, getCachedCategories, getCachedPrograms, getCachedStudentsMap, getCachedTeams, getNormalizedCategoryFilterOptions } from './firebase.js';
+import { db, updateDashboardMetadata, computeDenseRanking, getCachedCategories, getCachedPrograms, getCachedStudentsMap, getCachedTeams, getNormalizedCategoryFilterOptions, commitWriteBatches, logAuditEvent } from './firebase.js';
 import {
     collection, doc, getDocs, onSnapshot, serverTimestamp, updateDoc, deleteDoc, writeBatch, setDoc, getDoc
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -24,6 +24,7 @@ let resultsFilter = {
 let allPrograms = [];
 let allResults = [];
 let unsubscribeResults = null;
+let selectedResultIds = new Set();
 
 // ─────────────────────────────────────────────
 // Init View
@@ -91,11 +92,13 @@ export async function initResultsView(container, topActions) {
         </div>
     `;
 
+    selectedResultIds = new Set();
+
     // Main layout with custom tabs
     container.innerHTML = `
-        <div class="results-tab-bar" style="display: flex; gap: 1rem; border-bottom: 2px solid #e2e8f0; margin-bottom: 1.5rem; padding-bottom: 0.5rem; width: 100%;">
-            <button class="tab-btn active" id="tabProgramResults" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: #4f46e5; border-bottom: 3px solid #4f46e5; padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">📊 Program Results</button>
-            <button class="tab-btn" id="tabClassAwards" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: #64748b; padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">🏆 Class Awards</button>
+        <div class="results-tab-bar" style="display: flex; gap: 1rem; border-bottom: 2px solid var(--border-color, #e2e8f0); margin-bottom: 1.5rem; padding-bottom: 0.5rem; width: 100%;">
+            <button class="tab-btn active" id="tabProgramResults" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--primary, #16a34a); border-bottom: 3px solid var(--primary, #16a34a); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">📊 Program Results</button>
+            <button class="tab-btn" id="tabClassAwards" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--text-muted, #64748b); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">🏆 Class Awards</button>
         </div>
 
         <div id="programResultsContent" style="display: block; width: 100%;">
@@ -104,21 +107,32 @@ export async function initResultsView(container, topActions) {
                 <div class="results-left-panel">
                     <!-- Stats Grid -->
                     <div class="grid results-stats-grid" id="resultsStatsGrid">
-                        <div class="card" style="padding:0.75rem 1rem; border-color:#cbd5e1;">
-                            <div style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Pending</div>
-                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#475569;" id="statPending">-</h2>
+                        <div class="card" style="padding:0.75rem 1rem; border-color:var(--border-color, #cbd5e1);">
+                            <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted, #64748b); text-transform:uppercase;">Pending</div>
+                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:var(--text-dark, #475569);" id="statPending">-</h2>
                         </div>
-                        <div class="card" style="padding:0.75rem 1rem; border-color:#93c5fd; background:#f0f7ff;">
-                            <div style="font-size:0.72rem; font-weight:700; color:#1d4ed8; text-transform:uppercase;">In Progress</div>
-                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#1e40af;" id="statInProgress">-</h2>
+                        <div class="card" style="padding:0.75rem 1rem; border-color:rgba(59, 130, 246, 0.35); background:rgba(59, 130, 246, 0.08);">
+                            <div style="font-size:0.72rem; font-weight:700; color:#2563eb; text-transform:uppercase;">In Progress</div>
+                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#1d4ed8;" id="statInProgress">-</h2>
                         </div>
-                        <div class="card" style="padding:0.75rem 1rem; border-color:#ffedd5; background:#fff7ed;">
-                            <div style="font-size:0.72rem; font-weight:700; color:#ea580c; text-transform:uppercase;">Submitted</div>
-                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#c2410c;" id="statSubmitted">-</h2>
+                        <div class="card" style="padding:0.75rem 1rem; border-color:rgba(245, 158, 11, 0.35); background:rgba(245, 158, 11, 0.09);">
+                            <div style="font-size:0.72rem; font-weight:700; color:#d97706; text-transform:uppercase;">Submitted</div>
+                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#b45309;" id="statSubmitted">-</h2>
                         </div>
-                        <div class="card" style="padding:0.75rem 1rem; border-color:#bbf7d0; background:#f0fdf4;">
-                            <div style="font-size:0.72rem; font-weight:700; color:#16a34a; text-transform:uppercase;">Published</div>
-                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:#15803d;" id="statPublished">-</h2>
+                        <div class="card" style="padding:0.75rem 1rem; border-color:rgba(22, 163, 74, 0.35); background:rgba(22, 163, 74, 0.1);">
+                            <div style="font-size:0.72rem; font-weight:700; color:var(--primary, #16a34a); text-transform:uppercase;">Published</div>
+                            <h2 style="font-size:1.8rem; font-weight:800; margin-top:0.25rem; color:var(--primary, #15803d);" id="statPublished">-</h2>
+                        </div>
+                    </div>
+
+                    <!-- Batch Selection Action Bar -->
+                    <div id="resBatchBar" class="hidden" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.65rem; padding:0.75rem 1rem; margin-bottom:0.85rem; border-radius:12px; background:var(--accent-light, #dcfce7); border:1px solid var(--primary, #16a34a);">
+                        <strong id="resBatchCount" style="font-size:0.88rem; color:var(--text-dark, #0f172a);">0 results selected</strong>
+                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-primary btn-sm" id="btnBatchPublishRes">🏆 Batch Publish</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnBatchPublicRes">🌐 Release Public</button>
+                            <button type="button" class="btn btn-danger btn-sm" id="btnBatchRevokeRes">↩ Batch Revoke</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnBatchClearRes">Clear</button>
                         </div>
                     </div>
      
@@ -132,21 +146,21 @@ export async function initResultsView(container, topActions) {
                     <button class="btn btn-primary" id="btnGoTopScorers" style="width:100%; padding:0.75rem 1rem; font-size:0.95rem; font-weight:700; display:flex; align-items:center; justify-content:center; gap:0.5rem; box-shadow:0 2px 4px rgba(0,0,0,0.05);">
                         🌟 Top Scorers
                     </button>
-                    <div class="card" style="width:100%; padding:1.25rem; border-color:#cbd5e1;">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin-top:0; margin-bottom:0.15rem;">
+                    <div class="card" style="width:100%; padding:1.25rem; border-color:var(--border-color, #cbd5e1);">
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); display:flex; align-items:center; gap:0.4rem; margin-top:0; margin-bottom:0.15rem;">
                             🏆 Live Team Points
                         </h3>
-                        <p style="font-size:0.75rem; color:#64748b; margin-bottom:1rem;">Live leaderboard aggregated from published results.</p>
+                        <p style="font-size:0.75rem; color:var(--text-muted, #64748b); margin-bottom:1rem;">Live leaderboard aggregated from published results.</p>
                         <div style="overflow-x:auto;">
                             <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
                                 <thead>
-                                    <tr style="border-bottom:2px solid #cbd5e1; text-align:left; background:#f8fafc;">
-                                        <th style="padding:0.5rem; color:#475569; font-weight:700;">TEAM NAME</th>
-                                        <th style="padding:0.5rem; color:#475569; font-weight:700; text-align:right; width:90px;">POINTS</th>
+                                    <tr style="border-bottom:2px solid var(--border-color, #cbd5e1); text-align:left; background:var(--bg-light, #f8fafc);">
+                                        <th style="padding:0.5rem; color:var(--text-muted, #475569); font-weight:700;">TEAM NAME</th>
+                                        <th style="padding:0.5rem; color:var(--text-muted, #475569); font-weight:700; text-align:right; width:90px;">POINTS</th>
                                     </tr>
                                 </thead>
                                 <tbody id="resLeaderboardBody">
-                                    <tr><td colspan="2" style="text-align:center; padding:1rem; color:#64748b;">Loading leaderboard...</td></tr>
+                                    <tr><td colspan="2" style="text-align:center; padding:1rem; color:var(--text-muted, #64748b);">Loading leaderboard...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -161,6 +175,14 @@ export async function initResultsView(container, topActions) {
     `;
 
     document.getElementById('btnGoTopScorers')?.addEventListener('click', () => window.navigateTo('top-scorers'));
+    document.getElementById('btnBatchPublishRes')?.addEventListener('click', () => batchUpdateSelectedResults('publish'));
+    document.getElementById('btnBatchPublicRes')?.addEventListener('click', () => batchUpdateSelectedResults('public'));
+    document.getElementById('btnBatchRevokeRes')?.addEventListener('click', () => batchUpdateSelectedResults('revoke'));
+    document.getElementById('btnBatchClearRes')?.addEventListener('click', () => {
+        selectedResultIds.clear();
+        updateResultsBatchBar();
+        document.querySelectorAll('.res-row-check, #chkSelectAllResults').forEach(c => { c.checked = false; });
+    });
 
     // Wire tab switching
     const tabProgramResults = document.getElementById('tabProgramResults');
@@ -170,10 +192,10 @@ export async function initResultsView(container, topActions) {
 
     tabProgramResults.onclick = () => {
         tabProgramResults.classList.add('active');
-        tabProgramResults.style.color = '#4f46e5';
-        tabProgramResults.style.borderBottom = '3px solid #4f46e5';
+        tabProgramResults.style.color = 'var(--primary, #16a34a)';
+        tabProgramResults.style.borderBottom = '3px solid var(--primary, #16a34a)';
         tabClassAwards.classList.remove('active');
-        tabClassAwards.style.color = '#64748b';
+        tabClassAwards.style.color = 'var(--text-muted, #64748b)';
         tabClassAwards.style.borderBottom = 'none';
 
         programResultsContent.style.display = 'block';
@@ -183,10 +205,10 @@ export async function initResultsView(container, topActions) {
 
     tabClassAwards.onclick = async () => {
         tabClassAwards.classList.add('active');
-        tabClassAwards.style.color = '#4f46e5';
-        tabClassAwards.style.borderBottom = '3px solid #4f46e5';
+        tabClassAwards.style.color = 'var(--primary, #16a34a)';
+        tabClassAwards.style.borderBottom = '3px solid var(--primary, #16a34a)';
         tabProgramResults.classList.remove('active');
-        tabProgramResults.style.color = '#64748b';
+        tabProgramResults.style.color = 'var(--text-muted, #64748b)';
         tabProgramResults.style.borderBottom = 'none';
 
         programResultsContent.style.display = 'none';
@@ -294,6 +316,20 @@ async function loadResultsViewData() {
 // ─────────────────────────────────────────────
 const resultRowCache = new WeakMap();
 
+function updateResultsBatchBar() {
+    const bar = document.getElementById('resBatchBar');
+    const lbl = document.getElementById('resBatchCount');
+    if (!bar || !lbl) return;
+    if (selectedResultIds.size > 0) {
+        bar.classList.remove('hidden');
+        bar.style.display = 'flex';
+        lbl.textContent = `${selectedResultIds.size} result${selectedResultIds.size === 1 ? '' : 's'} selected`;
+    } else {
+        bar.classList.add('hidden');
+        bar.style.display = 'none';
+    }
+}
+
 function renderResultsView() {
     // 1. Calculate Stats
     let countPending = 0;
@@ -379,8 +415,6 @@ function renderResultsView() {
         });
     }
     
-    // Filter out teams with 0 points if desired, but sorting will place them at the bottom.
-    // If you only want to show teams with >0 points, filter here. (Usually we show all).
     teamsArray.sort((a, b) => b.points - a.points);
 
     computeDenseRanking(teamsArray, t => t.points, 'rank');
@@ -388,17 +422,17 @@ function renderResultsView() {
     
     if (leaderboardBody) {
         if (teamsArray.length === 0) {
-            leaderboardBody.innerHTML = `<tr><td colspan="2" style="text-align:center; padding:1.25rem; color:#94a3b8;">No published points yet.</td></tr>`;
+            leaderboardBody.innerHTML = `<tr><td colspan="2" style="text-align:center; padding:1.25rem; color:var(--text-muted, #94a3b8);">No published points yet.</td></tr>`;
         } else {
             leaderboardBody.innerHTML = teamsArray.map(item => {
                 const rank = item.rank;
                 const medalStyle = rank === 1 ? '🏆 ' : (rank === 2 ? '🥈 ' : (rank === 3 ? '🥉 ' : `#${rank} `));
                 return `
-                    <tr style="border-bottom:1px solid #f1f5f9; hover:background:#f8fafc;">
-                        <td style="padding:0.6rem 0.5rem; font-weight:700; color:#1e293b; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    <tr style="border-bottom:1px solid var(--border-color, #f1f5f9);">
+                        <td style="padding:0.6rem 0.5rem; font-weight:700; color:var(--text-dark, #1e293b); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                             ${medalStyle}${window.escapeHTML(item.name)}
                         </td>
-                        <td style="padding:0.6rem 0.5rem; text-align:right; font-weight:800; color:#4338ca;">
+                        <td style="padding:0.6rem 0.5rem; text-align:right; font-weight:800; color:var(--primary, #16a34a);">
                             ${item.points} pts
                         </td>
                     </tr>
@@ -414,12 +448,10 @@ function renderResultsView() {
 
     // Filter results
     const filteredResults = allResults.filter(r => {
-        // Search filter (program name)
         if (resultsFilter.search) {
             const progName = (r.programName || '').toLowerCase();
             if (!progName.includes(resultsFilter.search)) return false;
         }
-        // Category filter
         if (resultsFilter.categoryId) {
             if (resultsFilter.categoryId === 'general_programs') {
                 if (r.categoryId !== 'general_programs' && r.programType !== 'general') return false;
@@ -428,13 +460,9 @@ function renderResultsView() {
                 if (!acceptedIds.includes(String(r.categoryId))) return false;
             }
         }
-        // Gender filter
         if (resultsFilter.gender && r.genderCategory !== resultsFilter.gender) return false;
-        // Stage filter
         if (resultsFilter.stage && r.programLocation !== resultsFilter.stage) return false;
-        // Status filter
         if (resultsFilter.status) {
-            const isDraft = r.status === 'draft';
             if (resultsFilter.status === 'published' && r.status !== 'published') return false;
             if (resultsFilter.status === 'submitted' && (r.status !== 'draft' || r.markEntryStatus !== 'submitted')) return false;
             if (resultsFilter.status === 'inprogress' && (r.status !== 'draft' || r.markEntryStatus === 'submitted')) return false;
@@ -443,6 +471,7 @@ function renderResultsView() {
     });
 
     if (filteredResults.length === 0) {
+        updateResultsBatchBar();
         grid.innerHTML = `
             <div class="empty-state" style="margin-top:2rem; width:100%;">
                 <div class="empty-state-icon">🏆</div>
@@ -452,27 +481,40 @@ function renderResultsView() {
         return;
     }
 
-    let tableWrap = grid.querySelector('div[style*="overflow-x:auto"]');
-    if (!tableWrap) {
-        grid.innerHTML = `
-            <div style="overflow-x:auto; background:#fff; border:1px solid #cbd5e1; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); width:100%;">
-                <table style="width:100%; border-collapse:collapse; min-width:600px; font-size:0.875rem; color:#1e293b;">
-                    <thead>
-                        <tr style="background:#f8fafc; border-bottom:2px solid #cbd5e1; text-align:left;">
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700; width:60px; text-align:center;">#</th>
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700;">Program Name</th>
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700; width:150px;">Category</th>
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700; width:160px; text-align:center;">Participants</th>
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700; width:140px;">Status</th>
-                            <th style="padding:0.75rem 1rem; color:#475569; font-weight:700; width:100px; text-align:center;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="resultsTableBody">
-                    </tbody>
-                </table>
-            </div>
-        `;
-        tableWrap = grid.firstElementChild;
+    grid.innerHTML = `
+        <div style="overflow-x:auto; background:var(--bg-card, #ffffff); border:1px solid var(--border-color, #cbd5e1); border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); width:100%;">
+            <table style="width:100%; border-collapse:collapse; min-width:640px; font-size:0.875rem; color:var(--text-dark, #1e293b);">
+                <thead>
+                    <tr style="background:var(--bg-light, #f8fafc); border-bottom:2px solid var(--border-color, #cbd5e1); text-align:left;">
+                        <th style="padding:0.75rem 0.75rem; width:40px; text-align:center;">
+                            <input type="checkbox" id="chkSelectAllResults" title="Select all filtered results" style="cursor:pointer; width:15px; height:15px;" />
+                        </th>
+                        <th style="padding:0.75rem 0.75rem; color:var(--text-muted, #475569); font-weight:700; width:56px; text-align:center;">#</th>
+                        <th style="padding:0.75rem 1rem; color:var(--text-muted, #475569); font-weight:700;">Program Name</th>
+                        <th style="padding:0.75rem 1rem; color:var(--text-muted, #475569); font-weight:700; width:150px;">Category</th>
+                        <th style="padding:0.75rem 1rem; color:var(--text-muted, #475569); font-weight:700; width:150px; text-align:center;">Participants</th>
+                        <th style="padding:0.75rem 1rem; color:var(--text-muted, #475569); font-weight:700; width:150px;">Status</th>
+                        <th style="padding:0.75rem 1rem; color:var(--text-muted, #475569); font-weight:700; width:100px; text-align:center;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="resultsTableBody">
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    const chkAll = document.getElementById('chkSelectAllResults');
+    if (chkAll) {
+        chkAll.checked = filteredResults.length > 0 && filteredResults.every(r => selectedResultIds.has(r.id));
+        chkAll.onchange = (e) => {
+            const checked = e.target.checked;
+            filteredResults.forEach(r => {
+                if (checked) selectedResultIds.add(r.id);
+                else selectedResultIds.delete(r.id);
+            });
+            grid.querySelectorAll('.res-row-check').forEach(cb => { cb.checked = checked; });
+            updateResultsBatchBar();
+        };
     }
 
     const tbody = grid.querySelector('#resultsTableBody');
@@ -485,40 +527,53 @@ function renderResultsView() {
             const isDraft = r.status === 'draft';
             const statusBadge = isDraft 
                 ? (r.markEntryStatus === 'submitted' 
-                    ? '<span class="badge" style="font-size:0.72rem; background:#fff7ed; color:#ea580c; border:1px solid #ffedd5;">Submitted (Draft)</span>' 
-                    : '<span class="badge" style="font-size:0.72rem; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd;">In Progress (Draft)</span>')
-                : '<span class="badge" style="font-size:0.72rem; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;">Published</span>';
+                    ? '<span class="badge" style="font-size:0.72rem; background:rgba(245,158,11,0.14); color:#d97706; border:1px solid rgba(245,158,11,0.35);">Submitted (Draft)</span>' 
+                    : '<span class="badge" style="font-size:0.72rem; background:rgba(59,130,246,0.14); color:#2563eb; border:1px solid rgba(59,130,246,0.35);">In Progress (Draft)</span>')
+                : (r.publicReleased
+                    ? '<span class="badge" style="font-size:0.72rem; background:var(--accent-light, #dcfce7); color:var(--primary, #15803d); border:1px solid rgba(22,163,74,0.35);">Public Live</span>'
+                    : '<span class="badge" style="font-size:0.72rem; background:rgba(22,163,74,0.12); color:var(--primary, #15803d); border:1px solid rgba(22,163,74,0.3);">Published</span>');
 
             const partCount = r.participantCount || (Array.isArray(r.marksData) ? r.marksData.length : 0) || 0;
             const catText = r.className ? `${r.categoryName} (${r.className})` : r.categoryName;
 
             tr = document.createElement('tr');
-            tr.style.borderBottom = '1px solid #e2e8f0';
+            tr.style.borderBottom = '1px solid var(--border-color, #e2e8f0)';
             tr.className = 'results-table-row';
             tr.innerHTML = `
-                <td style="padding:0.75rem 1rem; text-align:center; font-weight:700; color:#64748b;">#${idx + 1}</td>
-                <td style="padding:0.75rem 1rem; font-weight:700; color:#0f172a;">${window.escapeHTML(r.programName)}</td>
-                <td style="padding:0.75rem 1rem; color:#475569;">${window.escapeHTML(catText)}</td>
-                <td style="padding:0.75rem 1rem; text-align:center; font-weight:600; color:#475569;">${partCount} Participants</td>
+                <td style="padding:0.75rem 0.75rem; text-align:center;">
+                    <input type="checkbox" class="res-row-check" data-res-id="${r.id}" ${selectedResultIds.has(r.id) ? 'checked' : ''} style="cursor:pointer; width:15px; height:15px;" />
+                </td>
+                <td class="res-serial-num" style="padding:0.75rem 0.75rem; text-align:center; font-weight:700; color:var(--text-muted, #64748b);">#${idx + 1}</td>
+                <td style="padding:0.75rem 1rem; font-weight:700; color:var(--text-dark, #0f172a);">${window.escapeHTML(r.programName)}</td>
+                <td style="padding:0.75rem 1rem; color:var(--text-muted, #475569);">${window.escapeHTML(catText)}</td>
+                <td style="padding:0.75rem 1rem; text-align:center; font-weight:600; color:var(--text-muted, #475569);">${partCount} Participants</td>
                 <td style="padding:0.75rem 1rem;">${statusBadge}</td>
                 <td style="padding:0.75rem 1rem; text-align:center; position:relative;">
                     <div style="position:relative; display:inline-block;" class="action-dropdown-container">
-                        <button class="btn btn-secondary btn-sm btn-dropdown-toggle" style="padding:0.25rem 0.5rem; font-size:1.1rem; font-weight:bold; cursor:pointer; background:transparent; border:none; color:#475569; display:inline-block; line-height:1;">⋮</button>
-                        <div class="action-dropdown-menu" style="position:absolute; right:0; top:100%; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); z-index:999; min-width:140px; display:none; flex-direction:column; padding:0.25rem 0;">
-                            <button class="dropdown-item btn-open-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#1e293b;">👁️ Open Result</button>
-                            ${isDraft && r.markEntryStatus === 'submitted' ? `<button class="dropdown-item btn-publish-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#1e293b;">🏆 Publish</button>` : ''}
-                            ${!isDraft ? `<button class="dropdown-item btn-revoke-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#1e293b;">↩ Revoke</button>` : ''}
+                        <button class="btn btn-secondary btn-sm btn-dropdown-toggle" style="padding:0.25rem 0.5rem; font-size:1.1rem; font-weight:bold; cursor:pointer; background:transparent; border:none; color:var(--text-muted, #475569); display:inline-block; line-height:1;">⋮</button>
+                        <div class="action-dropdown-menu" style="position:absolute; right:0; top:100%; background:var(--bg-card, #ffffff); border:1px solid var(--border-color, #cbd5e1); border-radius:8px; box-shadow:0 10px 15px -3px rgba(0,0,0,0.18); z-index:999; min-width:150px; display:none; flex-direction:column; padding:0.25rem 0;">
+                            <button class="dropdown-item btn-open-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">👁️ Open Result</button>
+                            ${isDraft && r.markEntryStatus === 'submitted' ? `<button class="dropdown-item btn-publish-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">🏆 Publish</button>` : ''}
+                            ${!isDraft ? `<button class="dropdown-item btn-revoke-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">↩ Revoke</button>` : ''}
                         </div>
                     </div>
                 </td>
             `;
+
+            const rowChk = tr.querySelector('.res-row-check');
+            if (rowChk) {
+                rowChk.onchange = (e) => {
+                    if (e.target.checked) selectedResultIds.add(r.id);
+                    else selectedResultIds.delete(r.id);
+                    updateResultsBatchBar();
+                };
+            }
 
             // Wire Action toggle
             const toggleBtn = tr.querySelector('.btn-dropdown-toggle');
             const menu = tr.querySelector('.action-dropdown-menu');
             toggleBtn.onclick = (e) => {
                 e.stopPropagation();
-                // Close other menus first
                 document.querySelectorAll('.action-dropdown-menu').forEach(m => {
                     if (m !== menu) m.style.display = 'none';
                 });
@@ -547,6 +602,7 @@ function renderResultsView() {
                             publishedAt: serverTimestamp()
                         });
                         await updateDashboardMetadata(window.currentInstituteId);
+                        logAuditEvent(window.currentInstituteId, 'PUBLISH_RESULT', 'results', { resultId: r.id, programName: r.programName });
                         window.showToast("Result published successfully!", "success");
                     } catch (err) {
                         console.error(err);
@@ -570,6 +626,7 @@ function renderResultsView() {
                             publicReleased: false
                         });
                         await updateDashboardMetadata(window.currentInstituteId);
+                        logAuditEvent(window.currentInstituteId, 'REVOKE_RESULT', 'results', { resultId: r.id, programName: r.programName });
                         window.showToast("Result revoked successfully!", "success");
                     } catch (err) {
                         console.error(err);
@@ -580,14 +637,17 @@ function renderResultsView() {
             
             resultRowCache.set(r, tr);
         } else {
-            // Cache hit: simply update the serial number without rewriting HTML
-            tr.firstElementChild.textContent = '#' + (idx + 1);
+            const serialEl = tr.querySelector('.res-serial-num');
+            if (serialEl) serialEl.textContent = '#' + (idx + 1);
+            const rowChk = tr.querySelector('.res-row-check');
+            if (rowChk) rowChk.checked = selectedResultIds.has(r.id);
         }
 
         fragment.appendChild(tr);
     });
 
     tbody.replaceChildren(fragment);
+    updateResultsBatchBar();
 
     // Global click outside to close dropdown
     if (!window.__resultsDropdownListenerAdded) {
@@ -597,6 +657,47 @@ function renderResultsView() {
             });
         });
         window.__resultsDropdownListenerAdded = true;
+    }
+}
+
+async function batchUpdateSelectedResults(actionType) {
+    const ids = Array.from(selectedResultIds);
+    if (ids.length === 0) return;
+
+    const actionLabels = {
+        publish: { title: `Publish ${ids.length} selected results?`, btn: 'Publish Selected', audit: 'BATCH_PUBLISH_SELECTED' },
+        public: { title: `Release ${ids.length} selected results to public portal?`, btn: 'Release Selected', audit: 'BATCH_RELEASE_SELECTED' },
+        revoke: { title: `Revoke ${ids.length} selected results back to draft?`, btn: 'Revoke Selected', audit: 'BATCH_REVOKE_SELECTED' }
+    };
+    const meta = actionLabels[actionType];
+    if (!meta) return;
+
+    const confirmed = await window.customConfirm(meta.title, meta.btn, actionType === 'revoke' ? { danger: true } : {});
+    if (!confirmed) return;
+
+    try {
+        const selectedDocs = allResults.filter(r => selectedResultIds.has(r.id));
+        const ops = [];
+        selectedDocs.forEach(r => {
+            const ref = doc(db, "institutes", window.currentInstituteId, "results", r.id);
+            if (actionType === 'publish') {
+                ops.push({ type: 'update', ref, data: { status: 'published', markEntryStatus: 'submitted', publishedAt: serverTimestamp() } });
+            } else if (actionType === 'public') {
+                ops.push({ type: 'update', ref, data: { status: 'published', markEntryStatus: 'submitted', publicReleased: true, publicPublishedAt: serverTimestamp() } });
+            } else if (actionType === 'revoke') {
+                ops.push({ type: 'update', ref, data: { status: 'draft', markEntryStatus: 'submitted', publicReleased: false } });
+            }
+        });
+        if (ops.length === 0) return;
+        await commitWriteBatches(ops);
+        await updateDashboardMetadata(window.currentInstituteId);
+        logAuditEvent(window.currentInstituteId, meta.audit, 'results', { count: ops.length });
+        selectedResultIds.clear();
+        updateResultsBatchBar();
+        window.showToast(`✓ Updated ${ops.length} selected result(s).`, "success");
+    } catch (err) {
+        console.error("Batch selected results action error:", err);
+        window.showToast("Failed to update selected results.", "error");
     }
 }
 
@@ -618,62 +719,27 @@ async function openResultDetailPopup(r) {
     // name in Firestore — NOT a stale 30-min localStorage/memory cached copy.
     const studentMap = await getCachedStudentsMap(window.currentInstituteId, true);
 
-    console.log(`[NAME-AUTO-HEAL] openResultDetailPopup called for result: "${r.programName || r.id}" (id=${r.id})`);
-    console.log(`[NAME-AUTO-HEAL] studentMap size: ${studentMap ? studentMap.size : 'null'}, marksData entries: ${Array.isArray(r.marksData) ? r.marksData.length : 0}`);
+    if (r.programType !== 'group' && studentMap && Array.isArray(r.marksData)) {
+        let namesMismatch = false;
+        const healedMarksData = r.marksData.map((entry) => {
+            const storedId = entry.studentId || '';
+            if (!storedId) return entry;
 
-    if (!r.programType || r.programType !== 'group') {
-        if (studentMap && Array.isArray(r.marksData)) {
-            let namesMismatch = false;
-            const healedMarksData = r.marksData.map((entry, idx) => {
-                const storedId = entry.studentId || '';
-                const storedName = entry.studentName || '';
-
-                if (!storedId) {
-                    console.log(`[NAME-AUTO-HEAL] entry[${idx}] — no studentId, skipping (group entry or empty)`);
-                    return entry;
-                }
-
-                const liveStudent = studentMap.get(storedId);
-                const liveName = liveStudent ? liveStudent.name : null;
-
-                console.log(
-                    `[NAME-AUTO-HEAL] entry[${idx}] chestNo=${liveStudent?.chestNumber || '?'}`,
-                    `storedId=${storedId}`,
-                    `storedName="${storedName}"`,
-                    `liveName="${liveName ?? '(not found)'}"`
-                );
-
-                if (!liveStudent) {
-                    console.warn(`[NAME-AUTO-HEAL] entry[${idx}] — studentId "${storedId}" not found in studentMap`);
-                    return entry;
-                }
-
-                if (liveName && liveName !== storedName) {
-                    console.log(`[NAME-AUTO-HEAL] entry[${idx}] — MISMATCH detected. Will update "${storedName}" → "${liveName}"`);
-                    namesMismatch = true;
-                    return { ...entry, studentName: liveName };
-                }
-
-                console.log(`[NAME-AUTO-HEAL] entry[${idx}] — name matches, no update needed`);
-                return entry;
-            });
-
-            if (namesMismatch) {
-                console.log(`[NAME-AUTO-HEAL] Writing corrected marksData to Firestore for result id=${r.id}`);
-                const resultDocRef = doc(db, "institutes", window.currentInstituteId, "results", r.id);
-                updateDoc(resultDocRef, { marksData: healedMarksData })
-                    .then(() => console.log(`[NAME-AUTO-HEAL] updateDoc SUCCESS for result id=${r.id}`))
-                    .catch(err => console.error(`[NAME-AUTO-HEAL] updateDoc FAILED for result id=${r.id}:`, err));
-                // Also update the local in-memory copy so the modal renders correct names immediately
-                r = { ...r, marksData: healedMarksData };
-            } else {
-                console.log(`[NAME-AUTO-HEAL] No name mismatches found — Firestore write skipped.`);
+            const liveStudent = studentMap.get(storedId);
+            const liveName = liveStudent ? liveStudent.name : null;
+            if (liveName && liveName !== (entry.studentName || '')) {
+                namesMismatch = true;
+                return { ...entry, studentName: liveName };
             }
-        } else {
-            console.log(`[NAME-AUTO-HEAL] Skipped — studentMap=${!!studentMap}, marksData is array=${Array.isArray(r.marksData)}`);
+            return entry;
+        });
+
+        if (namesMismatch) {
+            const resultDocRef = doc(db, "institutes", window.currentInstituteId, "results", r.id);
+            updateDoc(resultDocRef, { marksData: healedMarksData })
+                .catch(err => console.error("Failed to sync student name on result:", err));
+            r = { ...r, marksData: healedMarksData };
         }
-    } else {
-        console.log(`[NAME-AUTO-HEAL] Skipped — programType is "group", no individual names to heal.`);
     }
 
     const handleClose = () => {
@@ -880,6 +946,7 @@ async function openResultDetailPopup(r) {
 
                 await batch.commit();
                 await updateDashboardMetadata(window.currentInstituteId);
+                logAuditEvent(window.currentInstituteId, 'DELETE_RESULT', 'results', { resultId: r.id, programName: r.programName });
                 window.showToast("Result deleted permanently!", "success");
             } catch (err) {
                 console.error("Error deleting result:", err);
@@ -902,20 +969,16 @@ async function triggerPublishAll() {
     const confirmed = await window.customConfirm(`Are you sure you want to publish all ${submittedDrafts.length} submitted program results at once?`);
     if (!confirmed) return;
 
-    const spinner = document.getElementById('resultsStatsGrid');
-    const batch = writeBatch(db);
-
     try {
-        submittedDrafts.forEach(r => {
-            const docRef = doc(db, "institutes", window.currentInstituteId, "results", r.id);
-            batch.update(docRef, {
-                status: 'published',
-                publishedAt: serverTimestamp()
-            });
-        });
+        const ops = submittedDrafts.map(r => ({
+            type: 'update',
+            ref: doc(db, "institutes", window.currentInstituteId, "results", r.id),
+            data: { status: 'published', publishedAt: serverTimestamp() }
+        }));
 
-        await batch.commit();
+        await commitWriteBatches(ops);
         await updateDashboardMetadata(window.currentInstituteId);
+        logAuditEvent(window.currentInstituteId, 'BATCH_PUBLISH_RESULTS', 'results', { count: ops.length });
         window.showToast(`Successfully published all ${submittedDrafts.length} program results!`, "success");
     } catch (err) {
         console.error("Batch publish error:", err);
@@ -936,19 +999,16 @@ async function triggerPublishPublic() {
     const confirmed = await window.customConfirm(`Are you sure you want to release all ${publishedResults.length} published results to the public?`);
     if (!confirmed) return;
 
-    const batch = writeBatch(db);
-
     try {
-        publishedResults.forEach(r => {
-            const docRef = doc(db, "institutes", window.currentInstituteId, "results", r.id);
-            batch.update(docRef, {
-                publicReleased: true,
-                publicPublishedAt: serverTimestamp()
-            });
-        });
+        const ops = publishedResults.map(r => ({
+            type: 'update',
+            ref: doc(db, "institutes", window.currentInstituteId, "results", r.id),
+            data: { publicReleased: true, publicPublishedAt: serverTimestamp() }
+        }));
 
-        await batch.commit();
+        await commitWriteBatches(ops);
         await updateDashboardMetadata(window.currentInstituteId);
+        logAuditEvent(window.currentInstituteId, 'BATCH_RELEASE_PUBLIC_RESULTS', 'results', { count: ops.length });
         window.showToast(`Successfully released ${publishedResults.length} program results to the public!`, "success");
     } catch (err) {
         console.error("Batch publish public error:", err);
@@ -1360,7 +1420,7 @@ async function initClassAwardsUI(container) {
                         const target = awardTypes.find(t => t.id === id);
                         if (!target) return;
 
-                        const newName = prompt("Rename Award Type:", target.name);
+                        const newName = await window.customPrompt("Enter a new name for this award type:", target.name, "Rename Award Type", { okText: "Rename" });
                         if (!newName || !newName.trim() || newName.trim() === target.name) return;
 
                         const lowerName = newName.trim().toLowerCase();
@@ -1626,8 +1686,8 @@ async function initClassAwardsUI(container) {
             });
 
             // Bind manual button
-            area.querySelector(`#${manualId}`).onclick = () => {
-                const manualName = prompt("Enter manual student name:");
+            area.querySelector(`#${manualId}`).onclick = async () => {
+                const manualName = await window.customPrompt("Enter manual student name:", "", "Add Manual Winner", { okText: "Add", placeholder: "Student full name" });
                 if (!manualName || !manualName.trim()) return;
 
                 const newWinner = {

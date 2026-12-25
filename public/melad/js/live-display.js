@@ -135,7 +135,7 @@ function animateValue(element, start, end, duration = 500, suffix = "") {
 // ─────────────────────────────────────────────
 function updateHeader() {
     // 1. Meelad Name & Logo
-    const meeladTitle = eventConfig?.eventName || eventConfig?.madrasaName || "MEELAD CHAMPIONSHIP";
+    const meeladTitle = eventConfig?.eventName || eventConfig?.madrasaName || "FESTIVAL CHAMPIONSHIP";
     const meeladElem = document.getElementById('liveMeeladName');
     if (meeladElem) meeladElem.textContent = meeladTitle.toUpperCase();
 

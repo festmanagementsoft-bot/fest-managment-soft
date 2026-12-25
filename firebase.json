@@ -10,8 +10,10 @@
       "**/node_modules/**"
     ],
     "redirects": [
-      { "source": "/authorized-by-me/pages/admin", "destination": "/pages/admin-dashboard.html", "type": 302 },
-      { "source": "/admin", "destination": "/pages/admin-dashboard.html", "type": 302 },
+      { "source": "/pages/login.html", "destination": "/admin", "type": 302 },
+      { "source": "/pages/login", "destination": "/admin", "type": 302 },
+      { "source": "/login", "destination": "/admin", "type": 302 },
+      { "source": "/authorized-by-me/pages/admin", "destination": "/admin", "type": 302 },
       { "source": "/admin/**", "destination": "/pages/admin-dashboard.html", "type": 302 },
       { "source": "/super-admin", "destination": "/pages/super-admin.html", "type": 302 },
       { "source": "/results", "destination": "/pages/public-results.html?id=hidayathussibiyan", "type": 302 },
@@ -23,6 +25,10 @@
       { "source": "/leader-portal", "destination": "/pages/leader-portal.html", "type": 302 },
       { "source": "/judge-portal", "destination": "/pages/judge-portal.html", "type": 302 },
       { "source": "/finance-access", "destination": "/pages/finance-access.html", "type": 302 }
+    ],
+    "rewrites": [
+      { "source": "/admin", "destination": "/pages/admin-login.html" },
+      { "source": "/*", "destination": "/pages/public-results-hub.html" }
     ],
     "headers": [
       {

@@ -746,11 +746,13 @@ service cloud.firestore {
         );
     }
 
+    // Both 'admin' and promoted 'teacher' get full access to their assigned active fest.
+    // Super Admin powers remain strictly gated by isMeladSuperAdmin().
     function isMeladInstituteAdmin(instituteId) {
       return isMeladSuperAdmin() || (
         isMeladAuth()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'teacher']
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.instituteId == instituteId
         && isMeladInstituteActive(instituteId)
       );
@@ -766,14 +768,72 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/institutes/$(instituteId)/financeSessions/$(request.auth.uid));
     }
 
+    function isValidPublicFestDoc(data, slug) {
+      return data.keys().hasAll(['slug', 'instituteId', 'name', 'status'])
+        && data.keys().hasOnly([
+          'slug', 'instituteId', 'name', 'festivalTitle', 'academicYear',
+          'tagline', 'location', 'instituteType', 'status', 'expiryDate',
+          'publishedCount', 'programsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.slug == slug
+        && isValidId(data.slug)
+        && isValidId(data.instituteId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && (!('festivalTitle' in data) || (data.festivalTitle is string && data.festivalTitle.size() <= 140))
+        && (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 40))
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 140))
+        && (!('instituteType' in data) || (data.instituteType is string && data.instituteType.size() <= 60))
+        && data.status in ['active', 'inactive', 'deactivated']
+        && (!('publishedCount' in data) || (data.publishedCount is number && data.publishedCount >= 0))
+        && (!('programsCount' in data) || (data.programsCount is number && data.programsCount >= 0));
+    }
+
+    function isValidMeladAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'category', 'pinned', 'published', 'createdBy'])
+        && data.keys().hasOnly([
+          'title', 'body', 'category', 'dateLabel', 'pinned', 'published',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2500
+        && data.category in ['General', 'Schedule', 'Results', 'Urgent']
+        && (!('dateLabel' in data) || (data.dateLabel is string && data.dateLabel.size() <= 60))
+        && data.pinned is bool
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120));
+    }
+
+    match /publicFests/{slug} {
+      allow get, list: if true;
+      allow create, delete: if isValidId(slug) && isMeladSuperAdmin() && (request.method == 'delete' || isValidPublicFestDoc(incoming(), slug));
+      allow update: if isValidId(slug) && isValidPublicFestDoc(incoming(), slug) && (
+        isMeladSuperAdmin()
+        || (
+          isMeladInstituteAdmin(existing().instituteId)
+          && incoming().instituteId == existing().instituteId
+          && incoming().slug == existing().slug
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'festivalTitle', 'academicYear', 'tagline', 'location', 'publishedCount', 'programsCount', 'updatedAt'])
+        )
+      );
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && ((isMeladAuth() && request.auth.uid == userId) || isMeladSuperAdmin());
       allow list: if isMeladSuperAdmin();
-      allow create, update: if isValidId(userId)
+      allow create: if isValidId(userId)
         && isMeladSuperAdmin()
         && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
-        && incoming().role in ['admin', 'super_admin'];
-      allow delete: if isValidId(userId) && isMeladSuperAdmin();
+        && incoming().role in ['teacher', 'admin', 'super_admin'];
+      allow update: if isValidId(userId)
+        && isMeladSuperAdmin()
+        && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
+        && incoming().role in ['teacher', 'admin', 'super_admin']
+        && (existing().email != 'festmanagementsoft@gmail.com' || isPrimarySuperAdmin());
+      allow delete: if isValidId(userId)
+        && isMeladSuperAdmin()
+        && existing().email != 'festmanagementsoft@gmail.com';
     }
 
     match /teachers/{uid} {
@@ -784,10 +844,23 @@ service cloud.firestore {
         && request.auth.uid == uid
         && incoming().fullName is string && incoming().fullName.size() >= 1 && incoming().fullName.size() <= 120
         && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
-        && incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 30
-        && incoming().place is string && incoming().place.size() >= 1 && incoming().place.size() <= 120
+        && (!('email' in incoming()) || request.auth.token.email == null || incoming().email == request.auth.token.email)
+        && (!('phone' in incoming()) || (incoming().phone is string && incoming().phone.size() <= 30))
+        && (!('place' in incoming()) || (incoming().place is string && incoming().place.size() <= 120))
+        && (!('photoURL' in incoming()) || (incoming().photoURL is string && incoming().photoURL.size() <= 500))
         && incoming().status == 'pending';
-      allow update, delete: if isValidId(uid) && isMeladSuperAdmin();
+      allow update: if isValidId(uid) && (
+        isMeladSuperAdmin()
+        || (
+          isMeladAuth()
+          && request.auth.uid == uid
+          && existing().status == 'pending'
+          && incoming().status == 'pending'
+          && incoming().email == existing().email
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'photoURL', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(uid) && isMeladSuperAdmin();
     }
 
     match /pending_admins/{uid} {
@@ -939,6 +1012,23 @@ service cloud.firestore {
         allow get: if isValidId(docId);
         allow list: if true;
         allow create, update, delete: if isValidId(docId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /announcements/{announcementId} {
+        allow get: if isValidId(announcementId) && (existing().published == true || isMeladInstituteAdmin(instituteId));
+        allow list: if existing().published == true || isMeladInstituteAdmin(instituteId);
+        allow create, update: if isValidId(announcementId) && isMeladInstituteAdmin(instituteId) && isValidMeladAnnouncement(incoming());
+        allow delete: if isValidId(announcementId) && isMeladInstituteAdmin(instituteId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && isMeladInstituteAdmin(instituteId);
+        allow list: if isMeladInstituteAdmin(instituteId);
+        allow create: if isValidId(logId)
+          && isMeladInstituteAdmin(instituteId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().action is string && incoming().action.size() >= 1 && incoming().action.size() <= 80;
+        allow update, delete: if false;
       }
 
       match /recoveryBin/{docId} {

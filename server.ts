@@ -1274,10 +1274,36 @@ async function startServer() {
     ? path.resolve(__dirname, "dist", "melad")
     : path.resolve(__dirname, "public", "melad");
 
+  const RESERVED_FEST_SLUGS = new Set([
+    "admin",
+    "login",
+    "super-admin",
+    "pages",
+    "js",
+    "css",
+    "assets",
+    "images",
+    "api",
+    "results",
+    "schedule",
+    "announcements",
+    "live-display",
+    "team-point-poster",
+    "certificate-studio",
+    "leader-portal",
+    "judge-portal",
+    "finance-access",
+    "melad",
+    "src",
+    "node_modules",
+  ]);
+
   const meladRedirects: Array<[string | RegExp, string]> = [
-    ["/authorized-by-me/pages/admin", "/pages/admin-dashboard.html"],
-    ["/admin", "/pages/admin-dashboard.html"],
-    [/^\/admin\/.*/, "/pages/admin-dashboard.html"],
+    ["/pages/login.html", "/admin"],
+    ["/pages/login", "/admin"],
+    ["/login", "/admin"],
+    ["/authorized-by-me/pages/admin", "/admin"],
+    [/^\/admin\/.+/, "/pages/admin-dashboard.html"],
     ["/super-admin", "/pages/super-admin.html"],
     ["/results", "/pages/public-results.html?id=hidayathussibiyan"],
     ["/schedule", "/pages/public-results-hub.html?id=hidayathussibiyan"],
@@ -1302,6 +1328,10 @@ async function startServer() {
     res.sendFile(path.join(meladDir, "index.html"));
   });
 
+  app.get("/admin", (_req, res) => {
+    res.sendFile(path.join(meladDir, "pages", "admin-login.html"));
+  });
+
   app.use(
     express.static(meladDir, {
       dotfiles: "deny",
@@ -1319,6 +1349,15 @@ async function startServer() {
     }),
   );
 
+  app.get(/^\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})$/, (req, res, next) => {
+    const slug = String(req.params[0] || "").toLowerCase();
+    if (!slug || RESERVED_FEST_SLUGS.has(slug)) {
+      next();
+      return;
+    }
+    res.sendFile(path.join(meladDir, "pages", "public-results-hub.html"));
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
@@ -1326,9 +1365,12 @@ async function startServer() {
         middlewareMode: true,
         hmr: false,
       },
-      appType: "spa",
+      appType: "custom",
     });
     app.use(vite.middlewares);
+    app.use((_req, res) => {
+      res.status(404).sendFile(path.join(meladDir, "404.html"));
+    });
   } else {
     const distDir = path.resolve(__dirname, "dist");
     app.use(
@@ -1342,8 +1384,8 @@ async function startServer() {
         },
       }),
     );
-    app.get("*", (_req, res) => {
-      res.sendFile(path.join(meladDir, "index.html"));
+    app.use((_req, res) => {
+      res.status(404).sendFile(path.join(meladDir, "404.html"));
     });
   }
 

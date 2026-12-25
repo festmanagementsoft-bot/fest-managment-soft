@@ -1,4 +1,4 @@
-import { auth, db, updateDashboardMetadata, getCachedTeams, getCachedCategories, setCachedStudents } from './firebase.js';
+import { auth, db, updateDashboardMetadata, getCachedTeams, getCachedCategories, getCachedPrograms, getCachedStudentsMap, setCachedStudents } from './firebase.js';
 import { getUserProfile, validateInstituteAccess, logoutUser, safeSessionClear } from './auth.js';
 import { onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
 import { doc, getDoc, collection, query, where, getCountFromServer, onSnapshot, updateDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -18,6 +18,9 @@ import { initScheduleView } from './schedule.js';
 import { initSettingsView } from './settings.js';
 import { initFinanceView } from './finance.js';
 import { initCertTestingView } from './certificate-testing.js';
+import { initAnnouncementsView } from './announcements.js';
+import { initAuditBackupView } from './audit-backup.js';
+import { initQrCheckinView } from './qr-checkin.js';
 
 // Global state
 window.currentInstituteId = null;
@@ -37,9 +40,32 @@ let dbData = {
 let radarChartInstance = null;
 let barChartInstance = null;
 
+const VIEW_TITLES = {
+    'dashboard': 'Dashboard Overview',
+    'announcements': 'Announcements & Notices',
+    'teams': 'Teams & Categories',
+    'categories': 'Manage Categories & Classes',
+    'students': 'Student Directory',
+    'add-student': 'Register Students (Bulk)',
+    'programs': 'Manage Programs',
+    'judges': 'Manage Judges',
+    'mark-entry': 'Mark Entry',
+    'results': 'Results',
+    'exports': 'Exports & Certificates',
+    'top-scorers': 'Top Scorers',
+    'schedule': 'Schedule Management',
+    'qr-checkin': 'QR Chest Check-In',
+    'audit-backup': 'Audit & Backup',
+    'settings': 'Settings',
+    'finance': 'Finance Management',
+    'cert-testing': 'Certificate Testing Mode',
+    'participants-workflow': 'Program Participants'
+};
+
 // Routing State
 const views = {
     'dashboard': initDashboardOverview,
+    'announcements': initAnnouncementsView,
     'teams': initTeamsView,
     'categories': initCategoriesView,
     'students': initStudentsView,
@@ -51,6 +77,8 @@ const views = {
     'exports': initExportsView,
     'top-scorers': initTopScorersView,
     'schedule': initScheduleView,
+    'qr-checkin': initQrCheckinView,
+    'audit-backup': initAuditBackupView,
     'settings': initSettingsView,
     'finance': initFinanceView,
     'cert-testing': initCertTestingView,
@@ -58,6 +86,14 @@ const views = {
         const payload = window.__participantsWorkflowPayload || {};
         return initParticipantsWorkflowView(container, topActions, payload);
     }
+};
+
+window.syncQrNavVisibility = function (enabled) {
+    const show = Boolean(enabled);
+    const navEl = document.getElementById('navQrCheckin');
+    const drawerEl = document.getElementById('drawerQrCheckin');
+    if (navEl) navEl.classList.toggle('hidden', !show);
+    if (drawerEl) drawerEl.classList.toggle('hidden', !show);
 };
 
 
@@ -75,8 +111,8 @@ async function initStandaloneMode(instId) {
             if (judgeSnap.exists()) {
                 const jData = judgeSnap.data();
                 if (jData.status === 'disabled') {
-                    alert("Your judge account has been deactivated by the administrator.");
-                    window.location.href = '../pages/login.html';
+                    await window.customAlert?.("Your judge account has been deactivated by the administrator.", "Account Deactivated");
+                    window.location.href = '/admin';
                     return;
                 }
                 sessionStorage.setItem('standaloneJudgeId', judgeId);
@@ -84,8 +120,8 @@ async function initStandaloneMode(instId) {
                 sessionStorage.setItem('standaloneCompetitions', JSON.stringify(jData.competitions || []));
                 sessionStorage.setItem('standaloneCompetitionIds', JSON.stringify(jData.competitionIds || []));
             } else {
-                alert("Judge profile not found.");
-                window.location.href = '../pages/login.html';
+                await window.customAlert?.("Judge profile not found.", "Profile Missing");
+                window.location.href = '/admin';
                 return;
             }
         } catch (e) {
@@ -104,7 +140,7 @@ async function initStandaloneMode(instId) {
                 const headerEl = document.getElementById('instituteNameHeader');
                 if (headerEl) {
                     const evName = instData.name || instData.instituteName || 'Mark Entry Portal';
-                    headerEl.innerHTML = `<div style="font-size:1.1rem; font-weight:800; color:#ffffff; line-height:1.2;">${evName} — Mark Entry</div>`;
+                    headerEl.innerHTML = `<div style="font-size:1rem; font-weight:800; color:var(--text-dark); line-height:1.2;">${window.escapeHTML(evName)} — Mark Entry</div>`;
                 }
             }
         });
@@ -132,21 +168,20 @@ onAuthStateChanged(auth, async (user) => {
 
     if (!user) {
         safeSessionClear();
-        window.location.href = '../pages/login.html';
+        window.location.href = '/admin';
         return;
     }
 
     if (user.isAnonymous) {
         safeSessionClear();
         await signOut(auth);
-        window.location.href = '../pages/login.html';
+        window.location.href = '/admin';
         return;
     }
 
     try {
         const { ensureBootstrapAdminAccess } = await import('./auth.js');
         await ensureBootstrapAdminAccess(user);
-        // Run centralized validation immediately upon auth state change or page refresh
         const isValid = await validateInstituteAccess(user);
         if (!isValid) return;
 
@@ -158,21 +193,21 @@ onAuthStateChanged(auth, async (user) => {
             sessionStorage.setItem('impersonatedInstituteName', 'Hidayathussibiyan Madrasa');
             sessionStorage.setItem('superAdminImpersonating', 'true');
         }
-        const isImpersonating = userProfile && userProfile.role === 'super_admin' && impersonatedId;
+        const isImpersonating = Boolean(userProfile && userProfile.role === 'super_admin' && impersonatedId);
+        const hasFestRole = Boolean(userProfile && (userProfile.role === 'admin' || userProfile.role === 'teacher' || isImpersonating));
 
-        if (userProfile && (userProfile.role === 'admin' || isImpersonating)) {
+        if (hasFestRole) {
             window.currentInstituteId = isImpersonating ? impersonatedId : userProfile.instituteId;
             let isInitialized = false;
             let unsubEventConfig = null;
 
-            // Show impersonation banner if active
-            if (isImpersonating) {
+            if (isImpersonating && userProfile.role === 'super_admin') {
                 const banner = document.getElementById('impersonationBanner');
                 if (banner) {
                     banner.classList.remove('hidden');
                     const nameSpan = document.getElementById('impersonatedInstName');
                     if (nameSpan) {
-                        nameSpan.textContent = sessionStorage.getItem('impersonatedInstituteName') || 'Unknown Institute';
+                        nameSpan.textContent = sessionStorage.getItem('impersonatedInstituteName') || 'Festival';
                     }
                 }
                 const returnBtn = document.getElementById('returnToSuperAdminBtn');
@@ -182,75 +217,64 @@ onAuthStateChanged(auth, async (user) => {
                         sessionStorage.removeItem('impersonatedInstituteId');
                         sessionStorage.removeItem('impersonatedInstituteName');
                         sessionStorage.removeItem('superAdminImpersonating');
-                        window.location.href = './super-admin.html';
+                        window.location.href = '/pages/super-admin.html';
                     };
                 }
             }
 
-            // Listen to Institute status and check expiry real-time to detect instant deactivation
             const instRef = doc(db, "institutes", window.currentInstituteId);
             const unsubInstitute = onSnapshot(instRef, async (instSnap) => {
                 if (instSnap.exists()) {
                     const instData = instSnap.data();
                     window.currentInstituteDetails = instData;
 
-                    // Timezone-safe UTC absolute timestamp comparison
                     const expiryDateObj = instData.expiryDate?.toDate?.() || (instData.expiryDate ? new Date(instData.expiryDate) : null);
                     const isExpired = expiryDateObj && (new Date().getTime() > expiryDateObj.getTime());
 
                     if (isExpired) {
                         if (isImpersonating) {
-                            window.customAlert ? window.customAlert("This institute's subscription has expired.", "Subscription Expired") : alert("This institute's subscription has expired.");
+                            await window.customAlert?.("This institute's subscription has expired.", "Subscription Expired");
                             return;
                         }
 
-                        // Clean up all snapshot listeners
-                        dbUnsubscribes.forEach(unsub => {
-                            try { unsub(); } catch (e) { }
-                        });
+                        dbUnsubscribes.forEach(unsub => { try { unsub(); } catch (e) { } });
                         dbUnsubscribes = [];
                         try { unsubInstitute(); } catch (e) { }
                         try { unsubEventConfig(); } catch (e) { }
 
                         sessionStorage.clear();
-                        // Force logout instantly due to expiry
                         await signOut(auth);
-                        window.location.href = '../pages/login.html?error=expired';
+                        window.location.href = '/admin?error=expired';
                         return;
                     }
 
                     if (instData.status === 'deactivated' || instData.status === 'inactive') {
                         if (isImpersonating) {
-                            window.customAlert ? window.customAlert("This institute is currently deactivated.", "Institute Deactivated") : alert("This institute is currently deactivated.");
+                            await window.customAlert?.("This institute is currently deactivated.", "Institute Deactivated");
                             return;
                         }
 
-                        // Clean up all snapshot listeners
-                        dbUnsubscribes.forEach(unsub => {
-                            try { unsub(); } catch (e) { }
-                        });
+                        dbUnsubscribes.forEach(unsub => { try { unsub(); } catch (e) { } });
                         dbUnsubscribes = [];
                         try { unsubInstitute(); } catch (e) { }
                         try { unsubEventConfig(); } catch (e) { }
 
                         sessionStorage.clear();
-                        // Force logout instantly
                         await signOut(auth);
-                        window.location.href = '../pages/login.html?error=deactivated';
+                        window.location.href = '/admin?error=deactivated';
                         return;
                     }
 
                     const headerEl = document.getElementById('instituteNameHeader');
                     if (headerEl) {
-                        const evName = window.currentEventDetails?.eventName || instData.name || instData.instituteName || 'Admin Portal';
+                        const evName = window.currentEventDetails?.eventName || instData.name || instData.instituteName || 'Fest Workspace';
                         const madName = window.currentEventDetails?.madrasaName || instData.name || '';
                         headerEl.innerHTML = `
-                            <div style="font-size:1.1rem; font-weight:800; color:#ffffff; line-height:1.2; letter-spacing:0.5px;">${evName}</div>
-                            ${madName ? `<div style="font-size:0.75rem; font-weight:600; color:rgba(255,255,255,0.7); margin-top:2px; letter-spacing:0.5px;">${madName}</div>` : ''}
+                            <div style="font-size:1rem; font-weight:800; color:var(--text-dark); line-height:1.2; letter-spacing:0.2px;">${window.escapeHTML(evName)}</div>
+                            ${madName ? `<div style="font-size:0.72rem; font-weight:600; color:var(--text-muted); margin-top:2px;">${window.escapeHTML(madName)}</div>` : ''}
                         `;
                     }
 
-                    // Keep cache synchronized and fresh in real time
                     sessionStorage.setItem('melad_institute_status', JSON.stringify({
                         status: instData.status || 'active',
                         expiryDate: expiryDateObj ? expiryDateObj.toISOString() : null
@@ -259,21 +283,23 @@ onAuthStateChanged(auth, async (user) => {
 
                     if (!isInitialized) {
                         isInitialized = true;
-                        
-                        // Setup Realtime Custom Event Name Listener
+
                         const configRef = doc(db, "institutes", window.currentInstituteId, "metadata", "eventConfig");
                         unsubEventConfig = onSnapshot(configRef, (configSnap) => {
                             if (configSnap.exists()) {
                                 window.currentEventDetails = configSnap.data();
-                                const eventName = window.currentEventDetails.eventName || window.currentInstituteDetails?.name || 'Admin Portal';
+                                window.syncQrNavVisibility(Boolean(window.currentEventDetails?.enableQrCheckin));
+                                const eventName = window.currentEventDetails.eventName || window.currentInstituteDetails?.name || 'Fest Workspace';
                                 const madrasaName = window.currentEventDetails.madrasaName || window.currentInstituteDetails?.name || '';
                                 const headerEl = document.getElementById('instituteNameHeader');
                                 if (headerEl) {
                                     headerEl.innerHTML = `
-                                        <div style="font-size:1.1rem; font-weight:800; color:#ffffff; line-height:1.2; letter-spacing:0.5px;">${eventName}</div>
-                                        ${madrasaName ? `<div style="font-size:0.75rem; font-weight:600; color:rgba(255,255,255,0.7); margin-top:2px; letter-spacing:0.5px;">${madrasaName}</div>` : ''}
+                                        <div style="font-size:1rem; font-weight:800; color:var(--text-dark); line-height:1.2; letter-spacing:0.2px;">${window.escapeHTML(eventName)}</div>
+                                        ${madrasaName ? `<div style="font-size:0.72rem; font-weight:600; color:var(--text-muted); margin-top:2px;">${window.escapeHTML(madrasaName)}</div>` : ''}
                                     `;
                                 }
+                            } else {
+                                window.syncQrNavVisibility(false);
                             }
                         });
 
@@ -314,7 +340,7 @@ onAuthStateChanged(auth, async (user) => {
                 } else {
                     // Institute was deleted
                     if (isImpersonating) {
-                        window.customAlert ? window.customAlert("This institute was deleted.", "Deleted") : alert("This institute was deleted.");
+                        await window.customAlert?.("This institute was deleted.", "Deleted");
                         return;
                     }
 
@@ -326,65 +352,294 @@ onAuthStateChanged(auth, async (user) => {
                     try { unsubEventConfig(); } catch (e) { }
                     sessionStorage.clear();
                     await signOut(auth);
-                    window.location.href = '../pages/login.html';
+                    window.location.href = '/admin';
                 }
             }, async (error) => {
                 console.error("Institute realtime listener error:", error);
                 if (isImpersonating) {
-                    window.customAlert ? window.customAlert("Realtime listener error: " + error.message, "Error") : alert("Realtime listener error: " + error.message);
+                    const msg = window.formatErrorMessage ? window.formatErrorMessage(error) : error.message;
+                    await window.customAlert?.("Realtime listener error: " + msg, "Error");
                     return;
                 }
-                // Fail-safe: if rules block us (due to active expiry in rule), sign out
-                dbUnsubscribes.forEach(unsub => {
-                    try { unsub(); } catch (e) { }
-                });
+                dbUnsubscribes.forEach(unsub => { try { unsub(); } catch (e) { } });
                 dbUnsubscribes = [];
                 try { unsubInstitute(); } catch (e) { }
                 try { unsubEventConfig(); } catch (e) { }
                 sessionStorage.clear();
                 await signOut(auth);
-                window.location.href = '../pages/login.html?error=expired';
+                window.location.href = '/admin?error=expired';
             });
             dbUnsubscribes.push(unsubInstitute);
 
         } else {
             sessionStorage.clear();
             await signOut(auth);
-            window.location.href = '../pages/login.html';
+            window.location.href = '/admin';
         }
     } catch (err) {
         console.error("Auth Guard Error:", err);
     }
 });
 
+let openWorkspaceTabs = ['dashboard'];
+let activeWorkspaceTab = 'dashboard';
+
+function renderWorkspaceTabs() {
+    const bar = document.getElementById('workspaceTabBar');
+    if (!bar) return;
+    bar.innerHTML = openWorkspaceTabs.map(viewKey => {
+        const label = VIEW_TITLES[viewKey] || viewKey;
+        const isActive = viewKey === activeWorkspaceTab;
+        const closable = viewKey !== 'dashboard' && openWorkspaceTabs.length > 1;
+        return `
+            <button type="button" class="workspace-tab ${isActive ? 'active' : ''}" data-tab-view="${window.escapeHTML(viewKey)}">
+                <span>${window.escapeHTML(label)}</span>
+                ${closable ? `<span class="workspace-tab-close" data-close-tab="${window.escapeHTML(viewKey)}" title="Close tab">&times;</span>` : ''}
+            </button>
+        `;
+    }).join('');
+
+    bar.querySelectorAll('.workspace-tab').forEach(tabEl => {
+        tabEl.addEventListener('click', (e) => {
+            const closeBtn = e.target.closest('[data-close-tab]');
+            if (closeBtn) {
+                e.stopPropagation();
+                const toClose = closeBtn.getAttribute('data-close-tab');
+                openWorkspaceTabs = openWorkspaceTabs.filter(t => t !== toClose);
+                if (activeWorkspaceTab === toClose) {
+                    const fallback = openWorkspaceTabs[openWorkspaceTabs.length - 1] || 'dashboard';
+                    navigateTo(fallback);
+                } else {
+                    renderWorkspaceTabs();
+                }
+                return;
+            }
+            const targetView = tabEl.getAttribute('data-tab-view');
+            if (targetView) {
+                window.location.hash = targetView;
+                navigateTo(targetView);
+            }
+        });
+    });
+}
+
+function registerWorkspaceTab(viewName) {
+    if (!viewName || viewName === 'participants-workflow') return;
+    if (!openWorkspaceTabs.includes(viewName)) {
+        openWorkspaceTabs.push(viewName);
+        if (openWorkspaceTabs.length > 8) {
+            const idx = openWorkspaceTabs.findIndex(v => v !== 'dashboard' && v !== viewName);
+            if (idx !== -1) openWorkspaceTabs.splice(idx, 1);
+        }
+    }
+    activeWorkspaceTab = viewName;
+    renderWorkspaceTabs();
+}
+
+function setupCommandPalette() {
+    const overlay = document.getElementById('cmdPaletteOverlay');
+    const input = document.getElementById('cmdPaletteInput');
+    const resultsEl = document.getElementById('cmdPaletteResults');
+    const openBtn = document.getElementById('btnOpenCmdPalette');
+    const closeBtn = document.getElementById('closeCmdPaletteBtn');
+    if (!overlay || !input || !resultsEl) return;
+
+    let cachedPaletteEntries = [];
+    let selectedIndex = 0;
+
+    async function buildPaletteIndex() {
+        const instId = window.currentInstituteId;
+        const baseItems = [
+            { title: 'Dashboard Overview', subtitle: 'Stats, leaderboard & public portals', type: 'View', action: () => navigateTo('dashboard') },
+            { title: 'Announcements & Notices', subtitle: 'Broadcast notices & batch publish', type: 'View', action: () => navigateTo('announcements') },
+            { title: 'Student Directory & Bulk Import', subtitle: 'Paste CSV/TSV, inline edit & batch assign', type: 'View', action: () => navigateTo('students') },
+            { title: 'Register Students (Bulk)', subtitle: 'Add batch by category & class', type: 'Action', action: () => navigateTo('add-student') },
+            { title: 'Teams & Categories', subtitle: 'Manage divisions & age groups', type: 'View', action: () => navigateTo('teams') },
+            { title: 'Programs', subtitle: 'Competitions & participants', type: 'View', action: () => navigateTo('programs') },
+            { title: 'Mark Entry', subtitle: 'Spreadsheet mark entry & scoring', type: 'View', action: () => navigateTo('mark-entry') },
+            { title: 'Results & Batch Publish', subtitle: 'One-click batch publish results', type: 'View', action: () => navigateTo('results') },
+            { title: 'Schedule & Conflicts', subtitle: 'Timeline & stage/student overlap check', type: 'View', action: () => navigateTo('schedule') },
+            { title: 'Exports & Certificates', subtitle: 'Reports, posters & certificates', type: 'View', action: () => navigateTo('exports') },
+            { title: 'Audit Logs & Backup', subtitle: 'Export JSON backup & activity log', type: 'View', action: () => navigateTo('audit-backup') },
+            { title: 'Settings', subtitle: 'Festival config, rules & optional QR check-in', type: 'View', action: () => navigateTo('settings') },
+            { title: 'Toggle Light / Dark Theme', subtitle: 'Switch Green & White or Green & Black', type: 'Theme', action: () => window.festTheme?.toggleThemePolarity?.() }
+        ];
+
+        if (window.currentEventDetails?.enableQrCheckin) {
+            baseItems.splice(8, 0, { title: 'Green-Room QR Check-In', subtitle: 'Scan chest numbers on stage entry', type: 'View', action: () => navigateTo('qr-checkin') });
+        }
+
+        const dynamicItems = [];
+        if (instId) {
+            try {
+                const [progs, teams, studentsMap] = await Promise.all([
+                    getCachedPrograms(instId).catch(() => []),
+                    getCachedTeams(instId).catch(() => []),
+                    getCachedStudentsMap(instId).catch(() => new Map())
+                ]);
+                (progs || []).slice(0, 80).forEach(p => {
+                    dynamicItems.push({
+                        title: p.programName || 'Program',
+                        subtitle: `Program ${p.programNumber ? '#' + p.programNumber + ' · ' : ''}${p.programLocation || 'Stage'}`,
+                        type: 'Program',
+                        action: () => navigateTo('mark-entry')
+                    });
+                });
+                (teams || []).forEach(t => {
+                    dynamicItems.push({
+                        title: t.name || 'Team',
+                        subtitle: 'Team division',
+                        type: 'Team',
+                        action: () => navigateTo('teams')
+                    });
+                });
+                let sCount = 0;
+                if (studentsMap && typeof studentsMap.forEach === 'function') {
+                    studentsMap.forEach(stu => {
+                        if (sCount++ < 100) {
+                            dynamicItems.push({
+                                title: `${stu.name || 'Student'} (#${stu.chestNumber || '—'})`,
+                                subtitle: `${stu.categoryName || 'Category'} · ${stu.className || ''}`,
+                                type: 'Student',
+                                action: () => navigateTo('students')
+                            });
+                        }
+                    });
+                }
+            } catch (_) { }
+        }
+        cachedPaletteEntries = [...baseItems, ...dynamicItems];
+    }
+
+    function renderPaletteResults(queryStr = '') {
+        const q = String(queryStr || '').trim().toLowerCase();
+        const matches = (q
+            ? cachedPaletteEntries.filter(item =>
+                item.title.toLowerCase().includes(q) ||
+                item.subtitle.toLowerCase().includes(q) ||
+                item.type.toLowerCase().includes(q)
+            )
+            : cachedPaletteEntries.slice(0, 12)
+        ).slice(0, 16);
+
+        if (selectedIndex >= matches.length) selectedIndex = 0;
+
+        if (matches.length === 0) {
+            resultsEl.innerHTML = `<div style="padding:1.25rem; text-align:center; color:var(--text-muted); font-size:0.85rem;">No matching views or records.</div>`;
+            return matches;
+        }
+
+        resultsEl.innerHTML = matches.map((m, idx) => `
+            <button type="button" class="cmd-item ${idx === selectedIndex ? 'active' : ''}" data-cmd-idx="${idx}">
+                <div>
+                    <div class="cmd-item-title">${window.escapeHTML(m.title)}</div>
+                    <div class="cmd-item-meta">${window.escapeHTML(m.subtitle)}</div>
+                </div>
+                <span class="badge badge-neutral">${window.escapeHTML(m.type)}</span>
+            </button>
+        `).join('');
+
+        resultsEl.querySelectorAll('.cmd-item').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = Number(btn.getAttribute('data-cmd-idx'));
+                const picked = matches[idx];
+                closePalette();
+                if (picked && typeof picked.action === 'function') picked.action();
+            });
+        });
+        return matches;
+    }
+
+    async function openPalette() {
+        overlay.classList.remove('hidden');
+        input.value = '';
+        selectedIndex = 0;
+        await buildPaletteIndex();
+        renderPaletteResults('');
+        setTimeout(() => input.focus(), 30);
+    }
+
+    function closePalette() {
+        overlay.classList.add('hidden');
+    }
+
+    openBtn?.addEventListener('click', openPalette);
+    closeBtn?.addEventListener('click', closePalette);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closePalette(); });
+
+    input.addEventListener('input', () => {
+        selectedIndex = 0;
+        renderPaletteResults(input.value);
+    });
+
+    input.addEventListener('keydown', (e) => {
+        const items = resultsEl.querySelectorAll('.cmd-item');
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (items.length) selectedIndex = (selectedIndex + 1) % items.length;
+            renderPaletteResults(input.value);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (items.length) selectedIndex = (selectedIndex - 1 + items.length) % items.length;
+            renderPaletteResults(input.value);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const activeItem = resultsEl.querySelector(`.cmd-item[data-cmd-idx="${selectedIndex}"]`);
+            if (activeItem) activeItem.click();
+        } else if (e.key === 'Escape') {
+            closePalette();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            if (overlay.classList.contains('hidden')) openPalette();
+            else closePalette();
+        }
+    });
+}
+
 // Setup Navigation
 function setupNavigation() {
     const navItems = document.querySelectorAll('.nav-item[data-view], .bottom-nav-item[data-view], .drawer-item[data-view]');
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
-            // Only prevent default and update hash if it's an internal link
-            if (item.getAttribute('href') === '#') {
+            const href = item.getAttribute('href') || '';
+            if (href === '#' || href.startsWith('#')) {
                 e.preventDefault();
                 const targetView = item.getAttribute('data-view');
-                if (targetView) {
-                    window.location.hash = targetView;
-                }
+                if (targetView) window.location.hash = targetView;
             }
 
-            // Remove active from all
-            navItems.forEach(nav => nav.classList.remove('active'));
-
             const targetView = item.getAttribute('data-view');
+            if (!targetView) return;
 
-            // Add active to all matching links
+            navItems.forEach(nav => nav.classList.remove('active'));
             document.querySelectorAll(`[data-view="${targetView}"]`).forEach(el => el.classList.add('active'));
-
-            // Close drawer if it's open
             closeMoreDrawer();
-
             navigateTo(targetView);
         });
     });
+
+    // Desktop Collapsible Vertical Sidebar
+    const collapseBtn = document.getElementById('sidebarCollapseBtn');
+    const applySidebarCollapsedState = (collapsed) => {
+        document.body.classList.toggle('sidebar-collapsed', collapsed);
+        document.documentElement.classList.remove('sidebar-pre-collapsed');
+        try { localStorage.setItem('melad_sidebar_collapsed', collapsed ? '1' : '0'); } catch (_) { }
+    };
+    try {
+        if (localStorage.getItem('melad_sidebar_collapsed') === '1') {
+            applySidebarCollapsedState(true);
+        }
+    } catch (_) { }
+    collapseBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        applySidebarCollapsedState(!document.body.classList.contains('sidebar-collapsed'));
+    });
+
+    setupCommandPalette();
 
     const logoutHandler = async (e) => {
         e.preventDefault();
@@ -551,26 +806,12 @@ function navigateTo(viewName) {
     topActions.innerHTML = '';
     topActions.style.display = 'flex';
 
-    // Titles Mapping
-    const titles = {
-        'dashboard': 'Dashboard Overview',
-        'teams': 'Teams & Categories',
-        'categories': 'Manage Categories & Classes',
-        'students': 'Student Directory',
-        'add-student': 'Register Students (Bulk)',
-        'programs': 'Manage Programs',
-        'judges': 'Manage Judges',
-        'mark-entry': 'Mark Entry',
-        'results': 'Results',
-        'exports': 'Exports',
-        'top-scorers': 'Top Scorers',
-        'schedule': 'Schedule Management',
-        'settings': 'Settings',
-        'finance': 'Finance Management',
-        'cert-testing': '🧪 Certificate Testing Mode'
-    };
+    document.getElementById('pageTitle').textContent = VIEW_TITLES[viewName] || 'Dashboard';
+    registerWorkspaceTab(viewName);
 
-    document.getElementById('pageTitle').textContent = titles[viewName] || 'Dashboard';
+    document.querySelectorAll('.nav-item[data-view], .bottom-nav-item[data-view], .drawer-item[data-view]').forEach(nav => {
+        nav.classList.toggle('active', nav.getAttribute('data-view') === viewName);
+    });
 
     // Call View Initializer
     if (views[viewName]) {
@@ -578,7 +819,7 @@ function navigateTo(viewName) {
             views[viewName](mainContent, topActions);
             // Append the expiry proximity banner if ≤ 7 days remain
             checkAndShowExpiryWarning();
-        }, 100);
+        }, 60);
     }
 }
 window.navigateTo = navigateTo;
@@ -684,6 +925,15 @@ function requestDashboardUpdate() {
     updateTimeout = setTimeout(recalculateDashboard, 100);
 }
 
+function getCssThemeToken(name, fallback) {
+    try {
+        const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return val || fallback;
+    } catch (_) {
+        return fallback;
+    }
+}
+
 function toggleChartEmptyState(containerId, isEmpty) {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -693,7 +943,7 @@ function toggleChartEmptyState(containerId, isEmpty) {
         if (!emptyOverlay) {
             emptyOverlay = document.createElement('div');
             emptyOverlay.className = 'chart-empty-overlay';
-            emptyOverlay.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.85); z-index:10; font-weight:600; color:#64748b; font-size:0.95rem; border-radius:14px;';
+            emptyOverlay.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--glass-bg-card); backdrop-filter:blur(8px); z-index:10; font-weight:600; color:var(--text-muted); font-size:0.95rem; border-radius:20px;';
             emptyOverlay.textContent = 'No data available';
             container.appendChild(emptyOverlay);
         }
@@ -704,20 +954,19 @@ function toggleChartEmptyState(containerId, isEmpty) {
 
 function getCategoryColor(categoryName, index) {
     const name = categoryName.toLowerCase().trim();
-    if (name.includes('sub junior')) return '#3B82F6'; // Blue
-    if (name.includes('junior')) return '#8B5CF6'; // Purple
-    if (name.includes('senior')) return '#10B981'; // Green
-    
-    // Fallback list of modern colors
+    if (name.includes('sub junior')) return '#16a34a';
+    if (name.includes('junior')) return '#10b981';
+    if (name.includes('senior')) return '#059669';
+
     const colors = [
-        '#F59E0B', // Amber
-        '#EC4899', // Pink
-        '#06B6D4', // Cyan
-        '#14B8A6', // Teal
-        '#6366F1', // Indigo
-        '#EF4444', // Red
-        '#84CC16', // Lime
-        '#10B981'  // Emerald
+        '#22c55e',
+        '#14b8a6',
+        '#06b6d4',
+        '#84cc16',
+        '#34d399',
+        '#f59e0b',
+        '#0ea5e9',
+        '#16a34a'
     ];
     return colors[index % colors.length];
 }
@@ -726,28 +975,28 @@ const centerTextPlugin = {
     id: 'centerText',
     beforeDraw: function(chart) {
         if (chart.config.type !== 'doughnut') return;
-        
+
         const { ctx, chartArea } = chart;
         if (!chartArea) return;
-        
+
         const centerX = (chartArea.left + chartArea.right) / 2;
         const centerY = (chartArea.top + chartArea.bottom) / 2;
-        
+        const mutedCol = getCssThemeToken('--text-muted', '#4b6356');
+        const darkCol = getCssThemeToken('--text-dark', '#0a140f');
+
         ctx.save();
-        
-        // Draw "Total" label
+
         ctx.font = "600 11px 'Inter', sans-serif";
-        ctx.fillStyle = "#64748b";
+        ctx.fillStyle = mutedCol;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("TOTAL", centerX, centerY - 12);
-        
-        // Draw total count value
+
         const total = chart.data.datasets[0].data.reduce((sum, val) => sum + val, 0);
         ctx.font = "bold 26px 'Outfit', sans-serif";
-        ctx.fillStyle = "#0f172a";
+        ctx.fillStyle = darkCol;
         ctx.fillText(total.toString(), centerX, centerY + 12);
-        
+
         ctx.restore();
     }
 };
@@ -773,18 +1022,21 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
     toggleChartEmptyState('radarContainer', isTeamEmpty);
     toggleChartEmptyState('barContainer', isCatEmpty);
 
+    const labelTextCol = getCssThemeToken('--text-dark', '#0a140f');
+    const mutedTextCol = getCssThemeToken('--text-muted', '#4b6356');
+    const cardBgCol = getCssThemeToken('--bg-card', '#ffffff');
+
     // Modern Bar Chart (Participants by Team)
     const ctxRadar = document.getElementById('chartTeamsRadar')?.getContext('2d');
-    
-    // Generate gradients for each team
+
     const gradients = [];
     const gradientStops = [
-        { start: '#7C3AED', end: '#C084FC' }, // Team A: Purple → Violet
-        { start: '#3B82F6', end: '#06B6D4' }, // Team B: Blue → Cyan
-        { start: '#10B981', end: '#34D399' }, // Team C: Emerald → Green
-        { start: '#F59E0B', end: '#FBBF24' }, // Amber → Yellow
-        { start: '#EC4899', end: '#F472B6' }, // Pink
-        { start: '#6366F1', end: '#818CF8' }  // Indigo
+        { start: '#15803d', end: '#4ade80' },
+        { start: '#059669', end: '#34d399' },
+        { start: '#0d9488', end: '#2dd4bf' },
+        { start: '#16a34a', end: '#86efac' },
+        { start: '#047857', end: '#6ee7b7' },
+        { start: '#0ea5e9', end: '#38bdf8' }
     ];
 
     if (ctxRadar) {
@@ -800,6 +1052,9 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
             radarChartInstance.data.labels = teamLabels;
             radarChartInstance.data.datasets[0].data = teamData;
             radarChartInstance.data.datasets[0].backgroundColor = gradients;
+            radarChartInstance.options.plugins.datalabels.color = labelTextCol;
+            radarChartInstance.options.scales.x.ticks.color = mutedTextCol;
+            radarChartInstance.options.scales.y.ticks.color = mutedTextCol;
             radarChartInstance.update();
         } else {
             radarChartInstance = new Chart(ctxRadar, {
@@ -818,7 +1073,7 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: {
-                        duration: 1000,
+                        duration: 700,
                         easing: 'easeOutQuart'
                     },
                     plugins: {
@@ -827,7 +1082,7 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                             display: true,
                             anchor: 'end',
                             align: 'top',
-                            color: '#1e293b',
+                            color: labelTextCol,
                             font: {
                                 weight: '700',
                                 family: "'Inter', sans-serif",
@@ -840,23 +1095,16 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                         x: {
                             grid: { display: false },
                             ticks: {
-                                font: {
-                                    family: "'Inter', sans-serif",
-                                    size: 12,
-                                    weight: '600'
-                                },
-                                color: '#475569'
+                                font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
+                                color: mutedTextCol
                             }
                         },
                         y: {
-                            grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                            grid: { color: 'rgba(22, 163, 74, 0.12)' },
                             ticks: {
                                 precision: 0,
-                                font: {
-                                    family: "'Inter', sans-serif",
-                                    size: 11
-                                },
-                                color: '#64748b'
+                                font: { family: "'Inter', sans-serif", size: 11 },
+                                color: mutedTextCol
                             },
                             suggestedMin: 0
                         }
@@ -874,6 +1122,8 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
             barChartInstance.data.labels = catLabels;
             barChartInstance.data.datasets[0].data = catData;
             barChartInstance.data.datasets[0].backgroundColor = bgColors;
+            barChartInstance.data.datasets[0].borderColor = cardBgCol;
+            barChartInstance.options.plugins.legend.labels.color = mutedTextCol;
             barChartInstance.update();
         } else {
             barChartInstance = new Chart(ctxBar, {
@@ -884,7 +1134,7 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                         data: catData,
                         backgroundColor: bgColors,
                         borderWidth: 2,
-                        borderColor: '#ffffff',
+                        borderColor: cardBgCol,
                         hoverOffset: 4
                     }]
                 },
@@ -893,7 +1143,7 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                     maintainAspectRatio: false,
                     cutout: '70%',
                     animation: {
-                        duration: 1000,
+                        duration: 700,
                         easing: 'easeOutQuart'
                     },
                     plugins: {
@@ -902,12 +1152,8 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                             labels: {
                                 usePointStyle: true,
                                 padding: 15,
-                                font: {
-                                    family: "'Inter', sans-serif",
-                                    size: 11,
-                                    weight: '500'
-                                },
-                                color: '#475569'
+                                font: { family: "'Inter', sans-serif", size: 11, weight: '500' },
+                                color: mutedTextCol
                             }
                         },
                         tooltip: {
@@ -925,11 +1171,7 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
                         datalabels: {
                             display: true,
                             color: '#ffffff',
-                            font: {
-                                weight: '700',
-                                size: 10,
-                                family: "'Inter', sans-serif"
-                            },
+                            font: { weight: '700', size: 10, family: "'Inter', sans-serif" },
                             formatter: (value, ctx) => {
                                 const datapoints = ctx.chart.data.datasets[0].data;
                                 const total = datapoints.reduce((total, datapoint) => total + datapoint, 0);
@@ -1078,22 +1320,22 @@ function recalculateDashboard() {
     if (leaderboardBody) {
         let newHTML = '';
         if (sortedTeams.length === 0) {
-            newHTML = `<tr><td colspan="3" style="text-align:center; padding:2rem; color:#64748b; font-style:italic;">No points recorded yet.</td></tr>`;
+            newHTML = `<tr><td colspan="3" style="text-align:center; padding:2rem; color:var(--text-muted); font-style:italic;">No points recorded yet.</td></tr>`;
         } else {
             newHTML = sortedTeams.map(({ name, points }, idx) => {
                 let rankHTML = `${idx + 1}`;
                 if (idx === 0) rankHTML = '<span class="leaderboard-badge gold-medal">🥇 Gold</span>';
                 else if (idx === 1) rankHTML = '<span class="leaderboard-badge silver-medal">🥈 Silver</span>';
                 else if (idx === 2) rankHTML = '<span class="leaderboard-badge bronze-medal">🥉 Bronze</span>';
-                else rankHTML = `<span style="font-weight: 700; color: #64748b; font-size: 0.85rem;">#${idx + 1}</span>`;
+                else rankHTML = `<span style="font-weight: 700; color: var(--text-muted); font-size: 0.85rem;">#${idx + 1}</span>`;
 
                 return `
-                    <tr style="border-bottom:1px solid #f1f5f9; transition: all 0.2s;">
+                    <tr style="border-bottom:1px solid var(--border-color); transition: all 0.2s;">
                         <td style="padding:0.85rem 0.5rem; text-align:center;">${rankHTML}</td>
-                        <td style="padding:0.85rem 0.5rem; font-weight:700; color:#1e293b; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                        <td style="padding:0.85rem 0.5rem; font-weight:700; color:var(--text-dark); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                             ${window.escapeHTML(name)}
                         </td>
-                        <td style="padding:0.85rem 0.5rem; text-align:right; font-weight:800; color:#7C3AED;">
+                        <td style="padding:0.85rem 0.5rem; text-align:right; font-weight:800; color:var(--primary);">
                             ${points} pts
                         </td>
                     </tr>
@@ -1114,7 +1356,7 @@ function recalculateDashboard() {
 
     if (statusEl) {
         const newStatusHTML = hasPublished 
-            ? `<span style="color:#10b981; font-weight:700; display:flex; align-items:center; gap:4px;">✓ Public Portal Active (${publishedCount} results)</span>`
+            ? `<span style="color:var(--primary); font-weight:700; display:flex; align-items:center; gap:4px;">✓ Public Portal Active (${publishedCount} results)</span>`
             : `<span style="color:#f59e0b; font-weight:700; display:flex; align-items:center; gap:4px;">⚠ No Published Results</span>`;
             
         if (statusEl.dataset.lastHTML !== newStatusHTML) {
@@ -1123,15 +1365,10 @@ function recalculateDashboard() {
         }
     }
 
-    // 4. Aggregate Participants By Team (Radar Chart)
     const teamLabels = metadataCache.radarChartData?.labels || [];
     const teamData = metadataCache.radarChartData?.data || [];
-
-    // 5. Aggregate Participants By Category (Horizontal Bar Chart)
     const catLabels = metadataCache.barChartData?.labels || [];
     const catData = metadataCache.barChartData?.data || [];
-
-    // Trigger charts drawing/updating
     updateCharts(teamLabels, teamData, catLabels, catData);
 }
 
@@ -1139,22 +1376,16 @@ function recalculateDashboard() {
 async function initDashboardOverview(container, topActions) {
     const instId = window.currentInstituteId;
     const instName = window.currentInstituteDetails?.name || 'Institute';
+    const publicSlug = window.currentInstituteDetails?.publicSlug || window.currentEventDetails?.publicSlug || '';
 
-    // Automatically detect any subfolder repository prefix (e.g. /melad_software) for GitHub Pages
     const origin = window.location.origin;
-    const pathname = window.location.pathname;
-    const pagesIndex = pathname.indexOf('/pages/');
-    const repoPrefix = pagesIndex !== -1 ? pathname.substring(0, pagesIndex) : '';
-    const publicUrl = `${origin}${repoPrefix}/pages/public-results.html?id=${instId}`;
-    const publicHubUrl = `${origin}${repoPrefix}/pages/public-results-hub.html?id=${instId}`;
+    const publicUrl = `${origin}/pages/public-results.html?id=${instId}`;
+    const publicHubUrl = publicSlug ? `${origin}/${publicSlug}` : `${origin}/pages/public-results-hub.html?id=${instId}`;
 
-    const waMessage = encodeURIComponent(`📢 *${instName}*\nതാഴെയുള്ള ലിങ്ക് ഉപയോഗിച്ച് റിസൾട്ട് പരിശോധിക്കാം:\n${publicUrl}`);
+    const waMessage = encodeURIComponent(`📢 *${instName}*\nView live results:\n${publicUrl}`);
     const waHubMessage = encodeURIComponent(`📢 *${instName} - Public Results Hub*\nView Official Results, Team Standings and Category Rankings:\n${publicHubUrl}`);
 
-    // Reset old listeners first
     clearDashboardListeners();
-
-    // Reset top Actions
     topActions.innerHTML = '';
 
     // Render HTML Scaffolding containing 6 top cards with exactly ONE premium SVG icon each and NO duplicate icons
@@ -1245,8 +1476,8 @@ async function initDashboardOverview(container, topActions) {
                     
                     <!-- Card: Participants by Team (Bar Chart) -->
                     <div class="card chart-card" id="radarContainer">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:#7C3AED;"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg>
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg>
                             Participants By Team
                         </h3>
                         <div class="chart-container">
@@ -1256,8 +1487,8 @@ async function initDashboardOverview(container, topActions) {
 
                     <!-- Card: Participants by Category (Doughnut Chart) -->
                     <div class="card chart-card" id="barContainer">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:#7C3AED;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 13.875v-.75ZM3 19.125c0-.621.504-1.125 1.125-1.125h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 19.875v-.75ZM3 7.125C3 6.504 3.504 6 4.125 6h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 7.875v-.75Z" /></svg>
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 13.875v-.75ZM3 19.125c0-.621.504-1.125 1.125-1.125h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 19.875v-.75ZM3 7.125C3 6.504 3.504 6 4.125 6h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 7.875v-.75Z" /></svg>
                             Participants By Category
                         </h3>
                         <div class="chart-container">
@@ -1271,23 +1502,23 @@ async function initDashboardOverview(container, topActions) {
                 <div class="leaderboard-section">
                     
                     <!-- Team Leaderboard Card -->
-                    <div class="card" style="padding:1.75rem; border-radius:20px; border-color:#e2e8f0; box-shadow:0 10px 30px -10px rgba(15, 23, 42, 0.04);">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0; margin-bottom:0.2rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:#7C3AED;"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.504-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 0a7.454 7.454 0 0 0 .981 3.172M8.312 14.375a6.002 6.002 0 0 1-2.813-5.326m13.002 0a6.002 6.002 0 0 1-2.813 5.326M5.499 9.049a3.75 3.75 0 0 1 2.812-4.673M18.501 9.049a3.75 3.75 0 0 0-2.812-4.673M12 2.25A2.25 2.25 0 0 0 9.75 4.5v1.25a2.25 2.25 0 0 0 4.5 0V4.5A2.25 2.25 0 0 0 12 2.25z" /></svg>
+                    <div class="card" style="padding:1.75rem; border-radius:20px;">
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:0.2rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.504-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 0a7.454 7.454 0 0 0 .981 3.172M8.312 14.375a6.002 6.002 0 0 1-2.813-5.326m13.002 0a6.002 6.002 0 0 1-2.813 5.326M5.499 9.049a3.75 3.75 0 0 1 2.812-4.673M18.501 9.049a3.75 3.75 0 0 0-2.812-4.673M12 2.25A2.25 2.25 0 0 0 9.75 4.5v1.25a2.25 2.25 0 0 0 4.5 0V4.5A2.25 2.25 0 0 0 12 2.25z" /></svg>
                             Team Leaderboard
                         </h3>
-                        <p style="font-size:0.75rem; color:#64748b; margin-bottom:1rem; font-weight:500;">Standings aggregated from published results.</p>
+                        <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:1rem; font-weight:500;">Standings aggregated from published results.</p>
                         <div style="overflow-x:auto;">
                             <table style="width:100%; border-collapse:collapse; font-size:0.875rem;">
                                 <thead>
-                                    <tr style="border-bottom:2px solid #e2e8f0; text-align:left; background:#f8fafc;">
-                                        <th style="padding:0.6rem 0.5rem; color:#475569; font-weight:700; width:70px; text-align:center; font-size:0.7rem; letter-spacing:0.04em;">RANK</th>
-                                        <th style="padding:0.6rem 0.5rem; color:#475569; font-weight:700; font-size:0.7rem; letter-spacing:0.04em;">TEAM NAME</th>
-                                        <th style="padding:0.6rem 0.5rem; color:#475569; font-weight:700; text-align:right; width:80px; font-size:0.7rem; letter-spacing:0.04em;">POINTS</th>
+                                    <tr style="border-bottom:2px solid var(--border-color); text-align:left; background:var(--bg-main);">
+                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; width:70px; text-align:center; font-size:0.7rem; letter-spacing:0.04em;">RANK</th>
+                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; font-size:0.7rem; letter-spacing:0.04em;">TEAM NAME</th>
+                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; text-align:right; width:80px; font-size:0.7rem; letter-spacing:0.04em;">POINTS</th>
                                     </tr>
                                 </thead>
                                 <tbody id="leaderboardBody">
-                                    <tr><td colspan="3" style="text-align:center; padding:1.5rem; color:#64748b;"><span class="spinner-sm"></span> Loading standings...</td></tr>
+                                    <tr><td colspan="3" style="text-align:center; padding:1.5rem; color:var(--text-muted);"><span class="spinner-sm"></span> Loading standings...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1298,93 +1529,71 @@ async function initDashboardOverview(container, topActions) {
             </div>
 
             <!-- Official Poster Portal Card (Full Width) -->
-            <div class="card public-portal-card" style="border: 1px solid rgba(124, 58, 237, 0.15); background: linear-gradient(135deg, rgba(124, 58, 237, 0.02) 0%, rgba(59, 130, 246, 0.02) 100%); padding: 2rem; border-radius: 20px; box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.04); margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap;">
-                    
-                    <!-- Left: Description and Status -->
-                    <div style="flex: 1; min-width: 280px;">
-                        <h3 class="card-title" style="color: #7C3AED; font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; margin-bottom: 0.5rem;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 1.4rem; height: 1.4rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" /></svg>
-                            Result Poster Portal
+            <div class="card public-portal-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
+                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 260px;">
+                        <h3 class="card-title" style="color: var(--primary); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
+                            🌐 Result Poster Portal
                         </h3>
-                        <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 0.5rem; line-height: 1.5; font-weight: 500;">
-                            Create professional result posters for each competition and publish the latest results.
-                        </p>
-                        <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 0.5rem; font-style: italic; opacity: 0.9;">
-                            Create a dedicated poster for each competition result from the Result Poster Portal.
+                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0.5rem; line-height: 1.5; font-weight: 500;">
+                            Create high-resolution competition result posters and publish live festival standings.
                         </p>
                         <div id="portalStatus" style="font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center;">
                             <span class="spinner-sm"></span> Checking status...
                         </div>
                     </div>
-                    
-                    <!-- Right: Actions Grid -->
                     <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <button class="btn btn-outline" id="dashOpenPortal" style="border-radius: 10px; font-weight: 700; padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 0.5rem; border-color: #7C3AED; color: #7C3AED;">
+                        <button type="button" class="btn btn-secondary" id="dashOpenPortal" style="font-weight: 700;">
                             🌐 Open Portal
                         </button>
                     </div>
-
                 </div>
             </div>
 
             <!-- Public Results Hub Card (Full Width) -->
-            <div class="card public-hub-card" style="border: 1px solid rgba(16, 185, 129, 0.25); background: linear-gradient(135deg, rgba(16, 185, 129, 0.03) 0%, rgba(6, 182, 212, 0.03) 100%); padding: 2rem; border-radius: 20px; box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.04); margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap;">
-                    
-                    <!-- Left: Description -->
-                    <div style="flex: 1; min-width: 280px;">
-                        <h3 class="card-title" style="color: #059669; font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; margin-bottom: 0.5rem;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 1.4rem; height: 1.4rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" /></svg>
-                            Public Results Hub
+            <div class="card public-hub-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
+                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 260px;">
+                        <h3 class="card-title" style="color: var(--primary); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
+                            📱 Public Results Hub ${publicSlug ? `<span class="badge badge-neutral" style="font-size:0.72rem;">/${window.escapeHTML(publicSlug)}</span>` : ''}
                         </h3>
-                        <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 0px; line-height: 1.5; font-weight: 500;">
-                            View Official Results, Team Standings and Category Rankings.
+                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0; line-height: 1.5; font-weight: 500;">
+                            View official results, announcements, schedule, team standings, and category rankings.
                         </p>
                     </div>
-                    
-                    <!-- Right: Actions Grid -->
-                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <button class="btn btn-secondary" id="dashCopyHubLink" style="border-radius: 10px; font-weight: 600; padding: 0.75rem 1.25rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary" id="dashCopyHubLink">
                             🔗 Copy Link
                         </button>
-                        <a href="https://wa.me/?text=${waHubMessage}" target="_blank" class="btn btn-primary" id="dashWhatsAppHub" 
-                            style="background: #25D366; border-color: #25D366; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 600; padding: 0.75rem 1.25rem; gap: 0.5rem; color: white;">
-                            📤 Share via WhatsApp
+                        <a href="https://wa.me/?text=${waHubMessage}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="dashWhatsAppHub" style="text-decoration: none;">
+                            📤 Share WhatsApp
                         </a>
-                        <button class="btn btn-primary" id="dashOpenPublicHub" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; border-radius: 10px; font-weight: 700; padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 0.5rem; color: white;">
-                            📱 Open Public Results
+                        <button type="button" class="btn btn-primary" id="dashOpenPublicHub">
+                            📱 Open Public Page
                         </button>
                     </div>
-
                 </div>
             </div>
 
             <!-- Live Championship Display Card (Full Width) -->
-            <div class="card live-display-card" style="border: 1px solid rgba(245, 158, 11, 0.25); background: linear-gradient(135deg, rgba(245, 158, 11, 0.03) 0%, rgba(234, 88, 12, 0.03) 100%); padding: 2rem; border-radius: 20px; box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.04); margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap;">
-                    
-                    <!-- Left: Description -->
-                    <div style="flex: 1; min-width: 280px;">
-                        <h3 class="card-title" style="color: #d97706; font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; margin-bottom: 0.5rem;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 1.4rem; height: 1.4rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M6 20.25h12m-6-3v3m-6.9-1.95a15.721 15.721 0 0 1 1.8-6.19c.72-1.4 1.76-2.58 3.05-3.41M12 3a9.75 9.75 0 0 1 7.2 3.15m-14.4 0A9.75 9.75 0 0 1 12 3m0 0v6.75m0 0 4.5 4.5M12 9.75l-4.5 4.5" /></svg>
-                            Live Championship Display
+            <div class="card live-display-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
+                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 260px;">
+                        <h3 class="card-title" style="color: var(--text-dark); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
+                            📺 Live Championship Display
                         </h3>
-                        <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 0px; line-height: 1.5; font-weight: 500;">
-                            Show live championship standings on TV, LED Screen and Projector.
+                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0; line-height: 1.5; font-weight: 500;">
+                            Show live championship standings on TV, LED screen, and projector.
                         </p>
                     </div>
-                    
-                    <!-- Right: Actions Grid -->
-                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <button class="btn btn-outline" id="dashCopyLiveLink" style="border-radius: 10px; font-weight: 600; padding: 0.75rem 1.25rem; display: flex; align-items: center; gap: 0.5rem; border-color: #d97706; color: #d97706;">
+                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary" id="dashCopyLiveLink">
                             🔗 Copy Display Link
                         </button>
-                        <button class="btn btn-primary" id="dashOpenLiveDisplay" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border: none; border-radius: 10px; font-weight: 700; padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 0.5rem; color: white;">
+                        <button type="button" class="btn btn-primary" id="dashOpenLiveDisplay">
                             📺 Open Live Display
                         </button>
                     </div>
-
                 </div>
             </div>
 
@@ -1405,7 +1614,7 @@ async function initDashboardOverview(container, topActions) {
 
     // Bind Live Display Actions
     try { localStorage.setItem('currentInstituteId', instId); } catch(e) {}
-    const liveDisplayUrl = `${origin}${repoPrefix}/pages/live-display.html?id=${instId}`;
+    const liveDisplayUrl = `${origin}/pages/live-display.html?id=${instId}`;
     document.getElementById('dashCopyLiveLink').onclick = () => {
         navigator.clipboard.writeText(liveDisplayUrl).then(() => {
             window.showToast("✓ Display link copied successfully.");

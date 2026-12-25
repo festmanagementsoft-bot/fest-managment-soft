@@ -1,52 +1,12 @@
-import { db, getCachedCategories, normalizeCategoryName } from './firebase.js';
+import { db, getCachedCategories, normalizeCategoryName, logAuditEvent } from './firebase.js';
 import {
-    collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc,
+    collection, doc, getDocs, onSnapshot, setDoc, updateDoc, deleteDoc,
     writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { detectScheduleConflicts } from './core-utils.js';
 
-// --- TEMPORARY SCROLL DEBUGGER ---
-window._debugScrollTop = 0;
-window._debugScrollContainer = null;
-window._debugActiveSchedule = null;
+// Module state initialized below
 
-if (!window._scrollDebuggerActive) {
-    window._scrollDebuggerActive = true;
-    
-    // 1. Detect actual scroll container
-    document.addEventListener('scroll', (e) => {
-        let st = 0;
-        let container = e.target;
-        if (e.target === document || e.target === window) {
-            st = window.scrollY || document.documentElement.scrollTop;
-            container = 'window/document';
-        } else if (e.target.scrollTop !== undefined) {
-            st = e.target.scrollTop;
-        }
-        
-        if (st > 0) {
-            window._debugScrollTop = st;
-            window._debugScrollContainer = container;
-        }
-        if (!window._scrollLogTimeout) {
-            window._scrollLogTimeout = setTimeout(() => {
-                console.log(`[SCROLL DEBUG] event=scroll, container=`, container, `, scrollTop=`, window._debugScrollTop);
-                window._scrollLogTimeout = null;
-            }, 100);
-        }
-    }, true);
-
-    // 2. Wrap focus
-    document.addEventListener('focusin', (e) => {
-        if (e.target && e.target.closest) {
-            const row = e.target.closest('tr[data-id]');
-            if (row) {
-                window._debugActiveSchedule = row.dataset.id;
-                console.log(`[SCROLL DEBUG] event=focusin, activeSchedule=`, window._debugActiveSchedule);
-            }
-        }
-    }, true);
-}
-// ---------------------------------
 // ─────────────────────────────────────────────
 // Module State & Real-time Subscriptions
 // ─────────────────────────────────────────────
@@ -59,6 +19,9 @@ let localSchedules = [];
 let localStages = [];
 let localCategories = [];
 let mergedSchedules = [];
+let _programParticipantsCache = new Map();
+let _conflictCheckTimer = null;
+let _latestConflictReport = { stageConflicts: [], studentConflicts: [], totalConflicts: 0 };
 
 let activeStage = '';
 let selectedScheduleIds = new Set();
@@ -83,18 +46,18 @@ function injectTableScheduleStyles() {
             padding-top: 0.5rem;
             padding-bottom: 0.5rem;
             margin-bottom: 1.25rem;
-            border-bottom: 2px solid #e2e8f0;
+            border-bottom: 2px solid var(--border-color, #e2e8f0);
             width: 100%;
             box-sizing: border-box;
             -webkit-overflow-scrolling: touch;
-            scrollbar-width: none; /* Hide scrollbar for Firefox */
+            scrollbar-width: none;
             position: sticky;
             top: 0;
             z-index: 100;
             background: var(--bg-main, #f8fafc);
         }
         .sched-tabs-container::-webkit-scrollbar {
-            display: none; /* Hide scrollbar for Chrome/Safari/Opera */
+            display: none;
         }
         .sched-tab-wrapper {
             display: inline-flex;
@@ -103,9 +66,9 @@ function injectTableScheduleStyles() {
             position: relative;
         }
         .sched-tab-btn {
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            color: #475569;
+            background: var(--bg-light, #f8fafc);
+            border: 1px solid var(--border-color, #cbd5e1);
+            color: var(--text-muted, #475569);
             padding: 0.5rem 1rem;
             border-radius: 12px 12px 0 0;
             font-size: 0.875rem;
@@ -121,14 +84,14 @@ function injectTableScheduleStyles() {
             flex-shrink: 0;
         }
         .sched-tab-btn:hover {
-            background: #f1f5f9;
-            color: #0f172a;
+            background: var(--bg-card, #f1f5f9);
+            color: var(--text-dark, #0f172a);
         }
         .sched-tab-btn.active {
-            background: #ffffff;
-            border-color: #4338ca;
-            border-bottom: 3px solid #4338ca;
-            color: #4338ca;
+            background: var(--bg-card, #ffffff);
+            border-color: var(--primary, #16a34a);
+            border-bottom: 3px solid var(--primary, #16a34a);
+            color: var(--primary, #16a34a);
             box-shadow: 0 -2px 6px rgba(0,0,0,0.03);
         }
         .sched-tab-menu-btn {
@@ -142,22 +105,22 @@ function injectTableScheduleStyles() {
             cursor: pointer;
             font-size: 1.1rem;
             font-weight: bold;
-            color: #64748b;
+            color: var(--text-muted, #64748b);
             transition: all 0.2s ease;
         }
         .sched-tab-menu-btn:hover {
-            background: rgba(0, 0, 0, 0.08);
-            color: #0f172a;
+            background: rgba(22, 163, 74, 0.12);
+            color: var(--text-dark, #0f172a);
         }
         
         /* Modern contextual action menu */
         .sched-tab-dropdown-menu {
             display: none;
             position: fixed;
-            background: #ffffff;
-            border: 1px solid rgba(226, 232, 240, 0.8);
+            background: var(--bg-card, #ffffff);
+            border: 1px solid var(--border-color, rgba(226, 232, 240, 0.8));
             border-radius: 12px;
-            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.15);
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.22);
             z-index: 10000;
             min-width: 150px;
             padding: 0.35rem;
@@ -177,7 +140,7 @@ function injectTableScheduleStyles() {
             align-items: center;
             gap: 0.5rem;
             padding: 0.5rem 0.75rem;
-            color: #334155;
+            color: var(--text-dark, #334155);
             font-size: 0.85rem;
             font-weight: 600;
             text-decoration: none;
@@ -186,37 +149,43 @@ function injectTableScheduleStyles() {
             transition: background 0.15s, color 0.15s;
         }
         .sched-dropdown-item:hover {
-            background: #f1f5f9;
-            color: #0f172a;
+            background: var(--bg-light, #f1f5f9);
+            color: var(--text-dark, #0f172a);
         }
         .sched-dropdown-item.text-danger {
             color: #ef4444;
         }
         .sched-dropdown-item.text-danger:hover {
-            background: #fee2e2;
+            background: rgba(239, 68, 68, 0.12);
             color: #dc2626;
         }
 
         /* Top Stage Setup Bar & Config Bar Responsive Design */
         .sched-config-bar {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
+            background: var(--bg-card, #ffffff);
+            border: 1px solid var(--border-color, #cbd5e1);
             border-radius: 14px;
-            padding: 1.25rem;
-            margin-bottom: 1.25rem;
+            padding: 1.1rem 1.25rem;
+            margin-bottom: 1rem;
             display: flex;
             flex-direction: column;
-            gap: 1.25rem;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            gap: 1.1rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
             width: 100%;
             box-sizing: border-box;
         }
-        @media (min-width: 992px) {
-            .sched-config-bar {
-                flex-direction: row;
-                align-items: center;
-                justify-content: space-between;
-            }
+        .sched-conflict-banner {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 12px;
+            padding: 0.75rem 1rem;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            color: var(--text-dark, #0f172a);
         }
         .sched-config-inputs {
             display: grid;
@@ -448,10 +417,17 @@ function injectTableScheduleStyles() {
             }
         }
 
+        @media (min-width: 992px) {
+            .sched-config-bar {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+            }
+        }
         /* Compact Table Styles */
         .sched-table-wrapper {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
+            background: var(--bg-card, #ffffff);
+            border: 1px solid var(--border-color, #cbd5e1);
             border-radius: 16px;
             overflow: hidden;
             box-shadow: 0 2px 5px rgba(0,0,0,0.03);
@@ -472,11 +448,11 @@ function injectTableScheduleStyles() {
             text-align: left;
         }
         .sched-compact-table th {
-            background: #f8fafc;
-            color: #475569;
+            background: var(--bg-light, #f8fafc);
+            color: var(--text-muted, #475569);
             font-weight: 800;
             padding: 0.75rem 0.85rem;
-            border-bottom: 2px solid #cbd5e1;
+            border-bottom: 2px solid var(--border-color, #cbd5e1);
             text-transform: uppercase;
             font-size: 0.72rem;
             letter-spacing: 0.05em;
@@ -486,50 +462,51 @@ function injectTableScheduleStyles() {
         }
         .sched-compact-table td {
             padding: 0.6rem 0.85rem;
-            border-bottom: 1px solid #e2e8f0;
+            border-bottom: 1px solid var(--border-color, #e2e8f0);
             vertical-align: middle;
-            color: #1e293b;
+            color: var(--text-dark, #1e293b);
         }
         .sched-table-row {
             transition: background 0.15s;
         }
         .sched-table-row:hover {
-            background: #f8fafc;
+            background: var(--bg-light, #f8fafc);
         }
         .sched-table-row.dragging {
             opacity: 0.4;
-            background: #f1f5f9;
+            background: var(--bg-light, #f1f5f9);
         }
         .sched-table-row.is-locked {
-            background: #fffbeb;
+            background: rgba(245, 158, 11, 0.08);
         }
 
         /* Table Inputs */
         .sched-tbl-input {
             width: 100%;
             padding: 0.4rem 0.6rem;
-            border: 1px solid #cbd5e1;
+            border: 1px solid var(--border-color, #cbd5e1);
             border-radius: 8px;
             font-size: 0.85rem;
             font-family: inherit;
             font-weight: 600;
-            color: #0f172a;
-            background: #ffffff;
+            color: var(--text-dark, #0f172a);
+            background: var(--bg-main, #ffffff);
             outline: none;
         }
         .sched-tbl-input:focus {
-            border-color: #4338ca;
-            box-shadow: 0 0 0 2px rgba(67, 56, 202, 0.1);
+            border-color: var(--primary, #16a34a);
+            box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16);
         }
         .sched-tbl-select {
             padding: 0.4rem 0.6rem;
-            border: 1px solid #cbd5e1;
+            border: 1px solid var(--border-color, #cbd5e1);
             border-radius: 8px;
             font-size: 0.825rem;
             font-weight: 700;
             outline: none;
             cursor: pointer;
-            background: #ffffff;
+            background: var(--bg-main, #ffffff);
+            color: var(--text-dark, #0f172a);
         }
 
         /* Action Buttons */
@@ -545,7 +522,7 @@ function injectTableScheduleStyles() {
             padding: 0.5rem 0.6rem;
             border-radius: 8px;
             font-size: 1.05rem;
-            color: #64748b;
+            color: var(--text-muted, #64748b);
             transition: all 0.15s;
             min-width: 44px;
             min-height: 44px;
@@ -555,15 +532,15 @@ function injectTableScheduleStyles() {
             box-sizing: border-box;
         }
         .btn-tbl-act:hover {
-            background: #e2e8f0;
-            color: #0f172a;
+            background: var(--bg-light, #e2e8f0);
+            color: var(--text-dark, #0f172a);
         }
 
         /* Bulk Bar */
         .sched-bulk-bar {
-            background: #e0e7ff;
-            border: 1px solid #c7d2fe;
-            color: #3730a3;
+            background: var(--accent-light, #dcfce7);
+            border: 1px solid var(--primary, #16a34a);
+            color: var(--text-dark, #0f172a);
             border-radius: 12px;
             padding: 0.75rem 1.25rem;
             margin-bottom: 1rem;
@@ -729,6 +706,9 @@ export async function initScheduleView(container, topActions) {
                 <!-- Injected dynamically -->
             </div>
 
+            <!-- Automated Conflict Detection Banner -->
+            <div id="schedConflictsBanner" class="sched-conflict-banner hidden" style="display:none;"></div>
+
             <!-- Bulk Actions Bar -->
             <div class="sched-bulk-bar hidden" id="schedBulkBar">
                 <div style="display:flex; align-items:center; gap:0.75rem;">
@@ -745,26 +725,26 @@ export async function initScheduleView(container, topActions) {
             <!-- Printable Main Table Wrapper -->
             <div class="sched-table-wrapper" id="printableStageTable">
                 <div class="table-responsive">
-                    <table class="sched-compact-table" style="background:#ffffff; border-radius:12px; overflow:hidden; border:1px solid #e2e8f0; box-shadow:0 1px 3px rgba(0,0,0,0.02); width:100%;">
+                    <table class="sched-compact-table" style="background:var(--bg-card, #ffffff); border-radius:12px; overflow:hidden; border:1px solid var(--border-color, #e2e8f0); box-shadow:0 1px 3px rgba(0,0,0,0.02); width:100%;">
                         <thead>
-                            <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
+                            <tr style="background:var(--bg-light, #f8fafc); border-bottom:1px solid var(--border-color, #e2e8f0);">
                                 <th style="width:36px; text-align:center; padding:0.65rem 0.5rem;"><input type="checkbox" id="chkHeaderAll" style="cursor:pointer; width:15px; height:15px;"></th>
-                                <th style="width:55px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">ORDER</th>
-                                <th style="text-align:left; padding:0.65rem 0.75rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">PROGRAM NAME</th>
-                                <th style="width:110px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">CATEGORY</th>
-                                <th style="width:125px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">DATE</th>
-                                <th style="width:100px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">START TIME</th>
-                                <th style="width:100px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">END TIME</th>
-                                <th style="width:80px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:#475569; letter-spacing:0.04em;">ACTIONS</th>
+                                <th style="width:55px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">ORDER</th>
+                                <th style="text-align:left; padding:0.65rem 0.75rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">PROGRAM NAME</th>
+                                <th style="width:110px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">CATEGORY</th>
+                                <th style="width:125px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">DATE</th>
+                                <th style="width:100px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">START TIME</th>
+                                <th style="width:100px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">END TIME</th>
+                                <th style="width:80px; text-align:center; padding:0.65rem 0.5rem; font-size:0.75rem; font-weight:800; color:var(--text-muted, #475569); letter-spacing:0.04em;">ACTIONS</th>
                             </tr>
                         </thead>
                         <tbody id="schedTableBody">
-                            <tr><td colspan="8" style="text-align:center; padding:2rem; color:#64748b;">Loading Stage Schedule...</td></tr>
+                            <tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted, #64748b);">Loading Stage Schedule...</td></tr>
                         </tbody>
                     </table>
-                    <div id="schedTableFooter" style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; border-top:1px solid #e2e8f0; font-size:0.8rem; font-weight:600; color:#64748b; background:#ffffff; border-radius:0 0 12px 12px; margin-top: -1px;">
+                    <div id="schedTableFooter" style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; border-top:1px solid var(--border-color, #e2e8f0); font-size:0.8rem; font-weight:600; color:var(--text-muted, #64748b); background:var(--bg-card, #ffffff); border-radius:0 0 12px 12px; margin-top: -1px;">
                         <span id="schedFooterCount">Total Programs: 0</span>
-                        <span>Note: Next program starts after the longest parallel group finishes.</span>
+                        <span>Note: Concurrent stages automatically warn if a student or stage slot overlaps.</span>
                     </div>
                 </div>
             </div>
@@ -839,12 +819,8 @@ function startRealtimeListeners() {
 
     // 2. Listen to Schedule documents
     unsubSchedules = onSnapshot(collection(db, "institutes", instId, "schedules"), (snap) => {
-        console.log(`[SCROLL DEBUG] event=onSnapshot-schedules, currentScrollTop=`, window._debugScrollTop);
         localSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        
-        console.log(`[SCROLL DEBUG] event=before-mergeAndRender, currentScrollTop=`, window._debugScrollTop);
         mergeAndRender();
-        console.log(`[SCROLL DEBUG] event=after-mergeAndRender, currentScrollTop=`, window._debugScrollTop);
     });
 
     // 3. Listen to Stages collection dynamically from database!
@@ -971,6 +947,162 @@ function mergeAndRender() {
         renderConfigBar();
         refreshScheduleTable();
     }
+    scheduleConflictCheckDebounced();
+}
+
+function scheduleConflictCheckDebounced() {
+    clearTimeout(_conflictCheckTimer);
+    _conflictCheckTimer = setTimeout(() => {
+        updateScheduleConflictsBanner();
+    }, 350);
+}
+
+async function ensureParticipantsCacheForSchedules() {
+    const instId = window.currentInstituteId;
+    if (!instId) return;
+    const neededProgramIds = Array.from(new Set(
+        mergedSchedules.filter(s => !s.isBreak && s.programId).map(s => String(s.programId))
+    ));
+    const missing = neededProgramIds.filter(pid => !_programParticipantsCache.has(pid));
+    if (missing.length === 0) return;
+
+    await Promise.all(missing.map(async (pid) => {
+        try {
+            const snap = await getDocs(collection(db, "institutes", instId, "programs", pid, "participants"));
+            const members = [];
+            snap.forEach(d => {
+                const data = d.data();
+                if (Array.isArray(data.groups)) {
+                    data.groups.forEach(grp => {
+                        if (Array.isArray(grp.members)) {
+                            grp.members.forEach(m => {
+                                members.push({
+                                    studentId: m.studentId || m.id || '',
+                                    studentName: m.studentName || m.name || 'Student',
+                                    chestNo: m.chestNumber || m.chestNo || ''
+                                });
+                            });
+                        }
+                    });
+                } else {
+                    const sid = data.studentId || d.id;
+                    if (sid) {
+                        members.push({
+                            studentId: sid,
+                            studentName: data.studentName || data.name || 'Student',
+                            chestNo: data.chestNumber || data.chestNo || ''
+                        });
+                    }
+                }
+            });
+            _programParticipantsCache.set(pid, members);
+        } catch (_) {
+            _programParticipantsCache.set(pid, []);
+        }
+    }));
+}
+
+async function updateScheduleConflictsBanner() {
+    const banner = document.getElementById('schedConflictsBanner');
+    if (!banner) return;
+    if (mergedSchedules.length < 2) {
+        banner.style.display = 'none';
+        banner.classList.add('hidden');
+        return;
+    }
+
+    await ensureParticipantsCacheForSchedules();
+    const mappedSchedules = mergedSchedules.map(s => ({
+        id: s.id,
+        isBreak: s.isBreak,
+        programId: s.programId,
+        programName: s.programName,
+        eventDate: s.scheduleDate,
+        stageName: s.stage,
+        startTime: s.startTime,
+        endTime: s.endTime
+    }));
+
+    _latestConflictReport = detectScheduleConflicts(mappedSchedules, _programParticipantsCache);
+    if (_latestConflictReport.totalConflicts === 0) {
+        banner.style.display = 'none';
+        banner.classList.add('hidden');
+        return;
+    }
+
+    const stageCount = _latestConflictReport.stageConflicts.length;
+    const studentCount = _latestConflictReport.studentConflicts.length;
+    banner.classList.remove('hidden');
+    banner.style.display = 'flex';
+    banner.innerHTML = `
+        <div style="display:flex; align-items:center; gap:0.6rem; font-size:0.86rem; font-weight:700;">
+            <span>⚠️</span>
+            <span>
+                Schedule Conflicts Detected:
+                ${stageCount ? `${stageCount} Stage Overlap${stageCount === 1 ? '' : 's'}` : ''}
+                ${stageCount && studentCount ? ' · ' : ''}
+                ${studentCount ? `${studentCount} Double-Booked Student${studentCount === 1 ? '' : 's'}` : ''}
+            </span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnViewSchedConflicts">Inspect Conflicts</button>
+    `;
+    document.getElementById('btnViewSchedConflicts')?.addEventListener('click', openScheduleConflictsModal);
+}
+
+function openScheduleConflictsModal() {
+    const modal = document.getElementById('dynamicModal');
+    const title = document.getElementById('dynamicModalTitle');
+    const body = document.getElementById('dynamicModalBody');
+    if (!modal || !title || !body) return;
+
+    const { stageConflicts, studentConflicts } = _latestConflictReport;
+    title.textContent = '⚠️ Schedule Conflict Report';
+
+    const stageHTML = stageConflicts.length === 0
+        ? '<p style="font-size:0.84rem; color:var(--text-muted, #64748b); margin:0;">No same-stage time overlaps.</p>'
+        : stageConflicts.map(c => `
+            <div style="padding:0.65rem 0.85rem; border-radius:8px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.08); margin-bottom:0.5rem;">
+                <div style="font-weight:800; font-size:0.84rem; color:#ef4444;">🎪 ${window.escapeHTML(c.stageName)} · ${window.escapeHTML(c.dayLabel)}</div>
+                <div style="font-size:0.8rem; color:var(--text-dark, #0f172a); margin-top:0.2rem;">
+                    <strong>${window.escapeHTML(c.programA.name)}</strong> (${window.escapeHTML(c.programA.startTime)}–${window.escapeHTML(c.programA.endTime)})
+                    overlaps with
+                    <strong>${window.escapeHTML(c.programB.name)}</strong> (${window.escapeHTML(c.programB.startTime)}–${window.escapeHTML(c.programB.endTime)})
+                </div>
+            </div>
+        `).join('');
+
+    const studentHTML = studentConflicts.length === 0
+        ? '<p style="font-size:0.84rem; color:var(--text-muted, #64748b); margin:0;">No double-booked students across concurrent stages.</p>'
+        : studentConflicts.map(c => `
+            <div style="padding:0.65rem 0.85rem; border-radius:8px; border:1px solid rgba(245,158,11,0.4); background:rgba(245,158,11,0.09); margin-bottom:0.5rem;">
+                <div style="font-weight:800; font-size:0.84rem; color:#d97706;">
+                    👤 ${window.escapeHTML(c.studentName)} ${c.chestNo ? `(#${window.escapeHTML(String(c.chestNo))})` : ''} · ${window.escapeHTML(c.dayLabel)}
+                </div>
+                <div style="font-size:0.8rem; color:var(--text-dark, #0f172a); margin-top:0.2rem;">
+                    Scheduled in <strong>${window.escapeHTML(c.programA.name)}</strong> (${window.escapeHTML(c.programA.stageName)} ${window.escapeHTML(c.programA.startTime)})
+                    & <strong>${window.escapeHTML(c.programB.name)}</strong> (${window.escapeHTML(c.programB.stageName)} ${window.escapeHTML(c.programB.startTime)})
+                </div>
+            </div>
+        `).join('');
+
+    body.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:1rem; max-height:68vh; overflow-y:auto;">
+            <div>
+                <h4 style="margin:0 0 0.5rem 0; font-size:0.9rem;">Stage Slot Overlaps (${stageConflicts.length})</h4>
+                ${stageHTML}
+            </div>
+            <div>
+                <h4 style="margin:0 0 0.5rem 0; font-size:0.9rem;">Double-Booked Students (${studentConflicts.length})</h4>
+                ${studentHTML}
+            </div>
+        </div>
+        <div class="modal-actions" style="margin-top:1rem;">
+            <button type="button" class="btn btn-primary" id="btnCloseConflictsModal">Close</button>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+    document.getElementById('closeDynamicModalBtn').onclick = () => modal.classList.add('hidden');
+    document.getElementById('btnCloseConflictsModal').onclick = () => modal.classList.add('hidden');
 }
 
 // ─────────────────────────────────────────────
@@ -1684,8 +1816,6 @@ function refreshScheduleTable() {
     const activeItems = mergedSchedules.filter(s => s.stage === activeStage);
     activeItems.sort((a, b) => a.runningOrder - b.runningOrder);
 
-    console.log(`[SCROLL DEBUG] event=refreshScheduleTable-start, currentScrollTop=`, window._debugScrollTop);
-
     // --- INCREMENTAL DOM UPDATE ---
     // If the exact same items are present in the exact same order, update DOM directly.
     // This entirely prevents the browser's scroll reset behavior caused by removing anchor nodes.
@@ -1906,9 +2036,7 @@ function refreshScheduleTable() {
     }).join('');
 
     attachTableEvents(tbody, activeItems);
-    lastEditedRowId = null; 
-    
-    console.log(`[SCROLL DEBUG] event=refreshScheduleTable-end, currentScrollTop=`, window._debugScrollTop);
+    lastEditedRowId = null;
 }
 
 // ─────────────────────────────────────────────
@@ -1937,11 +2065,9 @@ function attachTableEvents(tbody, activeItems) {
 
             const instId = window.currentInstituteId;
             try {
-                console.log(`[SCROLL DEBUG] event=firestore-update-start-date, currentScrollTop=`, window._debugScrollTop);
                 await updateDoc(doc(db, "institutes", instId, "schedules", id), {
                     scheduleDate: newDate, updatedAt: serverTimestamp()
                 });
-                console.log(`[SCROLL DEBUG] event=firestore-update-complete-date, currentScrollTop=`, window._debugScrollTop);
             } catch (err) { console.warn("schedules update:", err); }
 
             window.showToast("Schedule Date updated");
@@ -2660,6 +2786,7 @@ async function openAddProgramRowModal() {
             });
 
             window.showToast(`✓ Program "${prog.programName}" added to ${activeStage}`);
+            logAuditEvent(window.currentInstituteId, 'ADD_SCHEDULE_SLOT', 'schedules', { stage: activeStage, programId: progId, programName: prog.programName });
 
             // Preserve current scroll position of cards grid
             const currentScrollTop = gridEl.scrollTop;
@@ -2720,6 +2847,7 @@ async function deleteRowSlot(id) {
 
     try {
         await deleteDoc(doc(db, "institutes", window.currentInstituteId, "schedules", id));
+        logAuditEvent(window.currentInstituteId, 'DELETE_SCHEDULE_SLOT', 'schedules', { scheduleId: id, stage: activeStage });
         window.showToast("Slot removed.");
     } catch (e) {
         console.error(e);
@@ -2730,10 +2858,10 @@ async function deleteRowSlot(id) {
 // ─────────────────────────────────────────────
 // Bulk Operations Execution
 // ─────────────────────────────────────────────
-function executeBulkDuration() {
-    const durStr = prompt("Enter new Duration in minutes for selected items:", "20");
-    if (!durStr) return;
-    const dur = parseInt(durStr, 10) || 20;
+async function executeBulkDuration() {
+    const durStr = await window.customPrompt("Enter new duration in minutes for selected items:", "20", "Bulk Update Duration", { okText: "Apply", type: "number" });
+    if (durStr === null || durStr === '') return;
+    const dur = Math.max(1, parseInt(durStr, 10) || 20);
 
     const batch = writeBatch(db);
     selectedScheduleIds.forEach(id => {
@@ -2779,6 +2907,7 @@ function executeBulkMove() {
         const targetStage = document.getElementById('selBulkStage').value;
         const isOff = targetStage.toLowerCase().includes('off stage');
 
+        const count = selectedScheduleIds.size;
         const batch = writeBatch(db);
         selectedScheduleIds.forEach(id => {
             batch.update(doc(db, "institutes", window.currentInstituteId, "schedules", id), {
@@ -2786,6 +2915,7 @@ function executeBulkMove() {
             });
         });
         await batch.commit();
+        logAuditEvent(window.currentInstituteId, 'BULK_MOVE_SCHEDULES', 'schedules', { count, targetStage });
         window.showToast(`Moved items to ${targetStage}`);
         selectedScheduleIds.clear();
         updateBulkBar();
@@ -2796,11 +2926,13 @@ function executeBulkMove() {
 function executeBulkDelete() {
     window.customConfirm(`Delete ${selectedScheduleIds.size} selected slots?`).then(confirmed => {
         if (!confirmed) return;
+        const count = selectedScheduleIds.size;
         const batch = writeBatch(db);
         selectedScheduleIds.forEach(id => {
             batch.delete(doc(db, "institutes", window.currentInstituteId, "schedules", id));
         });
         batch.commit().then(() => {
+            logAuditEvent(window.currentInstituteId, 'BULK_DELETE_SCHEDULES', 'schedules', { count });
             window.showToast("Bulk delete complete.");
             selectedScheduleIds.clear();
             updateBulkBar();

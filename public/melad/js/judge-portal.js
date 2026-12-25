@@ -22,12 +22,14 @@ window.showToast = function (message, type = 'success') {
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = `jp-toast`;
-    toast.style.background = type === 'error' ? '#ef4444' : (type === 'warning' ? '#f59e0b' : '#10b981');
-    toast.textContent = message;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    toast.style.background = type === 'error' ? '#dc2626' : (type === 'warning' ? '#d97706' : 'var(--primary, #16a34a)');
+    toast.textContent = String(message ?? '');
     container.appendChild(toast);
     setTimeout(() => {
         toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
+        setTimeout(() => toast.remove(), 250);
     }, 3000);
 };
 
@@ -181,13 +183,6 @@ async function loadAssignedPrograms() {
             }
         });
 
-        // Debug Requirements
-        console.log("Total programs fetched from Firestore (Judge Portal):", progSnap.docs.length);
-        console.log("Judge ID (Judge Portal):", currentJudge.id);
-        console.log("Judge competitionIds (Judge Portal):", compIds);
-        console.log("Judge competitions (Judge Portal):", comps);
-        console.log("Final filtered program IDs (Judge Portal):", assignedPrograms.map(p => p.id));
-
         renderHomeScreen();
     } catch (e) {
         console.error("Failed to load assigned programs:", e);
@@ -210,8 +205,6 @@ function renderHomeScreen() {
         }
         return true;
     });
-
-    console.log("Final rendered program IDs (Judge Portal):", filtered.map(p => p.id));
 
     // Segment into pending vs completed for judge
     let pendingCount = 0;
@@ -502,7 +495,11 @@ function renderScoringUI(prog, participants, resDoc) {
 
     document.getElementById('jpDraftBtn').onclick = () => saveMarks(prog, participants, judgesList, judgeIdx, resDoc, false);
     document.getElementById('jpSubmitBtn').onclick = async () => {
-        const confirmed = confirm("Submit these marks? This will update the live results dashboard.");
+        const confirmed = await window.customConfirm(
+            "Submit these marks? This will update the live results dashboard.",
+            "Submit Marks",
+            { okText: "Submit Marks" }
+        );
         if (!confirmed) return;
         saveMarks(prog, participants, judgesList, judgeIdx, resDoc, true);
     };

@@ -335,14 +335,16 @@
     },
     "MeladUser": {
       "title": "MeladUser",
-      "description": "Role-scoped user directory for the melad-software admin dashboard.",
+      "description": "Role-scoped user directory for the festival admin dashboard.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
         "displayName": { "type": "string", "maxLength": 120 },
-        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["teacher", "admin", "super_admin"] },
         "instituteId": { "type": "string", "maxLength": 128 },
+        "assignedBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -350,32 +352,77 @@
     },
     "MeladTeacherRequest": {
       "title": "MeladTeacherRequest",
-      "description": "Pending teacher or coordinator signup request awaiting Super Admin review.",
+      "description": "Automatic Google Sign-In access request awaiting Super Admin role assignment.",
       "type": "object",
       "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
         "phone": { "type": "string", "maxLength": 30 },
         "place": { "type": "string", "maxLength": 120 },
+        "assignedRole": { "type": "string", "enum": ["none", "teacher", "admin"] },
+        "instituteId": { "type": "string", "maxLength": 128 },
+        "instituteName": { "type": "string", "maxLength": 140 },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["fullName", "email", "status"]
     },
     "MeladInstitute": {
       "title": "MeladInstitute",
-      "description": "Tenant institute record hosting melad-software admin modules.",
+      "description": "Tenant institute record hosting festival admin modules.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 140 },
         "instituteName": { "type": "string", "maxLength": 140 },
+        "publicSlug": { "type": "string", "maxLength": 80 },
         "type": { "type": "string", "maxLength": 60 },
         "status": { "type": "string", "enum": ["active", "inactive", "deactivated"] },
+        "enableQrCheckin": { "type": "boolean" },
         "expiryDate": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "status"]
+    },
+    "PublicFest": {
+      "title": "PublicFest",
+      "description": "Public directory entry mapping URL slug to non-PII hosted festival display metadata.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "instituteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "festivalTitle": { "type": "string", "maxLength": 140 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 140 },
+        "instituteType": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive", "deactivated"] },
+        "publishedCount": { "type": "number" },
+        "programsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "instituteId", "name", "status"]
+    },
+    "MeladAuditLog": {
+      "title": "MeladAuditLog",
+      "description": "Append-only operational audit record inside an institute.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action"]
     }
   },
   "firestore": {
@@ -391,17 +438,29 @@
       "schema": { "$ref": "#/entities/AdminRequest" },
       "description": "Incoming Google-authenticated admin access requests for Super Admin review."
     },
+    "/publicFests/{slug}": {
+      "schema": { "$ref": "#/entities/PublicFest" },
+      "description": "Public festival directory cards and /<festname> slug mappings."
+    },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/MeladUser" },
-      "description": "melad-software institute and super_admin role bindings."
+      "description": "Festival staff (teacher, admin) and super_admin role bindings."
     },
     "/teachers/{uid}": {
       "schema": { "$ref": "#/entities/MeladTeacherRequest" },
-      "description": "melad-software pending teacher registration requests."
+      "description": "Pending and reviewed Google sign-in access requests."
     },
     "/institutes/{instituteId}": {
       "schema": { "$ref": "#/entities/MeladInstitute" },
-      "description": "melad-software multi-institute containers and festival subcollections."
+      "description": "Multi-festival containers and subcollections."
+    },
+    "/institutes/{instituteId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Announcements and pinned notices per festival."
+    },
+    "/institutes/{instituteId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MeladAuditLog" },
+      "description": "Immutable operational audit log per festival."
     },
     "/festivals/{festivalId}/settings/{docId}": {
       "schema": { "$ref": "#/entities/InstitutionSettings" },

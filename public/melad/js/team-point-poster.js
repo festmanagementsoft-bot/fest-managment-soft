@@ -276,7 +276,8 @@ function setupControls() {
                     localStorage.setItem(`teamPointPoster_bg_${instId}`, 'custom');
                 } catch (err) {
                     console.warn("Storage full or error saving custom background locally:", err);
-                    alert("Could not save custom background permanently (file might be too large), but it will display for now.");
+                    if (window.showToast) window.showToast("Could not save background permanently (file too large), displaying for this session.", "warning");
+                    else if (window.customAlert) window.customAlert("Could not save custom background permanently (file might be too large), but it will display for now.", "Storage Limit");
                 }
 
                 thumbs.forEach(t => t.classList.remove('active'));
@@ -316,7 +317,8 @@ function setupControls() {
         manualOverrides = newOverrides;
         localStorage.setItem(`teamPointPoster_overrides_${instId}`, JSON.stringify(manualOverrides));
         
-        alert("Points saved locally.");
+        if (window.showToast) window.showToast("Points saved locally.", "success");
+        else if (window.customAlert) window.customAlert("Points saved locally.", "Saved");
         renderPoster();
     });
 
@@ -348,7 +350,8 @@ function setupControls() {
                 downloadBtn.disabled = false;
             } catch (error) {
                 console.error('Error generating image:', error);
-                alert('Failed to generate image. Please try again.');
+                if (window.showToast) window.showToast("Failed to generate image. Please try again.", "error");
+                else if (window.customAlert) window.customAlert("Failed to generate image. Please try again.", "Export Failed");
                 downloadBtn.textContent = 'Download Image';
                 downloadBtn.disabled = false;
             }

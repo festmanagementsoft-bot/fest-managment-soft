@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Login — Fest Management Soft</title>
+    <meta name="description" content="Sign in with Google to access your festival admin or teacher workspace, or automatically submit an access request to Super Admin." />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+        (function () {
+            try {
+                var m = localStorage.getItem('fest_theme_mode') || 'system';
+                var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var r = document.documentElement;
+                r.classList.toggle('dark', dark);
+                r.classList.toggle('dark-polarity', dark);
+                r.classList.toggle('light-polarity', !dark);
+                r.setAttribute('data-theme', dark ? 'dark' : 'light');
+
+                var uid = sessionStorage.getItem('melad_auth_uid');
+                var profileStr = sessionStorage.getItem('melad_user_profile');
+                var lastValid = sessionStorage.getItem('melad_last_validated');
+                if (uid && profileStr && lastValid && (Date.now() - parseInt(lastValid, 10) < 300000)) {
+                    var profile = JSON.parse(profileStr);
+                    if (profile && (profile.role === 'super_admin' || profile.role === 'admin' || profile.role === 'teacher')) {
+                        window.location.replace('/pages/admin-dashboard.html');
+                    }
+                }
+            } catch (_) { }
+        })();
+    </script>
+    <link rel="stylesheet" href="/css/liquid-glass-theme.css" />
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .login-topbar {
+            width: 100%;
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 1rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+        .back-dir-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.45rem 0.9rem;
+            border-radius: 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-dark);
+            text-decoration: none;
+            font-size: 0.84rem;
+            font-weight: 700;
+        }
+        .back-dir-link:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .login-center {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem 1.25rem 3rem;
+        }
+        .auth-gate-loader {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .auth-gate-spinner {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 3px solid var(--border-color);
+            border-top-color: var(--primary);
+            animation: spin 0.75s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .auth-wrapper {
+            display: none;
+            width: 100%;
+            max-width: 440px;
+        }
+        .login-card {
+            padding: 2.35rem 2rem;
+        }
+        .login-brand {
+            text-align: center;
+            margin-bottom: 1.75rem;
+        }
+        .login-mark {
+            width: 60px;
+            height: 60px;
+            border-radius: 18px;
+            background: var(--accent-gradient);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            box-shadow: 0 12px 28px rgba(22, 163, 74, 0.28);
+        }
+        .login-brand h1 {
+            font-size: 1.55rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.35rem;
+        }
+        .login-brand p {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .alert {
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 1.15rem;
+            line-height: 1.45;
+        }
+        .alert-error {
+            background: var(--danger-light);
+            border: 1px solid rgba(220, 38, 38, 0.3);
+            color: var(--danger);
+        }
+        .alert-info {
+            background: var(--accent-light);
+            border: 1px solid var(--border-hover);
+            color: var(--primary);
+        }
+        .hidden {
+            display: none !important;
+        }
+        .google-signin-btn {
+            width: 100%;
+            min-height: 50px;
+            padding: 0.75rem 1.25rem;
+            border-radius: 14px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-dark);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 0.96rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+            transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .google-signin-btn:hover:not(:disabled) {
+            border-color: var(--primary);
+            transform: translateY(-1px);
+            box-shadow: 0 12px 26px rgba(22, 163, 74, 0.18);
+        }
+        .google-signin-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        .btn-spinner {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 2px solid var(--border-color);
+            border-top-color: var(--primary);
+            animation: spin 0.75s linear infinite;
+        }
+        .login-note {
+            margin-top: 1.1rem;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .pending-card-box {
+            padding: 1.15rem;
+            border-radius: 16px;
+            background: var(--bg-main);
+            border: 1px solid var(--border-color);
+            margin-bottom: 1rem;
+        }
+        .pending-title {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 1rem;
+            font-weight: 800;
+            color: var(--primary);
+            margin-bottom: 0.35rem;
+        }
+        .pending-user-line {
+            font-size: 0.85rem;
+            color: var(--text-dark);
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+            word-break: break-word;
+        }
+        .pending-desc {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .secondary-action-btn {
+            width: 100%;
+            min-height: 44px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-dark);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+        }
+        .secondary-action-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+    <header class="login-topbar">
+        <a href="/" class="back-dir-link">
+            <span aria-hidden="true">←</span>
+            <span>Hosted Websites</span>
+        </a>
+        <button type="button" class="theme-toggle-btn" data-theme-toggle>
+            <span data-theme-icon aria-hidden="true">🌙</span>
+            <span data-theme-label>Dark</span>
+        </button>
+    </header>
+
+    <main class="login-center">
+        <div id="authGateLoader" class="auth-gate-loader">
+            <div class="auth-gate-spinner"></div>
+            <div>Checking session…</div>
+        </div>
+
+        <section class="auth-wrapper" id="authWrapper">
+            <div class="login-card liquid-glass liquid-glass-lens">
+                <div class="login-brand">
+                    <div class="login-mark" aria-hidden="true">F</div>
+                    <h1>Festival Workspace</h1>
+                    <p>One-click Google Sign-In for Festival Teachers, Admins, and Super Admins.</p>
+                </div>
+
+                <div id="alertMessage" class="alert hidden"></div>
+
+                <div id="googleSignInView">
+                    <button type="button" class="google-signin-btn" id="googleLoginBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.5 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"/>
+                        </svg>
+                        <span class="btn-text">Continue with Google</span>
+                        <span class="btn-spinner hidden" id="googleLoginSpinner"></span>
+                    </button>
+                    <p class="login-note">New Google accounts automatically send an access request to Super Admin. Once promoted to Teacher or Admin, you will enter your festival automatically.</p>
+                </div>
+
+                <div id="pendingRequestView" class="hidden">
+                    <div class="pending-card-box">
+                        <div class="pending-title">Request Sent to Super Admin</div>
+                        <div class="pending-user-line" id="pendingUserName">--</div>
+                        <div class="pending-user-line" id="pendingUserEmail" style="color:var(--text-muted);font-weight:500;">--</div>
+                        <p class="pending-desc" id="pendingStatusMessage" style="margin-top:0.65rem;">Your Google access request has been sent automatically. Keep this window open or return later — once Super Admin assigns your festival and promotes your role, you will enter automatically.</p>
+                    </div>
+                    <button type="button" class="secondary-action-btn" id="switchAccountBtn">Use Another Google Account</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module" src="/js/firebase.js"></script>
+    <script type="module" src="/js/auth.js"></script>
+</body>
+</html>

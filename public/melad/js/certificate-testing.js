@@ -992,11 +992,12 @@ function renderRecipientsTab(panel) {
         updateCardsSelectionUI();
     });
 
-    document.getElementById('ctBtnPrintSelectedCards')?.addEventListener('click', () => {
+    document.getElementById('ctBtnPrintSelectedCards')?.addEventListener('click', async () => {
         const filtered = getFilteredRecipientsList();
         const selected = filtered.filter(r => ctSelectedIds.has(r.id));
         if (selected.length === 0) {
-            alert('Please select at least one recipient to print.');
+            if (window.showToast) window.showToast('Please select at least one recipient to print.', 'warning');
+            else await window.customAlert?.('Please select at least one recipient to print.', 'No Recipients Selected');
             return;
         }
         executePrint(selected);
@@ -1154,13 +1155,14 @@ function renderCardsList(list) {
 
     // Bind Delete
     container.querySelectorAll('.ct-act-del').forEach(btn => {
-        btn.addEventListener('click', e => {
+        btn.addEventListener('click', async e => {
             e.stopPropagation();
             closeAllDropdowns();
             const id = btn.dataset.id;
             const r = list.find(item => item.id === id);
             if (!r) return;
-            if (confirm(`Remove "${r.studentName}" from this certificate printing session?\n(Original published result data is not modified).`)) {
+            const ok = await window.customConfirm(`Remove "${r.studentName}" from this certificate printing session?\n(Original published result data is not modified.)`, 'Remove Recipient', { danger: true, okText: 'Remove' });
+            if (ok) {
                 ctExcludedIds.add(id);
                 ctSelectedIds.delete(id);
                 updateFilteredCards();
@@ -1270,7 +1272,8 @@ function openEditRecipientModal(r) {
         const nameVal = document.getElementById('ctEditName')?.value.trim();
         const progVal = document.getElementById('ctEditProg')?.value.trim();
         if (!nameVal || !progVal) {
-            alert('Student name and Program name are required.');
+            if (window.showToast) window.showToast('Student name and Program name are required.', 'warning');
+            else window.customAlert?.('Student name and Program name are required.', 'Missing Fields');
             return;
         }
 
@@ -1712,7 +1715,11 @@ function renderConfigTab(panel) {
     document.getElementById('ctSigFileInput')?.addEventListener('change', e => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (file.size > 2 * 1024 * 1024) { alert('Signature image too large. Max allowed is 2MB.'); return; }
+        if (file.size > 2 * 1024 * 1024) {
+            if (window.showToast) window.showToast('Signature image too large. Max allowed is 2MB.', 'warning');
+            else window.customAlert?.('Signature image too large. Max allowed is 2MB.', 'File Too Large');
+            return;
+        }
         const reader = new FileReader();
         reader.onload = ev => {
             ctConfig.signatureImage = ev.target.result;
@@ -2324,7 +2331,8 @@ function openBulkPrintModal() {
 // ─────────────────────────────────────────────
 function executePrint(recipients) {
     if (!recipients || recipients.length === 0) {
-        alert('No recipients selected for printing.');
+        if (window.showToast) window.showToast('No recipients selected for printing.', 'warning');
+        else window.customAlert?.('No recipients selected for printing.', 'No Recipients Selected');
         return;
     }
 

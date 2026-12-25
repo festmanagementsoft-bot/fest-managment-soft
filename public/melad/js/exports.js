@@ -218,8 +218,9 @@ function renderTeamBgCards() {
         btnChoose.onclick = () => fileInput.click();
         btnReplace.onclick = () => fileInput.click();
 
-        btnRemove.onclick = () => {
-            if (confirm(`Are you sure you want to remove the custom background for team "${t.name}"?`)) {
+        btnRemove.onclick = async () => {
+            const ok = await window.customConfirm(`Are you sure you want to remove the custom background for team "${t.name}"?`, 'Remove Background', { danger: true, okText: 'Remove' });
+            if (ok) {
                 delete teamBackgroundsCache[t.id];
                 localStorage.setItem('meelad_team_card_backgrounds', JSON.stringify(teamBackgroundsCache));
                 updateTeamCardUI(t.id);
@@ -310,8 +311,9 @@ function renderDefaultChestNumBg() {
     btnChoose.onclick = () => fileInput.click();
     btnReplace.onclick = () => fileInput.click();
 
-    btnRemove.onclick = () => {
-        if (confirm('Are you sure you want to remove the global default background?')) {
+    btnRemove.onclick = async () => {
+        const ok = await window.customConfirm('Are you sure you want to remove the global default background?', 'Remove Background', { danger: true, okText: 'Remove' });
+        if (ok) {
             defaultChestNumBgCache = null;
             localStorage.removeItem('milad_default_chest_num_bg');
             updateDefaultChestNumCardUI();
@@ -401,8 +403,9 @@ function renderChestNumTeamBgs() {
         btnChoose.onclick = () => fileInput.click();
         btnReplace.onclick = () => fileInput.click();
 
-        btnRemove.onclick = () => {
-            if (confirm(`Are you sure you want to remove the custom background for team "${t.name}"?`)) {
+        btnRemove.onclick = async () => {
+            const ok = await window.customConfirm(`Are you sure you want to remove the custom background for team "${t.name}"?`, 'Remove Background', { danger: true, okText: 'Remove' });
+            if (ok) {
                 delete chestNumTeamBackgroundsCache[t.id];
                 localStorage.setItem('milad_chest_num_team_backgrounds', JSON.stringify(chestNumTeamBackgroundsCache));
                 updateChestNumTeamCardUI(t.id, index);
@@ -534,8 +537,9 @@ function renderSpecialCardsGrid() {
             saveSpecialCardsConfig();
         };
 
-        removeCardBtn.onclick = () => {
-            if (confirm('Are you sure you want to remove this Special Card type?')) {
+        removeCardBtn.onclick = async () => {
+            const ok = await window.customConfirm('Are you sure you want to remove this Special Card type?', 'Remove Card Type', { danger: true, okText: 'Remove' });
+            if (ok) {
                 specialCardsCache = specialCardsCache.filter(c => c.id !== item.id);
                 saveSpecialCardsConfig();
                 renderSpecialCardsGrid();
@@ -545,8 +549,9 @@ function renderSpecialCardsGrid() {
         btnChoose.onclick = () => fileInput.click();
         btnReplace.onclick = () => fileInput.click();
 
-        btnRemove.onclick = () => {
-            if (confirm('Are you sure you want to remove the custom background for this special card?')) {
+        btnRemove.onclick = async () => {
+            const ok = await window.customConfirm('Are you sure you want to remove the custom background for this special card?', 'Remove Background', { danger: true, okText: 'Remove' });
+            if (ok) {
                 item.bgImage = null;
                 saveSpecialCardsConfig();
                 updateSpecialCardUI(item.id);
@@ -3368,8 +3373,9 @@ function renderDrawerContent() {
     }
 
     if (btnResetAllTeamBgs) {
-        btnResetAllTeamBgs.onclick = () => {
-            if (confirm('Are you sure you want to reset all team background images? This will restore the default background templates for all teams.')) {
+        btnResetAllTeamBgs.onclick = async () => {
+            const ok = await window.customConfirm('Are you sure you want to reset all team background images? This will restore the default background templates for all teams.', 'Reset All Backgrounds', { danger: true, okText: 'Reset All' });
+            if (ok) {
                 teamBackgroundsCache = {};
                 localStorage.removeItem('meelad_team_card_backgrounds');
                 allTeams.forEach(t => {
@@ -3382,8 +3388,9 @@ function renderDrawerContent() {
 
     const btnResetAllChestNumBgs = document.getElementById('btnResetAllChestNumBgs');
     if (btnResetAllChestNumBgs) {
-        btnResetAllChestNumBgs.onclick = () => {
-            if (confirm('Are you sure you want to reset all team backgrounds for Chest Number Cards?')) {
+        btnResetAllChestNumBgs.onclick = async () => {
+            const ok = await window.customConfirm('Are you sure you want to reset all team backgrounds for Chest Number Cards?', 'Reset Chest Card Backgrounds', { danger: true, okText: 'Reset All' });
+            if (ok) {
                 chestNumTeamBackgroundsCache = {};
                 localStorage.removeItem('milad_chest_num_team_backgrounds');
                 renderChestNumTeamBgs();
@@ -4297,10 +4304,7 @@ async function loadParticipants(prog, limitTeamId, studentMap = {}) {
     const activeTeamIds = new Set((allTeams || []).map(t => t.id));
     const list = [];
 
-    console.log(`====================================================================`);
-    console.log(`[EXPORT ARCHITECTURE] loadParticipants() for Program "${prog.id}" ("${prog.programName}")`);
-    console.log(`Total documents read in participants subcollection: ${snap.docs.length}`);
-    console.log(`Filter limitTeamId: "${limitTeamId}"`);
+    // Aggregate participants for export
 
     // Group documents by normalized teamId to aggregate multi-container group data
     const docsByTeam = new Map();
@@ -4323,7 +4327,7 @@ async function loadParticipants(prog, limitTeamId, studentMap = {}) {
         const isGroupData = p.type === 'group' || Array.isArray(p.groups) || pType === 'group' || pType === 'team' || pType === 'team-based' || pType === 'special';
         const groupsCount = Array.isArray(p.groups) ? p.groups.length : 0;
 
-        console.log(`  Export Doc #${idx + 1} ID: "${d.id}" | Status: ${status} ${skipReason ? `(Reason: ${skipReason})` : ''} | type: "${p.type}" | teamId: "${normalizedId}" | categoryId: "${p.categoryId}" | groups.length: ${groupsCount}`);
+        // Doc processed into export list
 
         if (status === 'SKIPPED') return;
 
@@ -4391,8 +4395,7 @@ async function loadParticipants(prog, limitTeamId, studentMap = {}) {
         }
     });
 
-    console.log(`[EXPORT ARCHITECTURE] Total aggregated items exported for Program "${prog.id}": ${list.length}`);
-    console.log(`====================================================================`);
+    // Export participant aggregation complete
 
     // De-duplicate list items by unique key (teamId + group name + member chests)
     const uniqueList = [];
@@ -5595,12 +5598,12 @@ async function compilePDF(exp, f, programs, resultsList, participantsMap, studen
 
                         // Programmatic Verification Check for ABID card
                         if (stu.name.toUpperCase().includes('ABID')) {
-                            console.log(`[ABID Verification] scrollHeight: ${testCard.scrollHeight}, clientHeight: ${testCard.clientHeight}`);
+                            // Check card vertical fit
                             const burdhaRow = Array.from(testCard.querySelectorAll('.card-program-item')).find(item =>
                                 item.textContent.toUpperCase().includes('BURDHA')
                             );
                             if (burdhaRow) {
-                                console.log(`[ABID Verification] BURDHA row exists. Fits within boundary: ${testCard.scrollHeight <= testCard.clientHeight + tolerance}`);
+                                // Card row height verified within tolerance
                             } else {
                                 console.warn(`[ABID Verification] BURDHA row NOT found!`);
                             }
@@ -10076,10 +10079,7 @@ async function compilePDF(exp, f, programs, resultsList, participantsMap, studen
 
                     // TEMPORARY AUDIT LOGS
                     console.group("AUDIT: Participants Without Major Prizes (PDF)");
-                    console.log("eligibleStudentCount", eligibleStudentsMap.size);
-                    console.log("majorPrizeWinnerCount (total prize entries)", Array.from(studentsWithAnyPrize.values()).flat().length);
-                    console.log("uniqueMajorPrizeWinnerCount", majorPrizeWinnerStudentIds.size);
-                    console.log("participantsWithoutMajorPrizeCount", studentDataList.length);
+                    // Eligibility summary computed
                     console.groupEnd();
 
                     if (studentDataList.length === 0) {
@@ -11576,10 +11576,7 @@ async function compileCSV(exp, f, programs, resultsList, participantsMap, studen
 
             // TEMPORARY AUDIT LOGS
             console.group("AUDIT: Participants Without Major Prizes (Excel)");
-            console.log("eligibleStudentCount", eligibleStudentsMap.size);
-            console.log("majorPrizeWinnerCount (total prize entries)", Array.from(studentsWithAnyPrize.values()).flat().length);
-            console.log("uniqueMajorPrizeWinnerCount", majorPrizeWinnerStudentIds.size);
-            console.log("participantsWithoutMajorPrizeCount", studentDataList.length);
+            // Eligibility summary computed
             console.groupEnd();
 
             // Sorting: Category ➔ Class ➔ Status Priority ➔ Student Name

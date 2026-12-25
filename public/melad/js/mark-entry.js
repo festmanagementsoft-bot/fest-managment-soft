@@ -1,4 +1,4 @@
-import { db, updateDashboardMetadata, getCachedCategories, getCachedPrograms, getCachedStudentsMap, getCachedTeams, computeDenseRanking, getCachedPointsConfig, DEFAULT_POINTS, getGradeAndPoints, getGradePointsForGrade, isValidManualGrade, resolveEffectiveGrade, aggregateManualGrades, calculateResultData, getNormalizedCategoryFilterOptions, resolveProgramScoringType } from './firebase.js';
+import { db, updateDashboardMetadata, getCachedCategories, getCachedPrograms, getCachedStudentsMap, getCachedTeams, computeDenseRanking, getCachedPointsConfig, DEFAULT_POINTS, getGradeAndPoints, getGradePointsForGrade, isValidManualGrade, resolveEffectiveGrade, aggregateManualGrades, calculateResultData, getNormalizedCategoryFilterOptions, resolveProgramScoringType, logAuditEvent } from './firebase.js';
 import {
     collection, getDocs, doc, getDoc, setDoc, onSnapshot, serverTimestamp, writeBatch, runTransaction
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -13,12 +13,12 @@ const gradeOverrideStyle = document.createElement('style');
 gradeOverrideStyle.textContent = `
     .grade-selector-popover {
         position: absolute;
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        background: var(--bg-card, #ffffff);
+        border: 1px solid var(--border-color, #cbd5e1);
+        border-radius: 10px;
+        box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.18);
         z-index: 99999;
-        min-width: 90px;
+        min-width: 96px;
         padding: 0.25rem;
         display: flex;
         flex-direction: column;
@@ -28,19 +28,19 @@ gradeOverrideStyle.textContent = `
         padding: 0.4rem 0.75rem;
         font-size: 0.85rem;
         font-weight: 700;
-        color: #334155;
+        color: var(--text-dark, #334155);
         cursor: pointer;
         border-radius: 6px;
         transition: all 0.15s;
         text-align: center;
     }
     .grade-selector-option:hover {
-        background: #f1f5f9;
-        color: #0f172a;
+        background: var(--bg-light, #f1f5f9);
+        color: var(--text-dark, #0f172a);
     }
     .grade-selector-option.active {
-        background: #e0e7ff;
-        color: #4338ca;
+        background: var(--accent-light, #dcfce7);
+        color: var(--primary, #16a34a);
     }
     .cell-grade.interactive {
         cursor: pointer;
@@ -48,7 +48,7 @@ gradeOverrideStyle.textContent = `
         transition: background-color 0.2s;
     }
     .cell-grade.interactive:hover {
-        background-color: #f8fafc;
+        background-color: var(--bg-light, #f8fafc);
     }
 `;
 document.head.appendChild(gradeOverrideStyle);
@@ -190,28 +190,27 @@ export async function initMarkEntryView(container, topActions) {
 
     topActions.innerHTML = `
         <style>
-            /* Premium SaaS compact toolbar styles */
             .me-toolbar-desktop {
                 display: flex !important;
                 gap: 8px !important;
                 align-items: center !important;
                 width: 100% !important;
-                background: #ffffff !important;
-                border: 1px solid #e2e8f0 !important;
-                border-radius: 8px !important;
+                background: var(--bg-card, #ffffff) !important;
+                border: 1px solid var(--border-color, #e2e8f0) !important;
+                border-radius: 10px !important;
                 padding: 6px 12px !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
                 margin-bottom: 0.5rem !important;
             }
             .me-toolbar-desktop .form-input, .me-toolbar-desktop select {
-                height: 32px !important;
+                height: 34px !important;
                 padding: 2px 8px !important;
                 font-size: 0.8rem !important;
                 font-weight: 600 !important;
-                border-radius: 6px !important;
-                border: 1px solid #cbd5e1 !important;
-                background-color: #ffffff !important;
-                color: #334155 !important;
+                border-radius: 8px !important;
+                border: 1px solid var(--border-color, #cbd5e1) !important;
+                background-color: var(--bg-main, #ffffff) !important;
+                color: var(--text-dark, #334155) !important;
                 outline: none !important;
                 transition: all 0.2s ease !important;
             }
@@ -225,8 +224,8 @@ export async function initMarkEntryView(container, topActions) {
                 cursor: pointer !important;
             }
             .me-toolbar-desktop .form-input:focus, .me-toolbar-desktop select:focus {
-                border-color: #6366f1 !important;
-                box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1) !important;
+                border-color: var(--primary, #16a34a) !important;
+                box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16) !important;
             }
             
             /* Responsive styling for Mobile */
@@ -238,12 +237,12 @@ export async function initMarkEntryView(container, topActions) {
                     display: flex !important;
                     flex-direction: column !important;
                     gap: 6px !important;
-                    background: #ffffff !important;
-                    border: 1px solid #e2e8f0 !important;
-                    border-radius: 8px !important;
+                    background: var(--bg-card, #ffffff) !important;
+                    border: 1px solid var(--border-color, #e2e8f0) !important;
+                    border-radius: 10px !important;
                     padding: 8px !important;
                     margin-bottom: 0.5rem !important;
-                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
                     width: 100% !important;
                 }
                 .me-toolbar-mobile .me-row-1 {
@@ -257,12 +256,14 @@ export async function initMarkEntryView(container, topActions) {
                     width: 100% !important; 
                 }
                 .me-toolbar-mobile .form-input, .me-toolbar-mobile select {
-                    height: 32px !important;
+                    height: 36px !important;
                     padding: 2px 8px !important;
                     font-size: 0.8rem !important;
                     font-weight: 600 !important;
-                    border-radius: 6px !important;
-                    border: 1px solid #cbd5e1 !important;
+                    border-radius: 8px !important;
+                    border: 1px solid var(--border-color, #cbd5e1) !important;
+                    background-color: var(--bg-main, #ffffff) !important;
+                    color: var(--text-dark, #334155) !important;
                     width: 100% !important;
                 }
             }
@@ -276,10 +277,10 @@ export async function initMarkEntryView(container, topActions) {
             .me-table-container {
                 width: 100% !important;
                 overflow-x: auto !important;
-                background: #ffffff !important;
-                border: 1px solid #e2e8f0 !important;
+                background: var(--bg-card, #ffffff) !important;
+                border: 1px solid var(--border-color, #e2e8f0) !important;
                 border-radius: 12px !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
                 margin-top: 0.5rem !important;
             }
             .me-table {
@@ -289,39 +290,39 @@ export async function initMarkEntryView(container, topActions) {
                 font-size: 0.85rem !important;
             }
             .me-table th {
-                background: #f8fafc !important;
+                background: var(--bg-light, #f8fafc) !important;
                 padding: 10px 12px !important;
                 font-weight: 700 !important;
-                color: #475569 !important;
+                color: var(--text-muted, #475569) !important;
                 font-size: 0.78rem !important;
                 text-transform: uppercase !important;
-                border-bottom: 2px solid #e2e8f0 !important;
+                border-bottom: 2px solid var(--border-color, #e2e8f0) !important;
             }
             .me-table td {
                 padding: 10px 12px !important;
-                border-bottom: 1px solid #e2e8f0 !important;
+                border-bottom: 1px solid var(--border-color, #e2e8f0) !important;
                 vertical-align: middle !important;
-                color: #334155 !important;
+                color: var(--text-dark, #334155) !important;
             }
             .me-table tr:hover {
-                background: #f8fafc !important;
+                background: var(--bg-light, #f8fafc) !important;
             }
             .me-action-btn {
                 display: inline-flex !important;
                 align-items: center !important;
                 gap: 4px !important;
-                padding: 5px 12px !important;
+                padding: 6px 12px !important;
                 font-size: 0.78rem !important;
                 font-weight: 700 !important;
-                border-radius: 6px !important;
-                background: #6366f1 !important;
+                border-radius: 8px !important;
+                background: var(--primary, #16a34a) !important;
                 color: #ffffff !important;
                 border: none !important;
                 cursor: pointer !important;
                 transition: all 0.2s ease !important;
             }
             .me-action-btn:hover {
-                background: #4f46e5 !important;
+                background: var(--primary-dark, #15803d) !important;
             }
             
             /* Responsive hidden columns on mobile */
@@ -411,21 +412,18 @@ export async function initMarkEntryView(container, topActions) {
     `;
 
     document.getElementById('btnGoJudges')?.addEventListener('click', () => window.navigateTo('judges'));
-    document.getElementById('btnCopySharedLink')?.addEventListener('click', () => {
+    document.getElementById('btnCopySharedLink')?.addEventListener('click', async () => {
         const instId = window.currentInstituteId || '';
         const origin = window.location.origin;
         const pathname = window.location.pathname;
-        let basePath = pathname.substring(0, pathname.lastIndexOf('/') + 1);
+        const basePath = pathname.substring(0, pathname.lastIndexOf('/') + 1);
         const link = `${origin}${basePath}admin-dashboard.html?mode=standalone&instituteId=${instId}`;
 
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(link).then(() => {
-                window.showToast("Shared Mark Entry Link copied to clipboard!", "success");
-            }).catch(() => {
-                prompt("Copy Shared Mark Entry Link:", link);
-            });
-        } else {
-            prompt("Copy Shared Mark Entry Link:", link);
+        const copied = window.copyTextToClipboard ? await window.copyTextToClipboard(link) : false;
+        if (copied) {
+            window.showToast("Shared Mark Entry Link copied to clipboard!", "success");
+        } else if (window.customPrompt) {
+            await window.customPrompt("Select and copy the Shared Mark Entry Link below:", link, "Copy Link", { okText: "Done" });
         }
     });
 
@@ -670,15 +668,7 @@ function renderMarkEntryGrid() {
         return true;
     });
 
-    // Debug Requirements
-    const debugJudgeId = sessionStorage.getItem('standaloneJudgeId');
-    const debugComps = sessionStorage.getItem('standaloneCompetitions') ? JSON.parse(sessionStorage.getItem('standaloneCompetitions')) : [];
-    const debugCompIds = sessionStorage.getItem('standaloneCompetitionIds') ? JSON.parse(sessionStorage.getItem('standaloneCompetitionIds')) : [];
-    console.log("Total programs in allPrograms (Mark Entry Standalone):", allPrograms.length);
-    console.log("Standalone Judge ID (Mark Entry Standalone):", debugJudgeId);
-    console.log("Judge competitionIds (Mark Entry Standalone):", debugCompIds);
-    console.log("Judge competitions (Mark Entry Standalone):", debugComps);
-    console.log("Final filtered program IDs (Mark Entry Standalone):", filtered.map(p => p.id));
+    // Filter complete; render matching programs below
 
     if (filtered.length === 0) {
         grid.innerHTML = `
@@ -831,7 +821,8 @@ async function loadStudentsForProgram(prog) {
 // ─────────────────────────────────────────────
 export async function openMarkEntryModal(prog) {
     if (!window.currentInstituteId) {
-        alert("No institute selected.");
+        if (window.showToast) window.showToast("No institute selected.", "error");
+        else if (window.customAlert) await window.customAlert("No institute selected.", "Notice");
         return;
     }
 
@@ -2027,9 +2018,9 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
     const dynamicTitle = document.getElementById('dynamicModalTitle');
     if (dynamicTitle) {
         dynamicTitle.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:1rem;">
-                <span>✎ Judges List</span>
-                <span style="font-size:0.85rem; font-weight:700; color:#334155; background:#e2e8f0; padding:0.2rem 0.6rem; border-radius:6px; letter-spacing:0.5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:1rem; gap:0.5rem; flex-wrap:wrap;">
+                <span>✎ Spreadsheet Mark Entry</span>
+                <span style="font-size:0.8rem; font-weight:700; color:var(--text-dark, #334155); background:var(--bg-light, #e2e8f0); padding:0.22rem 0.65rem; border-radius:6px; letter-spacing:0.4px;">
                     ${window.escapeHTML(displayJudgeName)} · ${isStandalone ? 'Judge Panel' : 'Marking Panel'}
                 </span>
             </div>
@@ -2042,13 +2033,13 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
     let judgeHeadersHTML = '';
     if (isStandalone) {
         judgeHeadersHTML = `
-            <th style="padding:0.5rem; text-align:center; color:#1e293b; width:15%;">
-                <div style="font-size:0.75rem; font-weight:800; color:#0f172a; line-height:1.2;">MARK</div>
+            <th style="padding:0.5rem; text-align:center; color:var(--text-dark, #1e293b); width:15%;">
+                <div style="font-size:0.75rem; font-weight:800; color:var(--text-dark, #0f172a); line-height:1.2;">MARK</div>
             </th>`;
     } else {
         judgeHeadersHTML = judges.map((name, i) => `
-            <th style="padding:0.5rem; text-align:center; color:#1e293b; width:15%;">
-                <div style="font-size:0.75rem; font-weight:800; color:#0f172a; line-height:1.2;">${window.escapeHTML(name)}</div>
+            <th style="padding:0.5rem; text-align:center; color:var(--text-dark, #1e293b); width:15%;">
+                <div style="font-size:0.75rem; font-weight:800; color:var(--text-dark, #0f172a); line-height:1.2;">${window.escapeHTML(name)}</div>
             </th>`).join('');
     }
 
@@ -2078,12 +2069,12 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
             const oldIdx = savedJudges.indexOf(sJudgeName);
             const val = (oldIdx !== -1 && savedMarks[oldIdx] !== undefined && savedMarks[oldIdx] !== null) ? savedMarks[oldIdx] : '';
             judgeInputsHTML = `
-                <td style="padding:0.4rem 0.5rem; text-align:center;">
-                    <input type="number" class="form-input judge-mark-input" 
+                <td style="padding:0.35rem 0.45rem; text-align:center;">
+                    <input type="number" class="form-input judge-mark-input sheet-cell-input" 
                         data-judge-idx="${jIdx}" min="0" max="100" placeholder="0" 
                         value="${val}" 
                         data-initial-val="${val}"
-                        style="width:100%; max-width:85px; height:40px; text-align:center; font-size:1.1rem; font-weight:800; color:#0f172a; padding:0.2rem; margin:0 auto; background:#f8fafc; border:2px solid #cbd5e1; border-radius:8px; transition:all 0.15s;" />
+                        style="width:100%; max-width:85px; height:38px; text-align:center; font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); padding:0.2rem; margin:0 auto; background:var(--bg-main, #f8fafc); border:1.5px solid var(--border-color, #cbd5e1); border-radius:8px; transition:all 0.15s;" />
                 </td>`;
         } else {
             judgeInputsHTML = judges.map((name, jIdx) => {
@@ -2091,46 +2082,47 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
                 const oldIdx = savedJudges.indexOf(name);
                 const val = (oldIdx !== -1 && savedMarks[oldIdx] !== undefined && savedMarks[oldIdx] !== null) ? savedMarks[oldIdx] : '';
                 return `
-                    <td style="padding:0.4rem 0.5rem; text-align:center;">
-                        <input type="number" class="form-input judge-mark-input" 
+                    <td style="padding:0.35rem 0.45rem; text-align:center;">
+                        <input type="number" class="form-input judge-mark-input sheet-cell-input" 
                             data-judge-idx="${jIdx}" min="0" max="100" placeholder="0" 
                             value="${val}" 
                             data-initial-val="${val}"
-                            style="width:100%; max-width:85px; height:40px; text-align:center; font-size:1.1rem; font-weight:800; color:#0f172a; padding:0.2rem; margin:0 auto; background:#f8fafc; border:2px solid #cbd5e1; border-radius:8px; transition:all 0.15s;" />
+                            style="width:100%; max-width:85px; height:38px; text-align:center; font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); padding:0.2rem; margin:0 auto; background:var(--bg-main, #f8fafc); border:1.5px solid var(--border-color, #cbd5e1); border-radius:8px; transition:all 0.15s;" />
                     </td>`;
             }).join('');
         }
 
         return `
-            <tr class="mark-entry-row" data-student-id="${p.id}" data-student-name="${window.escapeHTML(p.name)}" data-team-id="${p.teamId}" data-team-name="${window.escapeHTML((teamsMapCache.get(String(p.teamId))?.name || p.teamName))}" data-manual-grade="${window.escapeHTML(screenManualGrade)}" data-judge-manual-grades="${window.escapeHTML(JSON.stringify(manualGrades))}">
-                <td style="padding:0.4rem 0.5rem; text-align:center; white-space:nowrap;">
+            <tr class="mark-entry-row" data-student-id="${p.id}" data-student-name="${window.escapeHTML(p.name)}" data-team-id="${p.teamId}" data-team-name="${window.escapeHTML((teamsMapCache.get(String(p.teamId))?.name || p.teamName))}" data-manual-grade="${window.escapeHTML(screenManualGrade)}" data-initial-grade="${window.escapeHTML(screenManualGrade)}" data-judge-manual-grades="${window.escapeHTML(JSON.stringify(manualGrades))}">
+                <td style="padding:0.35rem 0.5rem; text-align:center; white-space:nowrap;">
                     <div style="display:inline-flex; align-items:center; gap:4px; justify-content:center;">
                         <input type="text" class="form-input code-letter-input" tabindex="-1" 
                             data-student-id="${p.id}"
+                            data-initial-code="${window.escapeHTML(codeLetter)}"
                             placeholder="—" value="${window.escapeHTML(codeLetter)}" 
                             style="width:40px; height:32px; text-align:center; font-size:0.8rem; font-weight:800; padding:0.2rem; text-transform:uppercase;" />
                         <button type="button" class="btn btn-sm btn-pw-generate-sp" data-student-id="${p.id}" title="Generate Unique Letter" tabindex="-1" 
-                            style="padding:0.15rem 0.4rem; height:32px; font-size:0.7rem; background:${codeLetter ? '#ecfdf5' : '#6366f1'}; color:${codeLetter ? '#059669' : '#fff'}; border:${codeLetter ? '1px solid #a7f3d0' : 'none'}; border-radius:4px; cursor:pointer; font-weight:700; transition:all 0.2s;"
+                            style="padding:0.15rem 0.4rem; height:32px; font-size:0.7rem; background:${codeLetter ? 'rgba(22, 163, 74, 0.14)' : 'var(--primary, #16a34a)'}; color:${codeLetter ? 'var(--primary, #16a34a)' : '#fff'}; border:${codeLetter ? '1px solid rgba(22, 163, 74, 0.35)' : 'none'}; border-radius:4px; cursor:pointer; font-weight:700; transition:all 0.2s;"
                             ${codeLetter ? 'disabled' : ''}>
                             ${codeLetter ? '✓' : '🎲'}
                         </button>
                     </div>
                 </td>
                 ${!isGroup ? `
-                <td class="chest-no-col" style="padding:0.5rem 0.75rem; font-weight:800; color:#475569; white-space:nowrap;">
+                <td class="chest-no-col" style="padding:0.45rem 0.75rem; font-weight:800; color:var(--text-muted, #475569); white-space:nowrap;">
                     ${window.escapeHTML(p.chestNumber)}
                 </td>` : ''}
-                <td style="padding:0.5rem 0.75rem;">
-                    <div style="font-weight:800; color:#0f172a; font-size:0.95rem; white-space:normal; line-height:1.2;">${window.escapeHTML(p.name)}</div>
+                <td style="padding:0.45rem 0.75rem;">
+                    <div style="font-weight:800; color:var(--text-dark, #0f172a); font-size:0.92rem; white-space:normal; line-height:1.2;">${window.escapeHTML(p.name)}</div>
                 </td>
                 ${judgeInputsHTML}
-                <td style="padding:0.5rem; text-align:center; font-weight:800; color:#1e293b; background:#f8fafc; ${!showCalculations ? 'display:none;' : ''}" class="cell-final-mark">
+                <td style="padding:0.45rem; text-align:center; font-weight:800; color:var(--text-dark, #1e293b); background:var(--bg-light, #f8fafc); ${!showCalculations ? 'display:none;' : ''}" class="cell-final-mark">
                     —
                 </td>
-                <td style="padding:0.5rem; text-align:center; font-weight:700; ${!showCalculations ? 'display:none;' : ''}" class="cell-grade">
+                <td style="padding:0.45rem; text-align:center; font-weight:700; ${!showCalculations ? 'display:none;' : ''}" class="cell-grade">
                     —
                 </td>
-                <td style="padding:0.5rem; text-align:center; font-weight:700; color:#64748b; ${!showCalculations ? 'display:none;' : ''}" class="cell-rank">
+                <td style="padding:0.45rem; text-align:center; font-weight:700; color:var(--text-muted, #64748b); ${!showCalculations ? 'display:none;' : ''}" class="cell-rank">
                     —
                 </td>
             </tr>
@@ -2190,22 +2182,26 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
             /* Input styling */
             input.judge-mark-input:focus {
                 outline: none !important;
-                border-color: #3b82f6 !important;
-                background: #fff !important;
-                box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2) !important;
-                transform: scale(1.03);
+                border-color: var(--primary, #16a34a) !important;
+                background: var(--bg-card, #ffffff) !important;
+                box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22) !important;
+                transform: scale(1.02);
             }
             /* Row connection and hover */
             .mark-entry-row {
-                border-bottom: 1px solid #e2e8f0;
+                border-bottom: 1px solid var(--border-color, #e2e8f0);
                 transition: background-color 0.15s ease;
             }
             .mark-entry-row:hover {
-                background-color: #f8fafc;
+                background-color: var(--bg-light, #f8fafc);
             }
             .mark-entry-row:focus-within {
-                background-color: #f0fdf4 !important;
-                box-shadow: inset 4px 0 0 #22c55e;
+                background-color: rgba(22, 163, 74, 0.08) !important;
+                box-shadow: inset 4px 0 0 var(--primary, #16a34a);
+            }
+            .mark-entry-row.sheet-row-dirty {
+                background-color: rgba(245, 158, 11, 0.08);
+                box-shadow: inset 4px 0 0 #f59e0b;
             }
             /* Table Compact Layout */
             .me-spreadsheet-table {
@@ -2217,37 +2213,37 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
         <div style="display:flex; flex-direction:column; gap:0.75rem;">
             
             <!-- Competition Info & Controls Header -->
-            <!-- Competition Info & Controls Header -->
-            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:0.5rem 0.75rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+            <div style="background:var(--bg-light, #f8fafc); border:1px solid var(--border-color, #cbd5e1); border-radius:10px; padding:0.65rem 0.85rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
                 
                 <!-- Left: Program Name & Details -->
-                <div style="display:flex; flex-direction:column; gap:0.15rem;">
-                    <span style="font-size:1.05rem; font-weight:800; color:#0f172a; line-height:1.2;">
+                <div style="display:flex; flex-direction:column; gap:0.2rem;">
+                    <span style="font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); line-height:1.2;">
                         ${prog.programNumber ? `[#${prog.programNumber}] ` : ''}${window.escapeHTML(prog.programName)}
                     </span>
-                    <div style="font-size:0.75rem; color:#475569; font-weight:600; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-                        <span style="background:#e0e7ff; color:#4338ca; padding:0.05rem 0.35rem; border-radius:4px; font-weight:700;">${window.escapeHTML(prog.categoryName)}</span>
+                    <div style="font-size:0.75rem; color:var(--text-muted, #475569); font-weight:600; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                        <span style="background:var(--accent-light, #dcfce7); color:var(--primary, #16a34a); padding:0.1rem 0.45rem; border-radius:4px; font-weight:700;">${window.escapeHTML(prog.categoryName)}</span>
                         <span>•</span>
-                        <span>${prog.genderCategory}</span>
+                        <span>${window.escapeHTML(prog.genderCategory || 'Mixed')}</span>
                         <span>•</span>
-                        <span>Stage: ${prog.programLocation}</span>
+                        <span>Stage: ${window.escapeHTML(prog.programLocation || 'Stage')}</span>
                         <span>•</span>
                         <span>${participants.length} Participants</span>
+                        <span id="meDirtyBadge" style="display:none; background:rgba(245,158,11,0.16); color:#d97706; border:1px solid rgba(245,158,11,0.35); padding:0.1rem 0.45rem; border-radius:4px; font-weight:800;">0 unsaved</span>
                     </div>
                 </div>
 
-                <!-- Right: Grade Mode & Max Mark -->
+                <!-- Right: Grade Mode & Shortcut Hint -->
                 <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
                     <div style="display:flex; align-items:center; gap:0.5rem;">
-                        <label style="font-size:0.75rem; font-weight:700; color:#475569;">Grade Mode:</label>
-                        <select id="meGradeModeSelect" class="form-input" style="height:26px; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:700; border-radius:6px; width:130px; background:#fff; border:1px solid #cbd5e1; cursor:pointer; margin-top:0;">
+                        <label style="font-size:0.75rem; font-weight:700; color:var(--text-muted, #475569);">Grade Mode:</label>
+                        <select id="meGradeModeSelect" class="form-input" style="height:28px; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:700; border-radius:6px; width:130px; background:var(--bg-card, #ffffff); color:var(--text-dark, #0f172a); border:1px solid var(--border-color, #cbd5e1); cursor:pointer; margin-top:0;">
                             <option value="auto">Automatic</option>
                             <option value="manual">Manual</option>
                             <option value="none">None</option>
                         </select>
                     </div>
-                    <div style="font-size:0.7rem; color:#854d0e; font-weight:700; background:#fffbea; border:1px solid #fef08a; border-radius:4px; padding:0.1rem 0.4rem;">
-                        Max Mark: 100
+                    <div style="font-size:0.7rem; color:var(--text-muted, #64748b); font-weight:700;">
+                        ⌨️ Tab / Enter / Arrows to move fast · Max Mark: 100
                     </div>
                 </div>
             </div>
@@ -2255,17 +2251,17 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
             ${statusBannerHTML ? `<div style="margin-top:-0.25rem;">${statusBannerHTML}</div>` : ''}
 
             <!-- Spreadsheet Table Wrapper -->
-            <div style="overflow-x:auto; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 1px 2px rgba(0,0,0,0.05); padding-bottom:0.5rem;">
-                <table class="me-spreadsheet-table">
+            <div class="sheet-grid-wrap" style="overflow-x:auto; background:var(--bg-card, #ffffff); border:1px solid var(--border-color, #cbd5e1); border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,0.05); padding-bottom:0.4rem;">
+                <table class="me-spreadsheet-table sheet-table">
                     <thead>
-                        <tr style="background:#f8fafc; border-bottom:2px solid #cbd5e1;">
-                            <th style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:#475569; width:8%; letter-spacing:0.3px;">LETTER</th>
-                            ${!isGroup ? `<th style="padding:0.5rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:800; color:#475569; width:10%; letter-spacing:0.3px;">CHEST #</th>` : ''}
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:800; color:#475569; width:${isGroup ? '45%' : '35%'}; letter-spacing:0.3px;">${isGroup ? 'TEAM NAME' : 'STUDENT NAME'}</th>
+                        <tr style="background:var(--bg-light, #f8fafc); border-bottom:2px solid var(--border-color, #cbd5e1);">
+                            <th style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:8%; letter-spacing:0.3px;">LETTER</th>
+                            ${!isGroup ? `<th style="padding:0.5rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:10%; letter-spacing:0.3px;">CHEST #</th>` : ''}
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:${isGroup ? '45%' : '35%'}; letter-spacing:0.3px;">${isGroup ? 'TEAM NAME' : 'STUDENT NAME'}</th>
                             ${judgeHeadersHTML}
-                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:#475569; width:12%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">FINAL MARK</th>
-                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:#475569; width:10%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">GRADE</th>
-                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:#475569; width:10%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">RANK</th>
+                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:12%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">FINAL MARK</th>
+                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:10%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">GRADE</th>
+                            <th class="cell-calc-header" style="padding:0.5rem; text-align:center; font-size:0.7rem; font-weight:800; color:var(--text-muted, #475569); width:10%; letter-spacing:0.3px; ${!showCalculations ? 'display:none;' : ''}">RANK</th>
                         </tr>
                     </thead>
                     <tbody id="meSpreadsheetBody" data-is-standalone="${isStandalone}" data-judge-idx="${isStandalone ? judges.indexOf(sJudgeName) : -1}" data-grade-mode="${window.escapeHTML(existingResult?.gradeMode || 'auto')}" data-class-type="${classType}">
@@ -2416,6 +2412,7 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
                     tr.setAttribute('data-manual-grade', opt);
                 }
                 recalculateSpreadsheet(judges.length);
+                updateDirtyRowStates();
                 popover.remove();
             });
 
@@ -2441,13 +2438,54 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
         }, 10);
     }
 
+    function updateDirtyRowStates() {
+        let dirtyCount = 0;
+        tbody.querySelectorAll('.mark-entry-row').forEach(tr => {
+            let rowDirty = false;
+            tr.querySelectorAll('.judge-mark-input').forEach(inp => {
+                if (String(inp.value ?? '').trim() !== String(inp.getAttribute('data-initial-val') ?? '').trim()) {
+                    rowDirty = true;
+                }
+            });
+            const codeInp = tr.querySelector('.code-letter-input');
+            if (codeInp && String(codeInp.value ?? '').trim().toUpperCase() !== String(codeInp.getAttribute('data-initial-code') ?? '').trim().toUpperCase()) {
+                rowDirty = true;
+            }
+            if ((tr.getAttribute('data-manual-grade') || '') !== (tr.getAttribute('data-initial-grade') || '')) {
+                rowDirty = true;
+            }
+            tr.classList.toggle('sheet-row-dirty', rowDirty);
+            if (rowDirty) dirtyCount++;
+        });
+        const badge = document.getElementById('meDirtyBadge');
+        if (badge) {
+            if (dirtyCount > 0) {
+                badge.style.display = 'inline-block';
+                badge.textContent = `${dirtyCount} unsaved row${dirtyCount === 1 ? '' : 's'}`;
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+    }
+
     // Keystroke input validator and auto calculator
     const allMarkInputs = Array.from(tbody.querySelectorAll('.judge-mark-input'));
     const numInputsPerRow = isStandalone ? 1 : judges.length;
     tbody.querySelectorAll('.judge-mark-input').forEach((input, index) => {
-        // Keyboard Navigation
+        input.addEventListener('focus', () => {
+            try { input.select(); } catch (_) {}
+        });
+
+        // Keyboard Navigation (Tab / Shift+Tab / Enter / Arrow keys)
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'ArrowDown' || e.key === 'Enter') {
+            if (e.key === 'Tab') {
+                const target = e.shiftKey ? allMarkInputs[index - 1] : allMarkInputs[index + 1];
+                if (target) {
+                    e.preventDefault();
+                    target.focus();
+                    target.select();
+                }
+            } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
                 e.preventDefault();
                 const next = allMarkInputs[index + numInputsPerRow];
                 if (next) {
@@ -2494,22 +2532,26 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
             // Instant O(1) row update
             const rowTr = input.closest('.mark-entry-row');
             if (rowTr) recalculateSpreadsheet(judges.length, rowTr);
+            updateDirtyRowStates();
         });
 
         input.addEventListener('change', () => {
             // Full rank recalculation when leaving the input
             recalculateSpreadsheet(judges.length);
+            updateDirtyRowStates();
         });
     });
 
     tbody.querySelectorAll('.code-letter-input').forEach(input => {
         input.addEventListener('input', () => {
             input.value = input.value.toUpperCase();
+            updateDirtyRowStates();
         });
     });
 
     // Run first calculations on load (always recalculate so calculations are ready)
     recalculateSpreadsheet(judges.length);
+    updateDirtyRowStates();
 
     // Save Handlers
     document.getElementById('meCancelBtn').onclick = () => {
@@ -2993,6 +3035,11 @@ async function persistMarks(prog, judges, isSubmit) {
         updateDashboardMetadata(window.currentInstituteId).catch(err => {
             console.error("Background dashboard metadata update failed:", err);
         });
+        logAuditEvent(window.currentInstituteId, isSubmit ? 'SUBMIT_MARKS' : 'SAVE_MARKS_DRAFT', 'results', {
+            programId: prog.id,
+            programName: prog.programName,
+            rows: rows.length
+        });
         // Mark results cache stale after submit so the next re-entry triggers a background refresh.
         _lastResultsFetchTime = 0;
         window.showToast(isSubmit ? "📤 Marks submitted successfully!" : "📝 Draft saved successfully!", "success");
@@ -3036,7 +3083,11 @@ async function saveJudgeAssignment(prog, selectedJudgeNames, activeJudges, exist
                 const isDifferent = (selectedJudgeNames.length !== currentJudges.length) ||
                     selectedJudgeNames.some((name, idx) => currentJudges[idx] !== name);
                 if (isDifferent) {
-                    alert("Marks already exist for this competition. Judge assignment cannot be changed until the existing marks are cleared or handled by the administrator.");
+                    if (window.customAlert) {
+                        await window.customAlert("Marks already exist for this competition. Judge assignment cannot be changed until the existing marks are cleared or handled by the administrator.", "Judge Assignment Locked");
+                    } else if (window.showToast) {
+                        window.showToast("Marks already exist; judge assignment is locked.", "warning");
+                    }
                     return;
                 }
             }

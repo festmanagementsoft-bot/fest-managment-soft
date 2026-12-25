@@ -1,4 +1,4 @@
-import { db, storage, updateDashboardMetadata, invalidateTeamsCache, invalidateCategoriesCache, invalidateProgramsCache, getCachedCategories, getCachedPointsConfig, recalculateAllResultsPoints, invalidatePointsConfigCache, DEFAULT_GRADES, validateGradesConfig } from './firebase.js';
+import { db, storage, updateDashboardMetadata, invalidateTeamsCache, invalidateCategoriesCache, invalidateProgramsCache, getCachedCategories, getCachedPointsConfig, recalculateAllResultsPoints, invalidatePointsConfigCache, DEFAULT_GRADES, validateGradesConfig, syncPublicFestEntry, logAuditEvent } from './firebase.js';
 import {
     collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -108,6 +108,7 @@ async function saveEventConfig() {
         }
     }
 
+    const qrToggle = document.getElementById('setEnableQrCheckin');
     const configData = {
         eventName: document.getElementById('setEventName').value.trim(),
         madrasaName: document.getElementById('setMadrasaName').value.trim(),
@@ -120,6 +121,7 @@ async function saveEventConfig() {
         eventEndDate: document.getElementById('setEventEndDate').value,
         organizerName: document.getElementById('setOrganizerName').value.trim(),
         contactNumber: document.getElementById('setContactNumber').value.trim(),
+        enableQrCheckin: qrToggle ? Boolean(qrToggle.checked) : Boolean(localConfig.enableQrCheckin),
         updatedAt: serverTimestamp()
     };
 
@@ -130,6 +132,11 @@ async function saveEventConfig() {
         selectedLogoBase64 = null;
         isLogoRemoved = false;
         window.currentEventDetails = localConfig;
+        if (typeof window.syncQrNavVisibility === 'function') {
+            window.syncQrNavVisibility(Boolean(configData.enableQrCheckin));
+        }
+        syncPublicFestEntry(instId, window.currentInstituteDetails || {}, localConfig).catch(() => {});
+        logAuditEvent(instId, 'UPDATE_SETTINGS', 'metadata', { enableQrCheckin: Boolean(configData.enableQrCheckin) });
 
         // Update UI state buttons
         const btnRemoveLogo = document.getElementById('btnRemoveLogo');
@@ -142,11 +149,11 @@ async function saveEventConfig() {
         // Dynamic propagation: update header name instantly
         const headerEl = document.getElementById('instituteNameHeader');
         if (headerEl) {
-            const evName = configData.eventName || window.currentInstituteDetails?.name || 'Admin Portal';
+            const evName = configData.eventName || window.currentInstituteDetails?.name || 'Festival Portal';
             const madName = configData.madrasaName || '';
             headerEl.innerHTML = `
-                <div style="font-size:1.1rem; font-weight:800; color:#ffffff; line-height:1.2;">${window.escapeHTML(evName)}</div>
-                ${madName ? `<div style="font-size:0.75rem; font-weight:600; color:rgba(255,255,255,0.7); margin-top:2px;">${window.escapeHTML(madName)}</div>` : ''}
+                <div style="font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); line-height:1.2;">${window.escapeHTML(evName)}</div>
+                ${madName ? `<div style="font-size:0.75rem; font-weight:600; color:var(--text-muted, #64748b); margin-top:2px;">${window.escapeHTML(madName)}</div>` : ''}
             `;
         }
 
@@ -198,15 +205,42 @@ async function loadAndPurgeRecoveryBin() {
 // Render Scaffolding HTML
 // ─────────────────────────────────────────────
 function renderSettingsLayout(container) {
+    const publicSlug = window.currentInstituteDetails?.publicSlug || window.currentInstituteId || 'fest';
+    const publicUrl = `${window.location.origin}/${encodeURIComponent(publicSlug)}`;
+    const qrEnabled = Boolean(localConfig.enableQrCheckin);
+
     container.innerHTML = `
         <div class="settings-grid">
+            <!-- Public Portal & Optional Modules Card -->
+            <div class="card settings-bottom-card" style="margin-top: 0; border-color: var(--border-color, #cbd5e1);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+                    <div>
+                        <h3 style="margin:0; font-size:1.08rem; font-weight:800; color:var(--text-dark, #0f172a);">🌐 Public Website & Optional Modules</h3>
+                        <p style="font-size:0.76rem; color:var(--text-muted, #64748b); margin:0.25rem 0 0 0;">Direct festival website link and optional check-in add-ons.</p>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                        <code style="padding:0.35rem 0.65rem; border-radius:8px; background:var(--bg-light, #f8fafc); border:1px solid var(--border-color, #cbd5e1); font-size:0.8rem; color:var(--primary, #16a34a); font-weight:700;">/${window.escapeHTML(publicSlug)}</code>
+                        <button type="button" id="btnCopyPublicSlug" class="btn btn-secondary btn-sm">Copy URL</button>
+                        <a href="${publicUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Site ↗</a>
+                    </div>
+                </div>
+                <hr style="margin:1rem 0; border:none; border-top:1px solid var(--border-color, #e2e8f0);" />
+                <label style="display:flex; align-items:center; justify-content:space-between; gap:1rem; cursor:pointer;">
+                    <div>
+                        <div style="font-weight:700; font-size:0.9rem; color:var(--text-dark, #0f172a);">📱 QR Chest-Number Check-In (Optional)</div>
+                        <div style="font-size:0.76rem; color:var(--text-muted, #64748b);">Off by default. Enable to show QR Badge & Stage Check-In in the navigation bar.</div>
+                    </div>
+                    <input type="checkbox" id="setEnableQrCheckin" ${qrEnabled ? 'checked' : ''} style="width:20px; height:20px; accent-color:var(--primary, #16a34a); cursor:pointer;" />
+                </label>
+            </div>
+
             <!-- Event Information Card (Spans full width) -->
             <div class="card settings-bottom-card" style="margin-top: 0;">
-                <div class="settings-header-section" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1rem; border-bottom:1px solid #cbd5e1; padding-bottom:0.75rem;">
+                <div class="settings-header-section" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1rem; border-bottom:1px solid var(--border-color, #cbd5e1); padding-bottom:0.75rem;">
                     <span style="font-size:1.5rem;">⚙️</span>
-                    <h3 style="margin:0; font-size:1.15rem; font-weight:800; color:#0f172a;">Event Information</h3>
+                    <h3 style="margin:0; font-size:1.15rem; font-weight:800; color:var(--text-dark, #0f172a);">Event Information</h3>
                 </div>
-                <p style="font-size:0.75rem; color:#64748b; margin-top:-0.5rem; margin-bottom:1.5rem;">Configure the public portal brand parameters and event metadata details.</p>
+                <p style="font-size:0.75rem; color:var(--text-muted, #64748b); margin-top:-0.5rem; margin-bottom:1.5rem;">Configure the public portal brand parameters and event metadata details.</p>
                 
                 <form id="eventSettingsForm" style="display:flex; flex-direction:column; gap:1rem;">
                     <div class="form-group-compact">
@@ -699,10 +733,15 @@ async function openPointManageModal() {
 
             // Delete Grade handlers
             modalBody.querySelectorAll('.btn-delete-grade').forEach(btn => {
-                btn.onclick = () => {
+                btn.onclick = async () => {
                     const idx = parseInt(btn.getAttribute('data-index'), 10);
                     const targetGrade = currentGrades[idx];
-                    if (confirm(`Are you sure you want to delete Grade "${targetGrade.name}" (${targetGrade.minMark}–${targetGrade.maxMark})?`)) {
+                    const ok = await window.customConfirm(
+                        `Are you sure you want to delete Grade "${targetGrade.name}" (${targetGrade.minMark}–${targetGrade.maxMark})?`,
+                        'Delete Grade',
+                        { danger: true, okText: 'Delete' }
+                    );
+                    if (ok) {
                         currentGrades.splice(idx, 1);
                         renderModalUI();
                     }
@@ -718,7 +757,8 @@ async function openPointManageModal() {
                 // Validation before saving
                 const valResult = validateGradesConfig(currentGrades);
                 if (!valResult.valid) {
-                    alert(`Validation Error: ${valResult.message}`);
+                    if (window.customAlert) await window.customAlert(`Validation Error: ${valResult.message}`, 'Validation Error');
+                    else showToast(valResult.message, 'error');
                     return;
                 }
 
@@ -805,7 +845,9 @@ async function openPointManageModal() {
                         if (modalEl) modalEl.classList.remove('modal-large');
                         modal.classList.add('hidden');
                     } else {
-                        alert("Failed to save rules to server: " + (err.message || err));
+                        const msg = window.formatErrorMessage ? window.formatErrorMessage(err) : (err.message || err);
+                        if (window.customAlert) await window.customAlert("Failed to save rules to server: " + msg, "Save Failed");
+                        else showToast("Failed to save rules: " + msg, "error");
                         btnSave.disabled = false;
                         btnCancel.disabled = false;
                         btnSave.textContent = "Save Rules";
@@ -1356,7 +1398,7 @@ function openSpecificRuleModal(ruleIndex = null) {
         });
 
         if (isDuplicate) {
-            window.showToast ? window.showToast("❌ A rule with this exact Category & Gender scope already exists.", "error") : alert("A rule with this exact Category & Gender scope already exists.");
+            showToast("A rule with this exact Category & Gender scope already exists.", "error");
             return;
         }
 
@@ -1637,6 +1679,40 @@ function bindFormEvents() {
 
     setupFinanceLinkUI(window.currentInstituteId);
 
+    // Public URL copy & instant Optional QR Check-In toggle
+    document.getElementById('btnCopyPublicSlug')?.addEventListener('click', () => {
+        const publicSlug = window.currentInstituteDetails?.publicSlug || window.currentInstituteId || 'fest';
+        const publicUrl = `${window.location.origin}/${encodeURIComponent(publicSlug)}`;
+        navigator.clipboard.writeText(publicUrl);
+        showToast("✓ Public festival link copied!");
+    });
+
+    const qrCheckbox = document.getElementById('setEnableQrCheckin');
+    if (qrCheckbox) {
+        qrCheckbox.onchange = async () => {
+            const instId = window.currentInstituteId;
+            if (!instId) return;
+            const enabled = Boolean(qrCheckbox.checked);
+            try {
+                await setDoc(doc(db, "institutes", instId, "metadata", "eventConfig"), {
+                    enableQrCheckin: enabled,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+                localConfig.enableQrCheckin = enabled;
+                window.currentEventDetails = { ...(window.currentEventDetails || {}), enableQrCheckin: enabled };
+                if (typeof window.syncQrNavVisibility === 'function') {
+                    window.syncQrNavVisibility(enabled);
+                }
+                logAuditEvent(instId, 'TOGGLE_QR_CHECKIN', 'metadata', { enableQrCheckin: enabled });
+                showToast(enabled ? "✓ QR Check-In module enabled in sidebar." : "QR Check-In module hidden.");
+            } catch (err) {
+                console.error("Failed toggling QR Check-In:", err);
+                qrCheckbox.checked = !enabled;
+                showToast("❌ Failed to update QR Check-In setting.");
+            }
+        };
+    }
+
     // ── Certificate Testing Mode Button ──
     const btnCertTestingMode = document.getElementById('btnCertTestingMode');
     if (btnCertTestingMode) {
@@ -1799,7 +1875,8 @@ async function setupFinanceLinkUI(instId) {
 }
 
 async function generateFinanceLink(instId) {
-    if (!confirm("Are you sure you want to generate a new Public Finance Link?")) return;
+    const ok = await window.customConfirm("Generate a new Public Finance Link?", "Generate Finance Link", { okText: "Generate" });
+    if (!ok) return;
     
     // Generate secure 32-char token
     const array = new Uint8Array(16);
@@ -1826,20 +1903,24 @@ async function generateFinanceLink(instId) {
 }
 
 window.regenerateFinanceLink = async function(instId) {
-    if (!confirm("Regenerating the link will invalidate the old one. Continue?")) return;
+    const ok = await window.customConfirm("Regenerating the link will invalidate the old one. Continue?", "Regenerate Link", { danger: true, okText: "Regenerate" });
+    if (!ok) return;
     try {
         const instSnap = await getDoc(doc(db, "institutes", instId));
         const oldToken = instSnap.data().financeAccessToken;
         if (oldToken) {
             await deleteDoc(doc(db, "finance_tokens", oldToken));
         }
-    } catch(e) {}
+    } catch (e) {
+        console.warn("Could not remove previous finance token:", e);
+    }
     
     await generateFinanceLink(instId);
 }
 
 window.revokeFinanceLink = async function(instId, currentToken) {
-    if (!confirm("Are you sure you want to revoke access? The current link will stop working immediately.")) return;
+    const ok = await window.customConfirm("Are you sure you want to revoke access? The current link will stop working immediately.", "Revoke Finance Link", { danger: true, okText: "Revoke" });
+    if (!ok) return;
     
     try {
         await deleteDoc(doc(db, "finance_tokens", currentToken));

@@ -51,36 +51,39 @@ window.escapeHTML = function (str) {
     );
 };
 
-// UI Toast
+// UI Toast (XSS-safe)
 window.showToast = function (message, type = 'success') {
     const container = document.getElementById('toastContainer');
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.innerHTML = `
-        <span class="toast-message">${message}</span>
-        <button class="toast-close">&times;</button>
-    `;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-message';
+    msgSpan.textContent = String(message ?? '');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.innerHTML = '&times;';
+
+    toast.appendChild(msgSpan);
+    toast.appendChild(closeBtn);
     container.appendChild(toast);
 
-    const closeBtn = toast.querySelector('.toast-close');
-    closeBtn.onclick = () => {
-        toast.style.animation = 'slideOut 0.3s ease forwards';
-        setTimeout(() => toast.remove(), 300);
+    const dismiss = () => {
+        if (!toast.parentNode) return;
+        toast.style.animation = 'slideOut 0.25s ease forwards';
+        setTimeout(() => toast.remove(), 250);
     };
-
-    setTimeout(() => {
-        if (document.body.contains(toast)) {
-            toast.style.animation = 'slideOut 0.3s ease forwards';
-            setTimeout(() => toast.remove(), 300);
-        }
-    }, 4000);
+    closeBtn.onclick = dismiss;
+    setTimeout(dismiss, 4000);
 };
 
-// UI Confirm dialog mapping to native browser confirm as fallback
-window.customConfirm = async function (message, title = "Confirm action") {
-    return window.confirm(`${title}\n\n${message}`);
-};
+// Keep Liquid Glass window.customConfirm from firebase.js (do not overwrite with native window.confirm).
 
 // State Variables
 let instId = '';
@@ -225,7 +228,7 @@ async function loadPortalData() {
             instituteDetails = instSnap.data();
             const instBadge = document.getElementById("headerInstituteName");
             if (instBadge) {
-                instBadge.textContent = instituteDetails.name || instituteDetails.instituteName || "JK HIMAMI";
+                instBadge.textContent = instituteDetails.name || instituteDetails.instituteName || "Festival Portal";
             }
         }
 
@@ -1621,7 +1624,7 @@ async function saveIndividualRegistrations(btn) {
 
         if (blockedStudents.length > 0) {
             const errorMsg = `Cannot save participants.\n\nParticipation limit reached:\n` + blockedStudents.join('\n');
-            window.customAlert ? window.customAlert(errorMsg, "Limit Reached") : alert(errorMsg);
+            await window.customAlert?.(errorMsg, "Limit Reached");
             
             if (statusEl) statusEl.textContent = 'Save cancelled. Limit reached.';
             btn.disabled = false;
@@ -1748,7 +1751,7 @@ async function createGroupRegistration(groupName) {
 
             if (blockedStudents.length > 0) {
                 const errorMsg = `Cannot save participants.\n\nParticipation limit reached:\n` + blockedStudents.join('\n');
-                window.customAlert ? window.customAlert(errorMsg, "Limit Reached") : alert(errorMsg);
+                await window.customAlert?.(errorMsg, "Limit Reached");
                 createBtn.disabled = false;
                 return;
             }

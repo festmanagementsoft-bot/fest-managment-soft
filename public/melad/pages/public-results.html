@@ -4,18 +4,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Madrasa Competition Public Results Portal</title>
+    <title>Festival Public Results Portal</title>
     <!-- App Favicon Package -->
     <link rel="icon" type="image/x-icon" href="../favicon.ico">
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="../favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
+    <script>
+        (function () {
+            try {
+                var m = localStorage.getItem('fest_theme_mode') || 'system';
+                var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var r = document.documentElement;
+                r.classList.toggle('dark', dark);
+                r.classList.toggle('dark-polarity', dark);
+                r.classList.toggle('light-polarity', !dark);
+                r.setAttribute('data-theme', dark ? 'dark' : 'light');
+            } catch (e) {}
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Poppins:wght@500;600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
         rel="stylesheet">
+    <link rel="stylesheet" href="../css/liquid-glass-theme.css">
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <style>
         :root {
@@ -4107,14 +4121,539 @@
             font-family: 'Plus Jakarta Sans', sans-serif;
             font-size: 12px;
             font-weight: 800;
-            color: #0f172a;
+            color: var(--text-dark, #0f172a);
             text-align: right;
             white-space: nowrap;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           Unified Green Liquid Glass Override (Light & Dark)
+           Eliminates legacy gold-serif / pill / overflow chrome
+           ═══════════════════════════════════════════════════════ */
+        :root {
+            --bg: var(--bg-main);
+            --card-bg: var(--lg-surface);
+            --text-main: var(--text-dark);
+            --accent: var(--primary);
+            --accent-light: rgba(22, 163, 74, 0.14);
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: clip !important;
+            background: var(--bg-main) !important;
+            background-image:
+                radial-gradient(ellipse 65% 40% at 15% -5%, var(--lg-aurora-1), transparent 65%),
+                radial-gradient(ellipse 55% 40% at 88% 105%, var(--lg-aurora-2), transparent 65%) !important;
+            color: var(--text-dark) !important;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+
+        .pr-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 60;
+            background: var(--lg-surface);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            backdrop-filter: blur(18px) saturate(160%);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .pr-topbar-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0.75rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+
+        .pr-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.55rem;
+            text-decoration: none;
+            color: var(--text-dark);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 800;
+            font-size: 0.92rem;
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+        }
+
+        .pr-brand-mark {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            background: var(--accent-gradient);
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .pr-topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-shrink: 0;
+        }
+
+        .pr-top-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            min-height: 36px;
+            padding: 0 0.85rem;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-dark);
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: border-color 0.16s ease, background 0.16s ease;
+            white-space: nowrap;
+        }
+
+        .pr-top-link:hover {
+            border-color: var(--primary);
+        }
+
+        .pr-top-link.primary {
+            background: var(--accent-gradient);
+            color: #ffffff;
+            border-color: transparent;
+        }
+
+        .public-container {
+            max-width: 1200px !important;
+            padding: 1.5rem 1.25rem 4rem !important;
+            overflow: visible;
+        }
+
+        /* Kill overflowing glow & legacy ornaments */
+        .header-glow,
+        .star-particles {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+        }
+
+        /* Symmetrical Green Liquid Glass Hero Header */
+        .public-header {
+            background: var(--lg-surface) !important;
+            border: 1px solid var(--lg-border) !important;
+            border-radius: 22px !important;
+            box-shadow: var(--lg-shadow) !important;
+            color: var(--text-dark) !important;
+            padding: 2rem 2.25rem !important;
+            overflow: hidden !important;
+            position: relative !important;
+            -webkit-backdrop-filter: blur(18px) saturate(150%);
+            backdrop-filter: blur(18px) saturate(150%);
+        }
+
+        .public-header::before,
+        .public-header::after {
+            display: none !important;
+        }
+
+        .header-logo-circle {
+            background: var(--accent-gradient) !important;
+            border: 1px solid var(--border-color) !important;
+            box-shadow: none !important;
+            border-radius: 18px !important;
+            color: #ffffff !important;
+        }
+
+        .header-logo-fallback,
+        .app-header-logo-fallback {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: inherit;
+            line-height: 1;
+        }
+
+        .event-name,
+        .app-event-name {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+            font-weight: 800 !important;
+            letter-spacing: -0.03em !important;
+            color: var(--text-dark) !important;
+            background: none !important;
+            -webkit-text-fill-color: currentColor !important;
+            text-shadow: none !important;
+            animation: none !important;
+        }
+
+        .event-tagline {
+            color: var(--text-muted) !important;
+            text-shadow: none !important;
+        }
+
+        .meta-item {
+            background: var(--bg-main) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-dark) !important;
+            border-radius: 10px !important;
+        }
+
+        .meta-text {
+            color: var(--text-dark) !important;
+        }
+
+        /* Clean Filter Bar (Single 4-Column Row on Desktop) */
+        .filter-bar {
+            background: var(--lg-surface) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 18px !important;
+            box-shadow: var(--lg-shadow) !important;
+            padding: 1rem !important;
+            margin: 1.25rem auto 0 auto !important;
+            max-width: 100% !important;
+            display: grid !important;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) auto !important;
+            gap: 0.75rem !important;
+            align-items: center !important;
+        }
+
+        .filter-bar .btn-search {
+            width: auto !important;
+            min-width: 150px !important;
+            height: 54px !important;
+            padding: 0 1.4rem !important;
+            white-space: nowrap !important;
+        }
+
+        @media (max-width: 960px) {
+            .filter-bar {
+                grid-template-columns: 1fr 1fr !important;
+            }
+            .filter-bar .btn-search {
+                grid-column: 1 / -1 !important;
+                width: 100% !important;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .filter-bar {
+                grid-template-columns: 1fr !important;
+            }
+        }
+
+        .glass-select-trigger,
+        .app-select-trigger {
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 12px !important;
+            color: var(--text-dark) !important;
+            box-shadow: none !important;
+        }
+
+        .glass-select-panel {
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 14px !important;
+            color: var(--text-dark) !important;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.16) !important;
+        }
+
+        .glass-select-option,
+        .glass-select-option span {
+            color: var(--text-dark) !important;
+        }
+
+        .glass-select-option:hover,
+        .glass-select-option.selected {
+            background: var(--accent-light) !important;
+            color: var(--primary) !important;
+        }
+
+        .btn-search,
+        .app-btn-search {
+            background: var(--accent-gradient) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 12px !important;
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.01em !important;
+            box-shadow: 0 8px 20px -10px rgba(22, 163, 74, 0.55) !important;
+            text-transform: none !important;
+        }
+
+        .btn-search-secondary {
+            background: var(--bg-card) !important;
+            color: var(--text-dark) !important;
+            border: 1px solid var(--border-color) !important;
+            box-shadow: none !important;
+            height: 42px !important;
+            min-height: 42px !important;
+            width: auto !important;
+            padding: 0 1.25rem !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            white-space: nowrap !important;
+            font-size: 0.86rem !important;
+        }
+
+        .btn-search-secondary:hover {
+            border-color: var(--primary) !important;
+            color: var(--primary) !important;
+        }
+
+        .app-meta-sep {
+            margin: 0 0.25rem;
+        }
+
+        .app-meta-sep:empty,
+        #mobHeaderEventLocation:empty {
+            display: none !important;
+        }
+
+        /* Editorial Kickers instead of old yellow pill badges */
+        .championship-badge,
+        .category-performance-badge,
+        .app-badge {
+            background: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            border-radius: 0 !important;
+            color: var(--primary) !important;
+            font-family: 'Inter', sans-serif !important;
+            font-size: 0.72rem !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.08em !important;
+            text-transform: uppercase !important;
+            box-shadow: none !important;
+            margin-bottom: 0.35rem !important;
+            display: inline-block !important;
+        }
+
+        .championship-section,
+        .category-performance-section,
+        .app-championship-section,
+        .app-category-performance-section,
+        .app-search-card {
+            background: var(--lg-surface) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 22px !important;
+            box-shadow: var(--lg-shadow) !important;
+            color: var(--text-dark) !important;
+        }
+
+        .championship-title,
+        .category-performance-title,
+        .app-championship-title {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+            font-weight: 800 !important;
+            letter-spacing: -0.025em !important;
+            color: var(--text-dark) !important;
+            background: none !important;
+            -webkit-text-fill-color: currentColor !important;
+            text-shadow: none !important;
+        }
+
+        .championship-subtitle,
+        .category-performance-subtitle,
+        .app-header-meta {
+            color: var(--text-muted) !important;
+        }
+
+        .podium-card,
+        .leaderboard-card,
+        .category-perf-card,
+        .app-scoreboard-card,
+        .app-cat-perf-card {
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-dark) !important;
+            box-shadow: none !important;
+        }
+
+        .app-cat-perf-val,
+        .team-name,
+        .podium-team-name,
+        .app-scoreboard-name {
+            color: var(--text-dark) !important;
+        }
+
+        .app-header {
+            background: var(--lg-surface) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 20px !important;
+            color: var(--text-dark) !important;
+            box-shadow: var(--lg-shadow) !important;
+            margin-bottom: 1rem !important;
+        }
+
+        .app-header-logo-wrap {
+            background: var(--accent-gradient) !important;
+            border-radius: 14px !important;
+            border: none !important;
+            color: #ffffff !important;
+        }
+
+        .app-btn-back {
+            background: var(--bg-card) !important;
+            color: var(--text-dark) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 10px !important;
+        }
+
+        .bottom-sheet-panel {
+            background: var(--bg-card) !important;
+            color: var(--text-dark) !important;
+            border-top: 1px solid var(--border-color) !important;
+        }
+
+        .bottom-sheet-title {
+            color: var(--text-dark) !important;
+        }
+
+        .template-modal-content {
+            background: var(--bg-card) !important;
+            color: var(--text-dark) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 20px !important;
+        }
+
+        #loadingOverlay {
+            background: var(--bg-main) !important;
+        }
+
+        #loadingOverlay p:first-of-type {
+            color: var(--text-dark) !important;
+        }
+
+        #loadingOverlay p:last-of-type {
+            color: var(--text-muted) !important;
+        }
+
+        .mobile-layout-wrap,
+        .desktop-layout-wrap {
+            background: transparent !important;
+        }
+
+        .app-championship-section,
+        .app-category-performance-section,
+        .app-search-card {
+            padding: 1.25rem !important;
+            margin: 1rem 0 0 0 !important;
+            background: var(--lg-surface) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 20px !important;
+            box-shadow: var(--lg-shadow) !important;
+        }
+
+        .filter-bar .glass-select-trigger,
+        .filter-bar .glass-select-trigger:hover,
+        .app-select-trigger,
+        .app-scoreboard-list,
+        .app-scoreboard-item,
+        .app-scoreboard-card,
+        .app-cat-perf-card,
+        .app-score-row {
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-dark) !important;
+            box-shadow: none !important;
+        }
+
+        .app-scoreboard-name,
+        .app-scoreboard-points,
+        .app-scoreboard-team,
+        .app-team-name-wrap,
+        .app-team-points,
+        .app-cat-perf-team-name,
+        .podium-team-title,
+        .podium-team-name,
+        .app-select-value,
+        .app-select-trigger,
+        .app-select-trigger span,
+        .glass-select-text,
+        .glass-select-arrow,
+        .app-select-chevron {
+            color: var(--text-dark) !important;
+        }
+
+        .podium-points-label {
+            color: var(--text-muted) !important;
+        }
+
+        .app-select-trigger.disabled .app-select-value,
+        .glass-select-container.disabled .glass-select-text {
+            color: var(--text-muted) !important;
+            opacity: 0.78;
+        }
+
+        .app-progress-track,
+        .app-scoreboard-bar-bg {
+            background: var(--bg-main) !important;
+        }
+
+        .pr-brand-text-short {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .public-container {
+                padding: 1rem 0.9rem 2.5rem !important;
+            }
+            .pr-topbar-inner {
+                padding: 0.65rem 0.9rem;
+            }
+            .pr-brand-text-full {
+                display: none;
+            }
+            .pr-brand-text-short {
+                display: inline;
+            }
+            .pr-top-link {
+                padding: 0 0.65rem;
+                font-size: 0.78rem;
+                min-height: 34px;
+            }
+            .app-header {
+                margin: 0 !important;
+                padding: 1rem 1.1rem !important;
+            }
+            .app-championship-section .btn-search-secondary {
+                width: 100% !important;
+                margin-top: 0.75rem !important;
+            }
         }
     </style>
 </head>
 
 <body>
+    <nav class="pr-topbar" aria-label="Results Navigation">
+        <div class="pr-topbar-inner">
+            <a href="/" class="pr-brand">
+                <span class="pr-brand-mark" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+                </span>
+                <span class="pr-brand-text-full">Fest Management Soft</span>
+                <span class="pr-brand-text-short">Fests</span>
+            </a>
+            <div class="pr-topbar-actions">
+                <button type="button" class="pr-top-link" data-theme-toggle aria-label="Toggle Light/Dark theme">
+                    <span class="theme-label">Dark</span>
+                </button>
+                <a href="/pages/live-display.html" id="prLiveLink" class="pr-top-link">Live Board</a>
+                <a href="/admin" class="pr-top-link primary">Admin</a>
+            </div>
+        </div>
+    </nav>
+
     <div class="public-container">
         <!-- Desktop/Tablet Presentation Wrapper -->
         <div class="desktop-layout-wrap">
@@ -4126,27 +4665,25 @@
                     <div class="header-logo-container">
                         <div class="header-logo-circle">
                             <img id="headerLogo" src="" alt="Logo" class="header-logo-img" style="display:none;" />
-                            <span id="headerLogoFallback" class="header-logo-fallback">🕌</span>
+                            <span id="headerLogoFallback" class="header-logo-fallback" aria-hidden="true">
+                                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                            </span>
                         </div>
                     </div>
                     <div class="header-details-container">
-                        <h1 class="event-name" id="headerEventName">RESULTS PORTAL</h1>
+                        <h1 class="event-name" id="headerEventName">Results Portal</h1>
                         <p class="event-tagline" id="headerEventTagline" style="display:none;"></p>
                         <div class="event-meta-grid">
                             <div class="meta-item" id="metaMadrasa" style="display:none;">
-                                <span class="meta-icon">🏫</span>
                                 <span class="meta-text" id="headerMadrasaName"></span>
                             </div>
                             <div class="meta-item" id="metaLocation" style="display:none;">
-                                <span class="meta-icon">📍</span>
                                 <span class="meta-text" id="headerEventLocation"></span>
                             </div>
                             <div class="meta-item" id="metaDate" style="display:none;">
-                                <span class="meta-icon">📅</span>
                                 <span class="meta-text" id="headerEventDate"></span>
                             </div>
                             <div class="meta-item" id="metaOrganizer" style="display:none;">
-                                <span class="meta-icon">👤</span>
                                 <span class="meta-text" id="headerOrganizerName"></span>
                             </div>
                         </div>
@@ -4189,16 +4726,16 @@
                     </div>
                 </div>
 
-                <button type="button" class="btn-search" id="btnFilterSearch">🔍 Search Result</button>
+                <button type="button" class="btn-search" id="btnFilterSearch">Search Result</button>
             </div>
 
             <!-- Live Team Championship Dashboard -->
             <div id="teamChampionshipSection" class="championship-section" style="display: none;">
                 <div class="championship-header">
-                    <span class="championship-badge">🏆 EVENT STANDINGS</span>
+                    <span class="championship-badge">Event Standings</span>
                     <h2 class="championship-title">Live Team Championship</h2>
                     <p class="championship-subtitle">Real-time point tallies across all programs</p>
-                    <button type="button" class="btn-search" style="margin-top: 15px; width: auto; padding: 10px 24px; font-size: 0.85rem;" onclick="window.location.href='team-point-poster.html' + window.location.search">TEAM POINT POSTER</button>
+                    <button type="button" class="btn-search btn-search-secondary" style="margin-top: 15px; width: auto; padding: 10px 22px; font-size: 0.85rem;" onclick="window.location.href='team-point-poster.html' + window.location.search">Team Point Poster</button>
                 </div>
 
                 <!-- Staggered 3D Podium for Top 3 Ranks -->
@@ -4215,7 +4752,7 @@
             <!-- Live Category Performance Dashboard -->
             <div id="categoryPerformanceSection" class="category-performance-section" style="display: none;">
                 <div class="category-performance-header">
-                    <span class="category-performance-badge">📊 CATEGORY BREAKDOWN</span>
+                    <span class="category-performance-badge">Category Breakdown</span>
                     <h2 class="category-performance-title">Category Performance</h2>
                     <p class="category-performance-subtitle">See how each team scored in every category.</p>
                 </div>
@@ -4235,10 +4772,12 @@
             <div class="app-header">
                 <div class="app-header-logo-wrap">
                     <img id="mobHeaderLogo" src="" alt="Logo" class="app-header-logo-img" style="display:none;" />
-                    <span id="mobHeaderLogoFallback" class="app-header-logo-fallback">🕌</span>
+                    <span id="mobHeaderLogoFallback" class="app-header-logo-fallback" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                    </span>
                 </div>
                 <div class="app-header-text-wrap">
-                    <h1 class="app-event-name" id="mobHeaderEventName">RESULTS PORTAL</h1>
+                    <h1 class="app-event-name" id="mobHeaderEventName">Results Portal</h1>
                     <div class="app-header-meta">
                         <span id="mobHeaderMadrasaName"></span>
                         <span class="app-meta-sep">•</span>
@@ -4250,30 +4789,27 @@
             <!-- Floating Premium Search Card -->
             <div class="app-search-card" id="mobFilterBar" style="display: none;">
                 <div class="app-select-trigger" id="mobCatSelectTrigger">
-                    <span class="app-select-icon">📁</span>
                     <span class="app-select-value" id="mobCatSelectedVal">Select Category</span>
                     <span class="app-select-chevron">▼</span>
                 </div>
 
                 <div class="app-select-trigger disabled" id="mobGenderSelectTrigger">
-                    <span class="app-select-icon">👥</span>
                     <span class="app-select-value" id="mobGenderSelectedVal">Select Gender</span>
                     <span class="app-select-chevron">▼</span>
                 </div>
 
                 <div class="app-select-trigger disabled" id="mobProgSelectTrigger">
-                    <span class="app-select-icon">📖</span>
                     <span class="app-select-value" id="mobProgSelectedVal">Select Program</span>
                     <span class="app-select-chevron">▼</span>
                 </div>
 
-                <button type="button" class="app-btn-search" id="mobBtnFilterSearch">SEARCH</button>
+                <button type="button" class="app-btn-search" id="mobBtnFilterSearch">Search Result</button>
             </div>
 
             <!-- Mobile Live Scoreboard / Team Standings -->
             <div class="app-championship-section" id="mobChampionshipSection" style="display: none;">
                 <div class="app-championship-header">
-                    <div class="app-badge">🏆 EVENT SCOREBOARD</div>
+                    <div class="app-badge">Event Scoreboard</div>
                     <h2 class="app-championship-title">Live Standings</h2>
                 </div>
                 <div id="mobLeaderboardContainer" class="app-scoreboard-list">
@@ -4284,9 +4820,9 @@
             <!-- Mobile Live Category Performance Dashboard -->
             <div class="app-category-performance-section" id="mobCategoryPerformanceSection" style="display: none;">
                 <div class="app-championship-header">
-                    <div class="app-badge">📊 CATEGORY BREAKDOWN</div>
+                    <div class="app-badge">Category Breakdown</div>
                     <h2 class="app-championship-title">Category Performance</h2>
-                    <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;">See how each team scored in every
+                    <p style="font-size: 13px; color: var(--text-muted); margin: 4px 0 0 0;">See how each team scored in every
                         category.</p>
                 </div>
                 <div id="mobCategoryPerformanceContainer" class="app-category-performance-list">
@@ -4367,18 +4903,24 @@
 
     <!-- Dynamic Overlay Loading -->
     <div id="loadingOverlay"
-        style="position:fixed;top:0;left:0;width:100%;height:100%;background:#f4f6f5;display:flex;align-items:center;justify-content:center;z-index:9999;transition:opacity 0.4s;">
+        style="position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;z-index:9999;transition:opacity 0.4s;">
         <div style="text-align:center;">
-            <div class="header-logo" style="font-size:3.5rem;">🕌</div>
-            <p style="color:#064e3b;font-size:1.1rem;font-weight:700;margin:0.5rem 0 0 0;">Loading...</p>
-            <p style="color:#64748b;font-size:0.8rem;font-weight:500;margin-top:0.25rem;">Loading Madrasa published
-                results...</p>
+            <div class="pr-brand-mark" style="width:52px;height:52px;border-radius:16px;margin:0 auto 0.75rem;">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+            </div>
+            <p style="font-size:1.05rem;font-weight:700;margin:0;">Loading Results</p>
+            <p style="font-size:0.82rem;font-weight:500;margin-top:0.25rem;">Fetching latest published standings...</p>
         </div>
     </div>
 
+    <script type="module" src="../js/theme-controller.js"></script>
     <script type="module" src="../js/public-results.js?v=1.0.2"></script>
     <script>
         (function() {
+            const liveLink = document.getElementById('prLiveLink');
+            if (liveLink && window.location.search) {
+                liveLink.href = '/pages/live-display.html' + window.location.search;
+            }
             const btn = document.querySelector('button[onclick*="team-point-poster.html"]');
             const deskTarget = document.querySelector('.championship-header');
             const mobTarget = document.querySelector('.app-championship-header');

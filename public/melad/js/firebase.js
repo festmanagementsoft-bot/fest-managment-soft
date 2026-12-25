@@ -1,8 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, setLogLevel, collection, getDocs, doc, getDocFromServer, writeBatch, setDoc, getDoc, getCountFromServer, serverTimestamp, query, where } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, setLogLevel, collection, getDocs, doc, getDocFromServer, writeBatch, setDoc, getDoc, getCountFromServer, serverTimestamp, query, where, addDoc } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-functions.js";
+import { chunkOperations, slugifyFestName, escapeHTML, safeJsonParse, formatErrorMessage } from "./core-utils.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCfPrAoOFewugA5DcZz3i7UpXWhqT84-7Y",
@@ -29,7 +30,7 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 export const storage = getStorage(app);
 export const functions = getFunctions(app);
 export { httpsCallable };
-export { collection, getDocs, doc, writeBatch, setDoc, getDoc, getCountFromServer, serverTimestamp, query, where };
+export { collection, getDocs, doc, writeBatch, setDoc, getDoc, getCountFromServer, serverTimestamp, query, where, addDoc };
 
 let dbInstance;
 try {
@@ -662,6 +663,20 @@ async function _performUpdateDashboardMetadata(instituteId) {
             lastUpdated: new Date()
         });
 
+        // Keep public directory card counters in sync if a publicFests entry exists
+        try {
+            const instSnap = await getDoc(doc(db, "institutes", instituteId));
+            const evSnap = await getDoc(doc(db, "institutes", instituteId, "metadata", "eventConfig")).catch(() => null);
+            if (instSnap.exists()) {
+                await syncPublicFestEntry(
+                    instituteId,
+                    instSnap.data(),
+                    evSnap && evSnap.exists() ? evSnap.data() : null,
+                    { publicPublishedResultsCount: publicPublishedCount, programsCount: totalCompetitions }
+                );
+            }
+        } catch (_) { }
+
         console.log("Dashboard metadata successfully updated!");
     } catch (e) {
         console.error("Error updating dashboard metadata:", e);
@@ -1178,17 +1193,17 @@ if (typeof document !== 'undefined') {
             transition: opacity 0.2s ease;
         }
         .custom-modal-dialog {
-            background: #ffffff;
-            border-radius: 16px;
+            background: var(--bg-card, #ffffff);
+            border-radius: 20px;
             padding: 1.75rem;
             width: 92%;
             max-width: 440px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15), 0 0 1px rgba(0, 0, 0, 0.1);
-            border: 1px solid #e2e8f0;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 1px rgba(0, 0, 0, 0.1);
+            border: 1px solid var(--border-color, #d7e7dd);
             transform: scale(0.95);
             transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            color: #1e293b;
+            font-family: 'DM Sans', 'Inter', system-ui, -apple-system, sans-serif;
+            color: var(--text-dark, #0a140f);
         }
         .custom-modal-header {
             display: flex;
@@ -1210,13 +1225,13 @@ if (typeof document !== 'undefined') {
             margin: 0 0 0.35rem 0;
             font-size: 1.15rem;
             font-weight: 700;
-            color: #0f172a;
+            color: var(--text-dark, #0a140f);
             line-height: 1.3;
         }
         .custom-modal-message {
             margin: 0;
             font-size: 0.9rem;
-            color: #475569;
+            color: var(--text-muted, #4b6356);
             line-height: 1.5;
             white-space: pre-line;
         }
@@ -1230,28 +1245,28 @@ if (typeof document !== 'undefined') {
             font-weight: 600;
             padding: 0.5rem 1.25rem;
             font-size: 0.875rem;
-            border-radius: 8px;
+            border-radius: 10px;
             cursor: pointer;
             transition: all 0.2s ease;
             font-family: inherit;
         }
         .custom-dialog-btn-secondary {
-            background: #f1f5f9;
-            color: #475569;
-            border: 1px solid #e2e8f0;
+            background: var(--bg-main, #f4faf6);
+            color: var(--text-dark, #0a140f);
+            border: 1px solid var(--border-color, #d7e7dd);
         }
         .custom-dialog-btn-secondary:hover {
-            background: #e2e8f0;
-            color: #1e293b;
+            background: var(--bg-light, #ecfdf5);
+            border-color: var(--primary, #16a34a);
         }
         .custom-dialog-btn-primary {
-            background: #4f46e5;
+            background: var(--accent-gradient, linear-gradient(135deg, #16a34a 0%, #059669 100%));
             color: #ffffff;
             border: none;
         }
         .custom-dialog-btn-primary:hover {
-            background: #4338ca;
-            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+            filter: brightness(1.06);
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
         }
         .custom-dialog-btn-danger {
             background: #dc2626;
@@ -1266,130 +1281,207 @@ if (typeof document !== 'undefined') {
     document.head.appendChild(styleEl);
 }
 
-window.customConfirm = function (message, title = "Confirm Action", options = {}) {
-    const danger = options.danger || false;
-    const okText = options.okText || "Yes, Proceed";
-    const cancelText = options.cancelText || "Cancel";
-    const icon = options.icon || (danger ? "⚠️" : "❓");
-    const iconBg = options.iconBg || (danger ? "rgba(239, 68, 68, 0.08)" : "rgba(79, 70, 229, 0.08)");
-    const iconColor = options.iconColor || (danger ? "#ef4444" : "#4f46e5");
-    const okBtnClass = danger ? "custom-dialog-btn-danger" : "custom-dialog-btn-primary";
+if (typeof window !== 'undefined') {
+    window.escapeHTML = escapeHTML;
+    window.safeJsonParse = safeJsonParse;
+    window.formatErrorMessage = formatErrorMessage;
+    window.copyTextToClipboard = async function (text) {
+        const value = String(text ?? '');
+        if (!value) return false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(value);
+                return true;
+            } catch (_) {
+                // Fall through to execCommand fallback
+            }
+        }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = value;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        } catch (_) {
+            return false;
+        }
+    };
+}
 
+let __activeDialogCount = 0;
+let __savedBodyOverflow = '';
+let __dialogIdSeq = 0;
+
+function lockBodyScrollForDialog() {
+    if (__activeDialogCount === 0) {
+        __savedBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+    }
+    __activeDialogCount += 1;
+}
+
+function unlockBodyScrollForDialog() {
+    __activeDialogCount = Math.max(0, __activeDialogCount - 1);
+    if (__activeDialogCount === 0) {
+        document.body.style.overflow = __savedBodyOverflow;
+    }
+}
+
+function mountCustomDialog({
+    title,
+    message,
+    icon,
+    iconBg,
+    iconColor,
+    role = 'dialog',
+    dismissValue = null,
+    contentHtml = '',
+    actionsHtml = '',
+    onReady
+}) {
     return new Promise((resolve) => {
+        const uid = ++__dialogIdSeq;
+        const titleId = `fest-dlg-title-${uid}`;
+        const msgId = `fest-dlg-msg-${uid}`;
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
         const overlay = document.createElement('div');
         overlay.className = 'custom-modal-overlay';
+        overlay.setAttribute('role', 'presentation');
 
         const dialog = document.createElement('div');
         dialog.className = 'custom-modal-dialog';
+        dialog.setAttribute('role', role);
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-labelledby', titleId);
+        dialog.setAttribute('aria-describedby', msgId);
 
         dialog.innerHTML = `
             <div class="custom-modal-header">
-                <div class="custom-modal-icon" style="background: ${iconBg}; color: ${iconColor};">
-                    ${icon}
+                <div class="custom-modal-icon" style="background: ${iconBg}; color: ${iconColor};" aria-hidden="true">
+                    ${escapeHTML(icon)}
                 </div>
-                <div>
-                    <h3 class="custom-modal-title">${window.escapeHTML ? window.escapeHTML(title) : title}</h3>
-                    <p class="custom-modal-message">${window.escapeHTML ? window.escapeHTML(message) : message}</p>
+                <div style="flex: 1; min-width: 0;">
+                    <h3 id="${titleId}" class="custom-modal-title">${escapeHTML(title)}</h3>
+                    <p id="${msgId}" class="custom-modal-message">${escapeHTML(message)}</p>
+                    ${contentHtml}
                 </div>
             </div>
             <div class="custom-modal-actions">
-                <button id="customConfirmCancelBtn" class="custom-dialog-btn custom-dialog-btn-secondary">${cancelText}</button>
-                <button id="customConfirmOkBtn" class="custom-dialog-btn ${okBtnClass}">${okText}</button>
+                ${actionsHtml}
             </div>
         `;
 
         overlay.appendChild(dialog);
         document.body.appendChild(overlay);
+        lockBodyScrollForDialog();
 
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        setTimeout(() => {
-            overlay.style.opacity = '1';
-            dialog.style.transform = 'scale(1)';
-        }, 10);
+        let closed = false;
+        let onKeyDown = null;
 
         const close = (result) => {
+            if (closed) return;
+            closed = true;
+            if (onKeyDown) {
+                document.removeEventListener('keydown', onKeyDown, true);
+                onKeyDown = null;
+            }
             overlay.style.opacity = '0';
             dialog.style.transform = 'scale(0.95)';
-            document.body.style.overflow = originalOverflow;
+            unlockBodyScrollForDialog();
             setTimeout(() => {
                 overlay.remove();
+                if (previousFocus && document.contains(previousFocus)) {
+                    previousFocus.focus({ preventScroll: true });
+                }
                 resolve(result);
-            }, 100);
+            }, 160);
         };
 
-        overlay.querySelector('#customConfirmCancelBtn').onclick = () => close(false);
-        overlay.querySelector('#customConfirmOkBtn').onclick = () => close(true);
+        requestAnimationFrame(() => {
+            overlay.style.opacity = '1';
+            dialog.style.transform = 'scale(1)';
+        });
 
-        const handleKeyDown = (e) => {
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) close(dismissValue);
+        });
+
+        onKeyDown = (e) => {
             if (e.key === 'Escape') {
-                document.removeEventListener('keydown', handleKeyDown);
-                close(false);
+                e.preventDefault();
+                e.stopPropagation();
+                close(dismissValue);
+            } else if (role === 'alertdialog' && e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+                e.preventDefault();
+                close(dismissValue);
             }
         };
-        document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keydown', onKeyDown, true);
+
+        if (typeof onReady === 'function') {
+            onReady(dialog, close);
+        }
+    });
+}
+
+window.customConfirm = function (message, title = "Confirm Action", options = {}) {
+    const danger = Boolean(options.danger);
+    const okText = options.okText || "Yes, Proceed";
+    const cancelText = options.cancelText || "Cancel";
+    const icon = options.icon || (danger ? "⚠️" : "❓");
+    const iconBg = options.iconBg || (danger ? "rgba(220, 38, 38, 0.14)" : "var(--accent-light, rgba(22, 163, 74, 0.12))");
+    const iconColor = options.iconColor || (danger ? "var(--danger, #dc2626)" : "var(--primary, #16a34a)");
+    const okBtnClass = danger ? "custom-dialog-btn-danger" : "custom-dialog-btn-primary";
+
+    return mountCustomDialog({
+        title,
+        message,
+        icon,
+        iconBg,
+        iconColor,
+        role: 'dialog',
+        dismissValue: false,
+        actionsHtml: `
+            <button type="button" data-dlg-action="cancel" class="custom-dialog-btn custom-dialog-btn-secondary">${escapeHTML(cancelText)}</button>
+            <button type="button" data-dlg-action="ok" class="custom-dialog-btn ${okBtnClass}">${escapeHTML(okText)}</button>
+        `,
+        onReady(dialog, close) {
+            const cancelBtn = dialog.querySelector('[data-dlg-action="cancel"]');
+            const okBtn = dialog.querySelector('[data-dlg-action="ok"]');
+            cancelBtn.addEventListener('click', () => close(false));
+            okBtn.addEventListener('click', () => close(true));
+            (danger ? cancelBtn : okBtn).focus({ preventScroll: true });
+        }
     });
 };
 
 window.customAlert = function (message, title = "Alert", options = {}) {
     const icon = options.icon || "ℹ️";
-    const iconBg = options.iconBg || "rgba(79, 70, 229, 0.08)";
-    const iconColor = options.iconColor || "#4f46e5";
+    const iconBg = options.iconBg || "var(--accent-light, rgba(22, 163, 74, 0.12))";
+    const iconColor = options.iconColor || "var(--primary, #16a34a)";
     const buttonText = options.buttonText || "OK";
 
-    return new Promise((resolve) => {
-        const overlay = document.createElement('div');
-        overlay.className = 'custom-modal-overlay';
-
-        const dialog = document.createElement('div');
-        dialog.className = 'custom-modal-dialog';
-
-        dialog.innerHTML = `
-            <div class="custom-modal-header">
-                <div class="custom-modal-icon" style="background: ${iconBg}; color: ${iconColor};">
-                    ${icon}
-                </div>
-                <div>
-                    <h3 class="custom-modal-title">${window.escapeHTML ? window.escapeHTML(title) : title}</h3>
-                    <p class="custom-modal-message">${window.escapeHTML ? window.escapeHTML(message) : message}</p>
-                </div>
-            </div>
-            <div class="custom-modal-actions">
-                <button id="customAlertOkBtn" class="custom-dialog-btn custom-dialog-btn-primary" style="width: 100%;">${buttonText}</button>
-            </div>
-        `;
-
-        overlay.appendChild(dialog);
-        document.body.appendChild(overlay);
-
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        setTimeout(() => {
-            overlay.style.opacity = '1';
-            dialog.style.transform = 'scale(1)';
-        }, 10);
-
-        const close = () => {
-            overlay.style.opacity = '0';
-            dialog.style.transform = 'scale(0.95)';
-            document.body.style.overflow = originalOverflow;
-            setTimeout(() => {
-                overlay.remove();
-                resolve();
-            }, 250);
-        };
-
-        overlay.querySelector('#customAlertOkBtn').onclick = () => close();
-
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' || e.key === 'Enter') {
-                document.removeEventListener('keydown', handleKeyDown);
-                close();
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
+    return mountCustomDialog({
+        title,
+        message,
+        icon,
+        iconBg,
+        iconColor,
+        role: 'alertdialog',
+        dismissValue: undefined,
+        actionsHtml: `
+            <button type="button" data-dlg-action="ok" class="custom-dialog-btn custom-dialog-btn-primary" style="width: 100%;">${escapeHTML(buttonText)}</button>
+        `,
+        onReady(dialog, close) {
+            const okBtn = dialog.querySelector('[data-dlg-action="ok"]');
+            okBtn.addEventListener('click', () => close(undefined));
+            okBtn.focus({ preventScroll: true });
+        }
     });
 };
 
@@ -1397,77 +1489,43 @@ window.customPrompt = function (message, defaultValue = "", title = "Input Requi
     const okText = options.okText || "Submit";
     const cancelText = options.cancelText || "Cancel";
     const icon = options.icon || "✏️";
-    const iconBg = options.iconBg || "rgba(79, 70, 229, 0.08)";
-    const iconColor = options.iconColor || "#4f46e5";
+    const iconBg = options.iconBg || "var(--accent-light, rgba(22, 163, 74, 0.12))";
+    const iconColor = options.iconColor || "var(--primary, #16a34a)";
     const placeholder = options.placeholder || "Type here...";
+    const inputType = options.type === 'number' ? 'number' : 'text';
 
-    return new Promise((resolve) => {
-        const overlay = document.createElement('div');
-        overlay.className = 'custom-modal-overlay';
-
-        const dialog = document.createElement('div');
-        dialog.className = 'custom-modal-dialog';
-
-        dialog.innerHTML = `
-            <div class="custom-modal-header">
-                <div class="custom-modal-icon" style="background: ${iconBg}; color: ${iconColor};">
-                    ${icon}
-                </div>
-                <div style="flex: 1;">
-                    <h3 class="custom-modal-title">${window.escapeHTML ? window.escapeHTML(title) : title}</h3>
-                    <p class="custom-modal-message">${window.escapeHTML ? window.escapeHTML(message) : message}</p>
-                    <input type="text" id="customPromptInput" class="form-input" value="${window.escapeHTML ? window.escapeHTML(defaultValue) : defaultValue}" placeholder="${window.escapeHTML ? window.escapeHTML(placeholder) : placeholder}" style="width: 100%; margin-top: 1rem; min-height: 38px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 0.875rem;" />
-                </div>
-            </div>
-            <div class="custom-modal-actions">
-                <button id="customPromptCancelBtn" class="custom-dialog-btn custom-dialog-btn-secondary">${cancelText}</button>
-                <button id="customPromptOkBtn" class="custom-dialog-btn custom-dialog-btn-primary">${okText}</button>
-            </div>
-        `;
-
-        overlay.appendChild(dialog);
-        document.body.appendChild(overlay);
-
-        const inputEl = overlay.querySelector('#customPromptInput');
-        inputEl.focus();
-        if (defaultValue) {
-            inputEl.setSelectionRange(0, defaultValue.length);
+    return mountCustomDialog({
+        title,
+        message,
+        icon,
+        iconBg,
+        iconColor,
+        role: 'dialog',
+        dismissValue: null,
+        contentHtml: `
+            <input type="${inputType}" data-dlg-input class="form-input" value="${escapeHTML(defaultValue)}" placeholder="${escapeHTML(placeholder)}" style="width: 100%; margin-top: 1rem; min-height: 40px; padding: 0.5rem 0.75rem; border: 1px solid var(--border-color, #d7e7dd); border-radius: 10px; background: var(--bg-main, #f4faf6); color: var(--text-dark, #0a140f); font-family: inherit; font-size: 0.875rem;" />
+        `,
+        actionsHtml: `
+            <button type="button" data-dlg-action="cancel" class="custom-dialog-btn custom-dialog-btn-secondary">${escapeHTML(cancelText)}</button>
+            <button type="button" data-dlg-action="ok" class="custom-dialog-btn custom-dialog-btn-primary">${escapeHTML(okText)}</button>
+        `,
+        onReady(dialog, close) {
+            const inputEl = dialog.querySelector('[data-dlg-input]');
+            const cancelBtn = dialog.querySelector('[data-dlg-action="cancel"]');
+            const okBtn = dialog.querySelector('[data-dlg-action="ok"]');
+            cancelBtn.addEventListener('click', () => close(null));
+            okBtn.addEventListener('click', () => close(inputEl.value));
+            inputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    close(inputEl.value);
+                }
+            });
+            inputEl.focus({ preventScroll: true });
+            if (defaultValue && inputType === 'text') {
+                inputEl.setSelectionRange(0, String(defaultValue).length);
+            }
         }
-
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        setTimeout(() => {
-            overlay.style.opacity = '1';
-            dialog.style.transform = 'scale(1)';
-        }, 10);
-
-        const close = (result) => {
-            overlay.style.opacity = '0';
-            dialog.style.transform = 'scale(0.95)';
-            document.body.style.overflow = originalOverflow;
-            setTimeout(() => {
-                overlay.remove();
-                resolve(result);
-            }, 250);
-        };
-
-        overlay.querySelector('#customPromptCancelBtn').onclick = () => close(null);
-        overlay.querySelector('#customPromptOkBtn').onclick = () => close(inputEl.value);
-
-        inputEl.onkeydown = (e) => {
-            if (e.key === 'Enter') {
-                close(inputEl.value);
-            }
-        };
-
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape') {
-                document.removeEventListener('keydown', handleKeyDown);
-                close(null);
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
     });
 };
 
@@ -2422,3 +2480,104 @@ export async function syncTeamNameGlobally(instituteId, teamId, newTeamName, new
         throw err;
     }
 }
+
+// ─────────────────────────────────────────────
+// BULK BATCH WRITER, PUBLIC DIRECTORY SYNC & AUDIT LOGGER
+// ─────────────────────────────────────────────
+export async function commitWriteBatches(ops = []) {
+    const chunks = chunkOperations(ops, 400);
+    let committed = 0;
+    for (const chunk of chunks) {
+        const batch = writeBatch(db);
+        for (const op of chunk) {
+            if (!op || !op.ref) continue;
+            if (op.type === 'set') {
+                batch.set(op.ref, op.data, op.options || {});
+            } else if (op.type === 'update') {
+                batch.update(op.ref, op.data);
+            } else if (op.type === 'delete') {
+                batch.delete(op.ref);
+            }
+            committed++;
+        }
+        await batch.commit();
+    }
+    return committed;
+}
+
+export async function syncPublicFestEntry(instituteId, instData = {}, eventConfig = null, dashboardMeta = null) {
+    if (!instituteId) return null;
+    const slug = slugifyFestName(
+        instData?.publicSlug || eventConfig?.publicSlug || instituteId,
+        slugifyFestName(instituteId, 'fest')
+    );
+    const pubRef = doc(db, "publicFests", slug);
+    const existingSnap = await getDoc(pubRef).catch(() => null);
+
+    const rawStatus = String(instData?.status || 'active').toLowerCase();
+    const safeStatus = (rawStatus === 'inactive' || rawStatus === 'deactivated') ? rawStatus : 'active';
+    const name = String(instData?.instituteName || instData?.name || eventConfig?.madrasaName || instituteId).trim().slice(0, 140);
+    const festivalTitle = String(eventConfig?.eventName || instData?.festivalTitle || name).trim().slice(0, 140);
+    const academicYear = String(eventConfig?.academicYear || instData?.academicYear || new Date().getFullYear()).trim().slice(0, 40);
+    const tagline = String(eventConfig?.eventTagline || instData?.tagline || '').trim().slice(0, 200);
+    const location = String(eventConfig?.eventLocation || eventConfig?.madrasaLocation || instData?.location || '').trim().slice(0, 140);
+    const instituteType = String(instData?.instituteType || instData?.type || 'Festival').trim().slice(0, 60);
+    const publishedCount = Number(dashboardMeta?.publicPublishedResultsCount ?? dashboardMeta?.publishedResultsCount ?? existingSnap?.data()?.publishedCount ?? 0) || 0;
+    const programsCount = Number(dashboardMeta?.programsCount ?? existingSnap?.data()?.programsCount ?? 0) || 0;
+
+    if (existingSnap && existingSnap.exists()) {
+        await setDoc(pubRef, {
+            slug,
+            instituteId,
+            name,
+            festivalTitle,
+            academicYear,
+            tagline,
+            location,
+            instituteType,
+            status: safeStatus,
+            publishedCount,
+            programsCount,
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+    } else {
+        await setDoc(pubRef, {
+            slug,
+            instituteId,
+            name,
+            festivalTitle,
+            academicYear,
+            tagline,
+            location,
+            instituteType,
+            status: safeStatus,
+            publishedCount,
+            programsCount,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        });
+    }
+    return slug;
+}
+
+export async function logAuditEvent(instituteId, action, targetType = '', details = {}) {
+    if (!instituteId || !action) return null;
+    try {
+        const user = auth.currentUser;
+        if (!user) return null;
+        const payload = {
+            actorUid: user.uid,
+            actorEmail: String(user.email || '').slice(0, 160),
+            actorName: String(user.displayName || user.email || 'Staff').slice(0, 120),
+            action: String(action).slice(0, 80),
+            targetType: String(targetType || '').slice(0, 60),
+            details: details && typeof details === 'object' ? details : {},
+            createdAt: serverTimestamp()
+        };
+        const ref = await addDoc(collection(db, "institutes", instituteId, "auditLogs"), payload);
+        return ref.id;
+    } catch (_) {
+        return null;
+    }
+}
+

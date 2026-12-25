@@ -774,7 +774,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         if (programSnap.metadata && programSnap.metadata.fromCache) {
             console.warn(`[FIRESTORE CACHE NOTICE] Snapshot read from local IndexedDB cache (Offline Mode / Cached Snapshot). fromCache: true, hasPendingWrites: ${programSnap.metadata.hasPendingWrites}`);
         } else if (programSnap.metadata) {
-            console.log(`[FIRESTORE SERVER SNAPSHOT] Snapshot fetched live from Cloud Firestore backend. fromCache: false, hasPendingWrites: ${programSnap.metadata.hasPendingWrites}`);
+            // Snapshot verified live from Firestore
         }
         programParticipantsCache = programSnap.docs;
         return programParticipantsCache;
@@ -1142,7 +1142,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
     // 5. Group Persistence & Management Methods
     async function getOrCreateTeamParticipantContainer() {
-        console.log(`[PERMANENT ARCHITECTURE] getOrCreateTeamParticipantContainer() invoked for programId: "${progId}", teamId: "${selectedTeamId}"`);
+        // Resolve or reuse canonical team participant container
         const partRef = collection(db, "institutes", window.currentInstituteId, "programs", progId, "participants");
         const targetTeamId = window.normalizeTeamId(selectedTeamId);
         
@@ -1162,7 +1162,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         if (groupDocs.length > 0) {
             // Prefer container matching selected category or choose first existing container
             const matched = groupDocs.find(d => isCategoryMatching(d.data().categoryId, selectedCategoryId, inheritedCategoryId, pType)) || groupDocs[0];
-            console.log(`[CONTAINER REUSE] Found ${groupDocs.length} existing container(s) for teamId "${targetTeamId}". Reusing canonical container doc ID: "${matched.id}"`);
+            // Reusing canonical container doc
             groupContainerRef = matched.ref;
             return { ref: matched.ref, data: matched.data() };
         }
@@ -1194,10 +1194,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         if (listEl) listEl.innerHTML = `<div class="pw-empty">Loading groups...</div>`;
 
         const progDocs = await getProgramParticipantsDocs();
-        console.log(`====================================================================`);
-        console.log(`[PERMANENT ARCHITECTURE] LOAD GROUPS FOR TEAM`);
-        console.log(`Program ID: ${progId} | Selected Team: ${selectedTeamId} (normalized: "${targetTeamId}")`);
-        console.log(`====================================================================`);
+        // Load and consolidate group containers for the selected team
 
         // STEP 1: Read-side compatibility - Find ALL container docs for (programId + teamId)
         const matchingContainerDocs = [];
@@ -1212,7 +1209,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             }
         });
 
-        console.log(`[CONTAINER AUDIT] Found ${matchingContainerDocs.length} participant container document(s) for team "${targetTeamId}".`);
+        // Aggregate unique groups across matching containers
 
         if (matchingContainerDocs.length === 0) {
             groups = [];
@@ -1268,7 +1265,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         });
 
         groups = Array.from(mergedGroupsMap.values());
-        console.log(`[MERGED RESULT] Successfully aggregated ${groups.length} unique group(s) across ${matchingContainerDocs.length} container doc(s).`);
+        // Aggregation complete
 
         // STEP 4: Self Healing - Consolidate duplicate containers if multiple exist
         if (matchingContainerDocs.length > 1) {
@@ -1293,11 +1290,11 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                 // Delete ONLY redundant secondary containers after successful merge write
                 const redundantDocs = matchingContainerDocs.filter(d => d.id !== canonicalDoc.id);
                 for (const dupDoc of redundantDocs) {
-                    console.log(`[SELF HEALING] Purging redundant container doc ID: "${dupDoc.id}"`);
+                    // Purge redundant container doc
                     await deleteDoc(dupDoc.ref);
                 }
                 programParticipantsCache = null;
-                console.log(`[SELF HEALING COMPLETE] Consolidated ${matchingContainerDocs.length} containers into 1 canonical container.`);
+                // Consolidated duplicate containers into canonical document
             } catch (err) {
                 console.error("[SELF HEALING ERROR] Failed to consolidate containers:", err);
             }
@@ -1313,7 +1310,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
     }
 
     async function persistGroups() {
-        console.log(`[PERSIST GROUPS] Persisting ${groups.length} group(s). Selected container ref: "${groupContainerRef ? groupContainerRef.id : 'NULL'}"`);
+        // Persist updated groups to canonical container
         if (!groupContainerRef) {
             await getOrCreateTeamParticipantContainer();
         }
@@ -2180,7 +2177,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
                 if (blockedStudents.length > 0) {
                     const errorMsg = `Cannot save participants.\n\nParticipation limit reached:\n` + blockedStudents.join('\n');
-                    window.customAlert ? window.customAlert(errorMsg, "Limit Reached") : alert(errorMsg);
+                    await window.customAlert?.(errorMsg, "Limit Reached");
 
                     if (statusEl) statusEl.textContent = 'Save cancelled. Limit reached.';
                     btn.disabled = false;
@@ -2290,7 +2287,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
                     if (blockedStudents.length > 0) {
                         const errorMsg = `Cannot save participants.\n\nParticipation limit reached:\n` + blockedStudents.join('\n');
-                        window.customAlert ? window.customAlert(errorMsg, "Limit Reached") : alert(errorMsg);
+                        await window.customAlert?.(errorMsg, "Limit Reached");
                         createBtn.disabled = false;
                         return;
                     }

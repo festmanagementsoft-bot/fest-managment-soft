@@ -579,7 +579,9 @@ async function saveRecord(data) {
         });
     } catch (e) {
         console.error("Error adding finance record:", e);
-        alert("Failed to save record. Please try again.");
+        const msg = window.formatErrorMessage ? window.formatErrorMessage(e, "Failed to save record. Please try again.") : "Failed to save record. Please try again.";
+        if (window.showToast) window.showToast(msg, "error");
+        else if (window.customAlert) window.customAlert(msg, "Save Failed");
     }
 }
 
@@ -595,7 +597,9 @@ async function updateRecord(docId, data) {
         });
     } catch (e) {
         console.error("Error updating finance record:", e);
-        alert("Failed to update record. Please try again.");
+        const msg = window.formatErrorMessage ? window.formatErrorMessage(e, "Failed to update record. Please try again.") : "Failed to update record. Please try again.";
+        if (window.showToast) window.showToast(msg, "error");
+        else if (window.customAlert) window.customAlert(msg, "Update Failed");
     }
 }
 
@@ -603,14 +607,18 @@ async function deleteRecord(docId) {
     const instId = window.currentInstituteId;
     if (!instId || !docId) return;
 
-    if (!confirm("Are you sure you want to delete this record?")) return;
+    const ok = await window.customConfirm("Are you sure you want to delete this finance record?", "Delete Record", { danger: true, okText: "Delete" });
+    if (!ok) return;
 
     try {
         const docRef = doc(db, "institutes", instId, "finance_records", docId);
         await deleteDoc(docRef);
+        if (window.showToast) window.showToast("Record deleted", "success");
     } catch (e) {
         console.error("Error deleting finance record:", e);
-        alert("Failed to delete record. Please try again.");
+        const msg = window.formatErrorMessage ? window.formatErrorMessage(e, "Failed to delete record. Please try again.") : "Failed to delete record. Please try again.";
+        if (window.showToast) window.showToast(msg, "error");
+        else if (window.customAlert) window.customAlert(msg, "Delete Failed");
     }
 }
 
@@ -671,7 +679,8 @@ function printReport() {
 
     const printWin = window.open('', '_blank');
     if (!printWin) {
-        alert("Pop-up blocked. Please allow pop-ups for this site to print reports.");
+        if (window.customAlert) window.customAlert("Pop-up blocked. Please allow pop-ups for this site to print reports.", "Pop-up Blocked");
+        else if (window.showToast) window.showToast("Pop-up blocked. Please allow pop-ups to print.", "warning");
         return;
     }
     printWin.document.write(`

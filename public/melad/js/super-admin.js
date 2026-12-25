@@ -1,195 +1,272 @@
-import { app, auth, db, updateDashboardMetadata, functions, httpsCallable } from './firebase.js';
+import { auth, db, updateDashboardMetadata, syncPublicFestEntry } from './firebase.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
 import {
     doc, getDoc, collection, addDoc, deleteDoc, onSnapshot,
-    serverTimestamp, updateDoc, setDoc, query, where, getDocs
+    serverTimestamp, updateDoc, setDoc, query, where
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
-import { getUserProfile, logoutUser, safeSessionClear } from './auth.js';
+import { getUserProfile, logoutUser, safeSessionClear, ensureBootstrapAdminAccess } from './auth.js';
+import { slugifyFestName, escapeHTML, safeJsonParse } from './core-utils.js';
+
+const SIDEBAR_COLLAPSE_KEY = 'melad_sidebar_collapsed';
+const PRIMARY_SUPER_ADMIN_EMAIL = 'festmanagementsoft@gmail.com';
 
 // ─────────────────────────────────────────────
 // Route Protection
 // ─────────────────────────────────────────────
+let listenersStarted = false;
+
 onAuthStateChanged(auth, async (user) => {
-    if (!user) {
+    if (!user || user.isAnonymous) {
         safeSessionClear();
-        window.location.href = '../pages/login.html';
+        if (user?.isAnonymous) await signOut(auth).catch(() => { });
+        window.location.href = '/admin';
         return;
     }
-    if (user.isAnonymous) {
-        safeSessionClear();
-        await signOut(auth);
-        window.location.href = '../pages/login.html';
-        return;
-    }
-    const { ensureBootstrapAdminAccess } = await import('./auth.js');
-    await ensureBootstrapAdminAccess(user);
-    const userProfile = await getUserProfile(user.uid);
-    if (userProfile && userProfile.role === 'super_admin') {
-        document.body.style.display = 'flex';
-        document.body.classList.remove('hidden');
-        loadInstitutes();
-        loadPendingAdmins();
-    } else {
-        safeSessionClear();
-        await signOut(auth);
-        window.location.href = '../pages/login.html';
-    }
-});
 
-// ─────────────────────────────────────────────
-// Toast System
-// ─────────────────────────────────────────────
-function showToast(message, type = 'success') {
-    const container = document.getElementById('toastContainer');
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.innerHTML = `
-        <span class="toast-message">${message}</span>
-        <button class="toast-close">&times;</button>
-    `;
-    container.appendChild(toast);
-    toast.querySelector('.toast-close').onclick = () => {
-        toast.style.animation = 'slideOut 0.3s ease forwards';
-        setTimeout(() => toast.remove(), 300);
-    };
-    setTimeout(() => {
-        if (document.body.contains(toast)) {
-            toast.style.animation = 'slideOut 0.3s ease forwards';
-            setTimeout(() => toast.remove(), 300);
+    try {
+        await ensureBootstrapAdminAccess(user);
+        const userProfile = await getUserProfile(user.uid);
+        if (userProfile && userProfile.role === 'super_admin') {
+            document.body.style.display = 'flex';
+            document.body.classList.remove('hidden');
+            initSidebarCollapse();
+            if (!listenersStarted) {
+                listenersStarted = true;
+                loadInstitutes();
+                loadPendingAdmins();
+                loadUsers();
+            }
+            const initialHash = (window.location.hash || '').replace('#', '');
+            if (initialHash === 'pending' || initialHash === 'users') {
+                showSection(initialHash);
+            }
+        } else {
+            safeSessionClear();
+            await signOut(auth).catch(() => { });
+            window.location.href = '/admin';
         }
-    }, 4000);
-}
-
-// ─────────────────────────────────────────────
-// XSS Protection
-// ─────────────────────────────────────────────
-function escapeHTML(str) {
-    if (!str) return '';
-    return str.toString().replace(/[&<>'"/]/g,
-        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-    );
-}
-
-// ─────────────────────────────────────────────
-// Sidebar Navigation
-// ─────────────────────────────────────────────
-document.getElementById('navInstitutes').addEventListener('click', (e) => {
-    e.preventDefault();
-    showSection('institutes');
-});
-
-document.getElementById('navPending').addEventListener('click', (e) => {
-    e.preventDefault();
-    showSection('pending');
-});
-
-function showSection(section) {
-    const isInstitutes = section === 'institutes';
-    const isPending = section === 'pending';
-
-    document.getElementById('sectionInstitutes').classList.toggle('hidden', !isInstitutes);
-    document.getElementById('sectionPending').classList.toggle('hidden', !isPending);
-
-    document.getElementById('topbarActions').innerHTML = isInstitutes
-        ? `<button class="btn btn-primary" id="openAddModalBtn">+ Add Institute</button>`
-        : '';
-
-    if (isInstitutes) {
-        document.getElementById('pageTitle').textContent = 'Manage Institutes';
-    } else if (isPending) {
-        document.getElementById('pageTitle').textContent = 'Pending Registrations';
+    } catch (err) {
+        console.error('Super Admin auth check error:', err);
+        window.location.href = '/admin';
     }
+});
 
-    document.getElementById('navInstitutes').classList.toggle('active', isInstitutes);
-    document.getElementById('navPending').classList.toggle('active', isPending);
+// ─────────────────────────────────────────────
+// Collapsible Vertical Sidebar
+// ─────────────────────────────────────────────
+function initSidebarCollapse() {
+    try {
+        if (localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1' && window.innerWidth > 1024) {
+            document.body.classList.add('sidebar-collapsed');
+        }
+    } catch (_) { }
 
-    if (isInstitutes) {
-        document.getElementById('openAddModalBtn').addEventListener('click', () => {
-            addInstituteForm.reset();
-            document.getElementById('modalAlert').classList.add('hidden');
-            addModal.classList.remove('hidden');
+    const collapseBtn = document.getElementById('sidebarCollapseBtn');
+    if (collapseBtn && !collapseBtn.dataset.bound) {
+        collapseBtn.dataset.bound = '1';
+        collapseBtn.addEventListener('click', () => {
+            const collapsed = document.body.classList.toggle('sidebar-collapsed');
+            try {
+                localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0');
+            } catch (_) { }
         });
     }
 }
 
+// ─────────────────────────────────────────────
+// Toast & XSS Helpers
+// ─────────────────────────────────────────────
+function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
 
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-message';
+    msgSpan.textContent = String(message ?? '');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.innerHTML = '&times;';
+
+    toast.appendChild(msgSpan);
+    toast.appendChild(closeBtn);
+    container.appendChild(toast);
+
+    const dismiss = () => {
+        if (!toast.parentNode) return;
+        toast.style.animation = 'slideOut 0.25s ease forwards';
+        setTimeout(() => toast.remove(), 250);
+    };
+    closeBtn.onclick = dismiss;
+    setTimeout(dismiss, 3800);
+}
+
+// ─────────────────────────────────────────────
+// Sidebar & Mobile Section Switching
+// ─────────────────────────────────────────────
+document.getElementById('navInstitutes')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showSection('institutes');
+});
+document.getElementById('navPending')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showSection('pending');
+});
+document.getElementById('navUsers')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showSection('users');
+});
+
+document.querySelectorAll('[data-sa-nav]').forEach(link => {
+    link.addEventListener('click', (e) => {
+        e.preventDefault();
+        showSection(link.getAttribute('data-sa-nav'));
+    });
+});
+
+function openAddFestivalModal() {
+    addInstituteForm.reset();
+    const slugEl = document.getElementById('addPublicSlug');
+    if (slugEl) slugEl.dataset.manual = '';
+    document.getElementById('modalAlert').classList.add('hidden');
+    addModal.classList.remove('hidden');
+}
+
+function showSection(section) {
+    const isInstitutes = section === 'institutes';
+    const isPending = section === 'pending';
+    const isUsers = section === 'users';
+
+    document.getElementById('sectionInstitutes')?.classList.toggle('hidden', !isInstitutes);
+    document.getElementById('sectionPending')?.classList.toggle('hidden', !isPending);
+    document.getElementById('sectionUsers')?.classList.toggle('hidden', !isUsers);
+
+    const topbarActions = document.getElementById('topbarActions');
+    if (topbarActions) {
+        topbarActions.innerHTML = isInstitutes
+            ? `<button class="btn btn-primary" id="openAddModalBtn">+ New Festival</button>`
+            : '';
+        document.getElementById('openAddModalBtn')?.addEventListener('click', openAddFestivalModal);
+    }
+
+    const titleMap = {
+        institutes: 'Hosted Festivals & Institutes',
+        pending: 'Pending Google Requests',
+        users: 'Users & Role Access'
+    };
+    const pageTitle = document.getElementById('pageTitle');
+    if (pageTitle) pageTitle.textContent = titleMap[section] || 'Super Admin';
+
+    document.getElementById('navInstitutes')?.classList.toggle('active', isInstitutes);
+    document.getElementById('navPending')?.classList.toggle('active', isPending);
+    document.getElementById('navUsers')?.classList.toggle('active', isUsers);
+    document.querySelectorAll('[data-sa-nav]').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-sa-nav') === section);
+    });
+
+    if (window.location.hash !== `#${section}`) {
+        history.replaceState(null, '', `#${section}`);
+    }
+}
 
 // ─────────────────────────────────────────────
 // Logout
 // ─────────────────────────────────────────────
-document.getElementById('logoutBtn').addEventListener('click', async (e) => {
+const handleLogout = async (e) => {
     e.preventDefault();
     await logoutUser();
-});
+};
+document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
+document.getElementById('mobileSaLogoutBtn')?.addEventListener('click', handleLogout);
 
 // ─────────────────────────────────────────────
-// Add Institute Modal
+// Add Festival / Institute Modal
 // ─────────────────────────────────────────────
 const addModal = document.getElementById('addModal');
 const addInstituteForm = document.getElementById('addInstituteForm');
+const nameInputAdd = document.getElementById('name');
+const slugInputAdd = document.getElementById('addPublicSlug');
 
-document.getElementById('openAddModalBtn').addEventListener('click', () => {
-    addInstituteForm.reset();
-    document.getElementById('modalAlert').classList.add('hidden');
-    addModal.classList.remove('hidden');
-});
+if (nameInputAdd && slugInputAdd) {
+    nameInputAdd.addEventListener('input', () => {
+        if (!slugInputAdd.dataset.manual) {
+            slugInputAdd.value = slugifyFestName(nameInputAdd.value, '');
+        }
+    });
+    slugInputAdd.addEventListener('input', () => {
+        slugInputAdd.dataset.manual = slugInputAdd.value.trim() ? '1' : '';
+    });
+}
 
+document.getElementById('openAddModalBtn')?.addEventListener('click', openAddFestivalModal);
 const hideAddModal = () => addModal.classList.add('hidden');
-document.getElementById('closeAddModalBtn').addEventListener('click', hideAddModal);
-document.getElementById('cancelAddModalBtn').addEventListener('click', hideAddModal);
+document.getElementById('closeAddModalBtn')?.addEventListener('click', hideAddModal);
+document.getElementById('cancelAddModalBtn')?.addEventListener('click', hideAddModal);
 
-window.submitForm = async function () {
-    const instituteName = document.getElementById("name").value.trim();
-    const type = document.getElementById("type").value.trim();
-    const expiryRaw = document.getElementById("expiryDate").value;
+async function submitAddFestival() {
+    const instituteName = document.getElementById('name').value.trim();
+    const rawSlug = document.getElementById('addPublicSlug').value.trim();
+    const publicSlug = slugifyFestName(rawSlug || instituteName, '');
+    const type = document.getElementById('type').value.trim() || 'Festival';
+    const expiryRaw = document.getElementById('expiryDate').value;
 
-    if (!instituteName || !type) {
-        document.getElementById('modalAlert').textContent = 'Please fill in all fields.';
-        document.getElementById('modalAlert').className = 'alert alert-error';
-        document.getElementById('modalAlert').classList.remove('hidden');
+    const alertBox = document.getElementById('modalAlert');
+    if (!instituteName || !publicSlug) {
+        alertBox.textContent = 'Please provide both festival name and URL slug.';
+        alertBox.className = 'alert alert-error';
+        alertBox.classList.remove('hidden');
         return;
     }
 
-    let expiryDate = null;
-    if (expiryRaw) {
-        expiryDate = new Date(expiryRaw);
-    }
-
+    const expiryDate = expiryRaw ? new Date(expiryRaw) : null;
     const btn = document.getElementById('saveInstituteBtn');
     const btnText = btn.querySelector('.btn-text');
     const spinner = btn.querySelector('.btn-spinner');
 
     btn.disabled = true;
-    btnText.classList.add('hidden');
-    spinner.classList.remove('hidden');
+    btnText?.classList.add('hidden');
+    spinner?.classList.remove('hidden');
 
     try {
-        await addDoc(collection(db, "institutes"), {
+        const instPayload = {
             name: instituteName,
+            instituteName: instituteName,
             type: type,
-            status: "active",
+            instituteType: type,
+            publicSlug: publicSlug,
+            status: 'active',
             expiryDate: expiryDate,
             createdAt: serverTimestamp()
-        });
-        showToast("✅ Institute created successfully!");
+        };
+        const ref = await addDoc(collection(db, 'institutes'), instPayload);
+        await syncPublicFestEntry(ref.id, instPayload);
+        showToast(`Created festival "/${publicSlug}"`);
         addInstituteForm.reset();
         hideAddModal();
     } catch (error) {
-        console.error("Error creating institute:", error);
-        showToast("Failed to create institute: " + error.message, "error");
+        console.error('Error creating institute:', error);
+        showToast('Failed to create festival: ' + error.message, 'error');
     } finally {
         btn.disabled = false;
-        btnText.classList.remove('hidden');
-        spinner.classList.add('hidden');
+        btnText?.classList.remove('hidden');
+        spinner?.classList.add('hidden');
     }
-};
+}
+
+document.getElementById('saveInstituteBtn')?.addEventListener('click', submitAddFestival);
+window.submitForm = submitAddFestival;
 
 // ─────────────────────────────────────────────
-// Load & Display Institutes
-// ─────────────────────────────────────────────
-// Load & Display Institutes (State & Reactive Pipeline)
+// State & Reactive Institutes Pipeline
 // ─────────────────────────────────────────────
 let allInstitutes = [];
+let allUsers = [];
 let currentPage = 1;
 let pageSize = 10;
 let searchQuery = '';
@@ -198,6 +275,18 @@ let selectedType = 'all';
 let selectedDistrict = 'all';
 let currentSort = 'date_desc';
 let isControlsInitialized = false;
+
+function refreshKpis() {
+    const kpiTotal = document.getElementById('kpiTotalInsts');
+    const kpiActive = document.getElementById('kpiActiveInsts');
+    const kpiUsers = document.getElementById('kpiUsersCount');
+    if (kpiTotal) kpiTotal.textContent = allInstitutes.length;
+    if (kpiActive) {
+        const activeCount = allInstitutes.filter(i => i.status === 'active' && !i.isExpired).length;
+        kpiActive.textContent = activeCount;
+    }
+    if (kpiUsers) kpiUsers.textContent = allUsers.length;
+}
 
 function initInstitutesControls() {
     if (isControlsInitialized) return;
@@ -211,81 +300,64 @@ function initInstitutesControls() {
     const pageSizeSelect = document.getElementById('pageSizeSelect');
     const resetBtn = document.getElementById('resetFiltersBtn');
 
-    function debounce(fn, ms) {
+    const debounce = (fn, ms) => {
         let t;
-        return function(...args) {
+        return (...args) => {
             clearTimeout(t);
-            t = setTimeout(() => fn.apply(this, args), ms);
+            t = setTimeout(() => fn(...args), ms);
         };
-    }
+    };
 
-    if (searchInput) {
-        searchInput.addEventListener('input', debounce((e) => {
-            searchQuery = e.target.value.trim().toLowerCase();
-            currentPage = 1;
-            applyFiltersAndRender();
-        }, 200));
-    }
+    searchInput?.addEventListener('input', debounce((e) => {
+        searchQuery = e.target.value.trim().toLowerCase();
+        currentPage = 1;
+        applyFiltersAndRender();
+    }, 180));
 
-    if (statusFilter) {
-        statusFilter.addEventListener('change', (e) => {
-            selectedStatus = e.target.value;
-            currentPage = 1;
-            applyFiltersAndRender();
-        });
-    }
+    statusFilter?.addEventListener('change', (e) => {
+        selectedStatus = e.target.value;
+        currentPage = 1;
+        applyFiltersAndRender();
+    });
 
-    if (typeFilter) {
-        typeFilter.addEventListener('change', (e) => {
-            selectedType = e.target.value;
-            currentPage = 1;
-            applyFiltersAndRender();
-        });
-    }
+    typeFilter?.addEventListener('change', (e) => {
+        selectedType = e.target.value;
+        currentPage = 1;
+        applyFiltersAndRender();
+    });
 
-    if (districtFilter) {
-        districtFilter.addEventListener('change', (e) => {
-            selectedDistrict = e.target.value;
-            currentPage = 1;
-            applyFiltersAndRender();
-        });
-    }
+    districtFilter?.addEventListener('change', (e) => {
+        selectedDistrict = e.target.value;
+        currentPage = 1;
+        applyFiltersAndRender();
+    });
 
-    if (sortSelect) {
-        sortSelect.addEventListener('change', (e) => {
-            currentSort = e.target.value;
-            applyFiltersAndRender();
-        });
-    }
+    sortSelect?.addEventListener('change', (e) => {
+        currentSort = e.target.value;
+        applyFiltersAndRender();
+    });
 
-    if (pageSizeSelect) {
-        pageSizeSelect.addEventListener('change', (e) => {
-            pageSize = parseInt(e.target.value) || 10;
-            currentPage = 1;
-            applyFiltersAndRender();
-        });
-    }
+    pageSizeSelect?.addEventListener('change', (e) => {
+        pageSize = parseInt(e.target.value, 10) || 10;
+        currentPage = 1;
+        applyFiltersAndRender();
+    });
 
-    if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-            searchQuery = '';
-            selectedStatus = 'all';
-            selectedType = 'all';
-            selectedDistrict = 'all';
-            currentSort = 'date_desc';
-            currentPage = 1;
+    resetBtn?.addEventListener('click', () => {
+        searchQuery = '';
+        selectedStatus = 'all';
+        selectedType = 'all';
+        selectedDistrict = 'all';
+        currentSort = 'date_desc';
+        currentPage = 1;
+        if (searchInput) searchInput.value = '';
+        if (statusFilter) statusFilter.value = 'all';
+        if (typeFilter) typeFilter.value = 'all';
+        if (districtFilter) districtFilter.value = 'all';
+        if (sortSelect) sortSelect.value = 'date_desc';
+        applyFiltersAndRender();
+    });
 
-            if (searchInput) searchInput.value = '';
-            if (statusFilter) statusFilter.value = 'all';
-            if (typeFilter) typeFilter.value = 'all';
-            if (districtFilter) districtFilter.value = 'all';
-            if (sortSelect) sortSelect.value = 'date_desc';
-
-            applyFiltersAndRender();
-        });
-    }
-
-    // Header click sort handlers
     document.querySelectorAll('.inst-table-th[data-sort]').forEach(th => {
         th.addEventListener('click', () => {
             const sortKey = th.getAttribute('data-sort');
@@ -305,14 +377,10 @@ function initInstitutesControls() {
         });
     });
 
-    // Modal close triggers for View Modal
     const viewModal = document.getElementById('viewModal');
-    const closeViewModalBtn = document.getElementById('closeViewModalBtn');
-    const closeViewModalFooterBtn = document.getElementById('closeViewModalFooterBtn');
-    
-    const hideViewModal = () => viewModal && viewModal.classList.add('hidden');
-    if (closeViewModalBtn) closeViewModalBtn.addEventListener('click', hideViewModal);
-    if (closeViewModalFooterBtn) closeViewModalFooterBtn.addEventListener('click', hideViewModal);
+    const hideViewModal = () => viewModal?.classList.add('hidden');
+    document.getElementById('closeViewModalBtn')?.addEventListener('click', hideViewModal);
+    document.getElementById('closeViewModalFooterBtn')?.addEventListener('click', hideViewModal);
 }
 
 function updateDistrictFilterOptions() {
@@ -321,14 +389,13 @@ function updateDistrictFilterOptions() {
 
     const districts = new Set();
     allInstitutes.forEach(inst => {
-        const place = inst.teacherPlace;
-        if (place && place !== '—') {
-            districts.add(place.trim());
+        if (inst.teacherPlace && inst.teacherPlace !== '—') {
+            districts.add(inst.teacherPlace.trim());
         }
     });
 
     const currentVal = districtFilter.value;
-    districtFilter.innerHTML = '<option value="all">All Districts</option>';
+    districtFilter.innerHTML = '<option value="all">All Locations</option>';
     Array.from(districts).sort().forEach(dist => {
         const opt = document.createElement('option');
         opt.value = dist;
@@ -336,12 +403,8 @@ function updateDistrictFilterOptions() {
         districtFilter.appendChild(opt);
     });
 
-    if (Array.from(districts).includes(currentVal)) {
-        districtFilter.value = currentVal;
-    } else {
-        districtFilter.value = 'all';
-        selectedDistrict = 'all';
-    }
+    districtFilter.value = districts.has(currentVal) ? currentVal : 'all';
+    if (districtFilter.value === 'all') selectedDistrict = 'all';
 }
 
 function loadInstitutes() {
@@ -349,30 +412,29 @@ function loadInstitutes() {
     const loader = document.getElementById('institutesLoader');
     if (loader) loader.classList.remove('hidden');
 
-    onSnapshot(collection(db, "institutes"), (snapshot) => {
+    onSnapshot(collection(db, 'institutes'), (snapshot) => {
         if (loader) loader.classList.add('hidden');
         allInstitutes = [];
 
         snapshot.forEach((docSnap) => {
             const inst = docSnap.data();
             const instId = docSnap.id;
-
             const status = inst.status || 'active';
-            const expiryDateObj = inst.expiryDate?.toDate?.();
-            const isExpired = expiryDateObj && (new Date().getTime() > expiryDateObj.getTime());
-
-
+            const expiryDateObj = inst.expiryDate?.toDate?.() || (inst.expiryDate ? new Date(inst.expiryDate) : null);
+            const isExpired = expiryDateObj && (Date.now() > expiryDateObj.getTime());
+            const publicSlug = slugifyFestName(inst.publicSlug || instId, slugifyFestName(instId, 'fest'));
 
             allInstitutes.push({
                 id: instId,
-                name: inst.instituteName || inst.name || 'Unnamed Institute',
-                type: inst.instituteType || inst.type || 'Madrasa',
+                publicSlug,
+                name: inst.instituteName || inst.name || 'Unnamed Festival',
+                type: inst.instituteType || inst.type || 'Festival',
                 teacherName: inst.teacherName || '—',
                 teacherPhone: inst.teacherPhone || '—',
-                teacherPlace: inst.teacherPlace || inst.district || inst.address || '—',
+                teacherPlace: inst.teacherPlace || inst.district || inst.location || inst.address || '—',
                 teacherEmail: inst.teacherEmail || '—',
-                status: status,
-                isExpired: isExpired,
+                status,
+                isExpired,
                 expiryDate: expiryDateObj,
                 createdAt: inst.createdAt?.toDate?.() || inst.approvedAt?.toDate?.() || new Date(0),
                 raw: inst
@@ -380,11 +442,13 @@ function loadInstitutes() {
         });
 
         updateDistrictFilterOptions();
+        refreshKpis();
         applyFiltersAndRender();
+        if (allUsers.length > 0) renderUsersTable();
     }, (error) => {
-        console.error("Error loading institutes:", error);
+        console.error('Error loading institutes:', error);
         if (loader) loader.classList.add('hidden');
-        showToast("Failed to load institutes.", "error");
+        showToast('Failed to load festivals.', 'error');
     });
 }
 
@@ -394,51 +458,27 @@ function applyFiltersAndRender() {
     const resetBtn = document.getElementById('resetFiltersBtn');
     const pageInfoText = document.getElementById('pageInfoText');
     const paginationControls = document.getElementById('paginationControls');
-
     if (!tableBody) return;
 
-    // 1. Filter
     let filtered = allInstitutes.filter(inst => {
-        // Search Filter
         if (searchQuery) {
-            const q = searchQuery;
-            const matchName = inst.name.toLowerCase().includes(q);
-            const matchType = inst.type.toLowerCase().includes(q);
-            const matchPhone = inst.teacherPhone.toLowerCase().includes(q);
-            const matchEmail = inst.teacherEmail.toLowerCase().includes(q);
-            const matchPlace = inst.teacherPlace.toLowerCase().includes(q);
-            const matchTeacher = inst.teacherName.toLowerCase().includes(q);
-            if (!matchName && !matchType && !matchPhone && !matchEmail && !matchPlace && !matchTeacher) {
-                return false;
-            }
+            const hay = `${inst.name} ${inst.publicSlug} ${inst.id} ${inst.type} ${inst.teacherEmail} ${inst.teacherPlace} ${inst.teacherName}`.toLowerCase();
+            if (!hay.includes(searchQuery)) return false;
         }
-
-        // Status Filter
         if (selectedStatus !== 'all') {
             if (selectedStatus === 'expired' && !inst.isExpired) return false;
             if (selectedStatus === 'active' && (inst.status !== 'active' || inst.isExpired)) return false;
             if (selectedStatus === 'deactivated' && inst.status !== 'deactivated') return false;
         }
-
-        // Type Filter
         if (selectedType !== 'all' && inst.type !== selectedType) return false;
-
-        // District Filter
         if (selectedDistrict !== 'all' && inst.teacherPlace !== selectedDistrict) return false;
-
         return true;
     });
 
-    // Show / Hide reset button
-    const isFiltered = searchQuery || selectedStatus !== 'all' || selectedType !== 'all' || selectedDistrict !== 'all' || currentSort !== 'date_desc';
-    if (resetBtn) resetBtn.classList.toggle('hidden', !isFiltered);
+    const isFiltered = Boolean(searchQuery || selectedStatus !== 'all' || selectedType !== 'all' || selectedDistrict !== 'all' || currentSort !== 'date_desc');
+    resetBtn?.classList.toggle('hidden', !isFiltered);
+    if (countInfo) countInfo.textContent = `Showing ${filtered.length} of ${allInstitutes.length} festivals`;
 
-    // Update stats text
-    if (countInfo) {
-        countInfo.textContent = `Showing ${filtered.length} of ${allInstitutes.length} institutes`;
-    }
-
-    // 2. Sort
     filtered.sort((a, b) => {
         if (currentSort === 'name_asc') return a.name.localeCompare(b.name);
         if (currentSort === 'name_desc') return b.name.localeCompare(a.name);
@@ -449,45 +489,35 @@ function applyFiltersAndRender() {
         if (currentSort === 'date_asc') return a.createdAt - b.createdAt;
         if (currentSort === 'date_desc') return b.createdAt - a.createdAt;
         if (currentSort === 'expiry_asc') {
-            const timeA = a.expiryDate ? a.expiryDate.getTime() : Infinity;
-            const timeB = b.expiryDate ? b.expiryDate.getTime() : Infinity;
-            return timeA - timeB;
+            return (a.expiryDate ? a.expiryDate.getTime() : Infinity) - (b.expiryDate ? b.expiryDate.getTime() : Infinity);
         }
         if (currentSort === 'expiry_desc') {
-            const timeA = a.expiryDate ? a.expiryDate.getTime() : 0;
-            const timeB = b.expiryDate ? b.expiryDate.getTime() : 0;
-            return timeB - timeA;
+            return (b.expiryDate ? b.expiryDate.getTime() : 0) - (a.expiryDate ? a.expiryDate.getTime() : 0);
         }
         return 0;
     });
 
-    // 3. Pagination calculation
     const totalPages = Math.ceil(filtered.length / pageSize) || 1;
     if (currentPage > totalPages) currentPage = totalPages;
     if (currentPage < 1) currentPage = 1;
 
-    const startIndex = (currentPage - 1) * pageSize;
-    const paginatedItems = filtered.slice(startIndex, startIndex + pageSize);
+    const paginatedItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-    // Render Table Rows
     tableBody.innerHTML = '';
     if (filtered.length === 0) {
         tableBody.innerHTML = `
             <tr>
-                <td colspan="6" style="text-align: center; padding: 3rem 1rem;">
-                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🔍</div>
-                    <h4 style="margin: 0; font-size: 1.1rem; color: #334155; font-weight: 700;">No matching institutes found</h4>
-                    <p style="margin: 0.25rem 0 0 0; font-size: 0.875rem; color: #64748b;">Try adjusting your search terms or filters.</p>
+                <td colspan="7" style="text-align: center; padding: 2.5rem 1rem;">
+                    <h4 style="margin: 0; font-size: 1rem;">No matching festivals found</h4>
+                    <p style="margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--text-muted);">Try adjusting search terms or create a new festival.</p>
                 </td>
             </tr>
         `;
     } else {
         paginatedItems.forEach(inst => {
             const tr = document.createElement('tr');
-            
             let badgeClass = inst.status === 'active' ? 'badge-active' : 'badge-inactive';
             let statusLabel = inst.status === 'active' ? 'Active' : 'Inactive';
-
             if (inst.isExpired) {
                 badgeClass = 'badge-expired';
                 statusLabel = 'Expired';
@@ -496,43 +526,38 @@ function applyFiltersAndRender() {
             const expiryStr = inst.expiryDate ? inst.expiryDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'No Expiry';
             const expiryRawStr = inst.expiryDate ? inst.expiryDate.toISOString().split('T')[0] : '';
             const createdStr = inst.createdAt && inst.createdAt.getTime() > 0 ? inst.createdAt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+            const editPayload = JSON.stringify({
+                name: inst.name,
+                type: inst.type,
+                publicSlug: inst.publicSlug,
+                expiryDate: expiryRawStr
+            }).replace(/'/g, '&#39;');
 
             tr.innerHTML = `
                 <td>
-                    <div>
-                        <div class="inst-row-title">${escapeHTML(inst.name)}</div>
-                        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; margin-top: 2px;">
-                            Code: <code style="background: #f1f5f9; padding: 2px 4px; border-radius: 4px; font-family: monospace;">${escapeHTML(inst.id)}</code>
-                        </div>
+                    <div class="inst-row-title">${escapeHTML(inst.name)}</div>
+                    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:2px;">
+                        <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link">/${escapeHTML(inst.publicSlug)} ↗</a>
+                        <span style="font-size:0.72rem; color:var(--text-muted);" class="mono">ID: ${escapeHTML(inst.id)}</span>
                     </div>
                 </td>
-                <td>
-                    <span style="font-weight: 600; color: #334155;">📍 ${escapeHTML(inst.teacherPlace)}</span>
-                </td>
-                <td>
-                    <span style="font-weight: 600; color: #475569;">✉️ <a href="mailto:${escapeHTML(inst.teacherEmail)}" style="color: #6366f1;">${escapeHTML(inst.teacherEmail)}</a></span>
-                </td>
-                <td>
-                    <span style="font-weight: 600; color: #475569;">📅 ${createdStr}</span>
-                </td>
-                <td>
-                    <span style="font-weight: 600; color: #4338ca;">📅 ${expiryStr}</span>
-                </td>
-                <td>
-                    <span class="badge ${badgeClass}">${statusLabel}</span>
-                </td>
+                <td><span style="font-weight:600;">${escapeHTML(inst.teacherPlace)}</span></td>
+                <td>${inst.teacherEmail !== '—' ? `<a href="mailto:${escapeHTML(inst.teacherEmail)}" style="color:var(--primary); font-weight:600;">${escapeHTML(inst.teacherEmail)}</a>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+                <td><span class="mono" style="font-size:0.8rem;">${createdStr}</span></td>
+                <td><span class="mono" style="font-size:0.8rem;">${expiryStr}</span></td>
+                <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
                 <td style="text-align: right;">
                     <div class="action-dropdown">
                         <button class="dropdown-trigger" aria-label="Actions">⋮</button>
                         <div class="dropdown-menu">
-                            <button class="dropdown-item view-inst-btn" data-id="${inst.id}">👁️ View Details</button>
-                            <button class="dropdown-item edit-inst-btn" data-id="${inst.id}" data-all='${JSON.stringify({ name: inst.name, type: inst.type, expiryDate: expiryRawStr }).replace(/'/g, "&#39;")}'>✏️ Edit Institute</button>
-                            <button class="dropdown-item login-inst-btn" data-id="${inst.id}" data-name="${escapeHTML(inst.name)}">🔑 Login as Admin</button>
-                            <button class="dropdown-item toggle-status-btn" data-id="${inst.id}" data-status="${inst.status}">
+                            <button class="dropdown-item view-inst-btn" data-id="${escapeHTML(inst.id)}">👁️ View Details</button>
+                            <a class="dropdown-item" href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener">🌐 Open Public Site</a>
+                            <button class="dropdown-item edit-inst-btn" data-id="${escapeHTML(inst.id)}" data-all='${editPayload}'>✏️ Edit Festival</button>
+                            <button class="dropdown-item login-inst-btn" data-id="${escapeHTML(inst.id)}" data-name="${escapeHTML(inst.name)}">🔑 Open Fest Workspace</button>
+                            <button class="dropdown-item toggle-status-btn" data-id="${escapeHTML(inst.id)}" data-status="${escapeHTML(inst.status)}">
                                 ${inst.status === 'active' ? '⏸ Deactivate' : '▶ Activate'}
                             </button>
-                            <button class="dropdown-item reset-pwd-btn" data-id="${inst.id}" data-email="${escapeHTML(inst.teacherEmail)}" data-name="${escapeHTML(inst.teacherName)}" data-inst="${escapeHTML(inst.name)}">🔒 Reset Password</button>
-                            <button class="dropdown-item delete-inst-btn text-danger" data-id="${inst.id}">🗑 Delete</button>
+                            <button class="dropdown-item delete-inst-btn text-danger" data-id="${escapeHTML(inst.id)}">🗑 Delete Festival</button>
                         </div>
                     </div>
                 </td>
@@ -541,41 +566,24 @@ function applyFiltersAndRender() {
         });
     }
 
-    // Render Pagination Controls
-    if (pageInfoText) {
-        pageInfoText.textContent = `Page ${currentPage} of ${totalPages}`;
-    }
-
+    if (pageInfoText) pageInfoText.textContent = `Page ${currentPage} of ${totalPages}`;
     if (paginationControls) {
         paginationControls.innerHTML = '';
-        
         const prevBtn = document.createElement('button');
         prevBtn.className = 'page-btn';
         prevBtn.textContent = '◀';
         prevBtn.disabled = currentPage === 1;
-        prevBtn.addEventListener('click', () => {
-            if (currentPage > 1) {
-                currentPage--;
-                applyFiltersAndRender();
-            }
-        });
+        prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; applyFiltersAndRender(); } };
         paginationControls.appendChild(prevBtn);
 
-        // Max 5 page numbers
         let startPage = Math.max(1, currentPage - 2);
-        let endPage = Math.min(totalPages, startPage + 4);
-        if (endPage - startPage < 4) {
-            startPage = Math.max(1, endPage - 4);
-        }
-
+        const endPage = Math.min(totalPages, startPage + 4);
+        if (endPage - startPage < 4) startPage = Math.max(1, endPage - 4);
         for (let p = startPage; p <= endPage; p++) {
             const pBtn = document.createElement('button');
             pBtn.className = `page-btn ${p === currentPage ? 'active' : ''}`;
             pBtn.textContent = p;
-            pBtn.addEventListener('click', () => {
-                currentPage = p;
-                applyFiltersAndRender();
-            });
+            pBtn.onclick = () => { currentPage = p; applyFiltersAndRender(); };
             paginationControls.appendChild(pBtn);
         }
 
@@ -583,27 +591,19 @@ function applyFiltersAndRender() {
         nextBtn.className = 'page-btn';
         nextBtn.textContent = '▶';
         nextBtn.disabled = currentPage === totalPages;
-        nextBtn.addEventListener('click', () => {
-            if (currentPage < totalPages) {
-                currentPage++;
-                applyFiltersAndRender();
-            }
-        });
+        nextBtn.onclick = () => { if (currentPage < totalPages) { currentPage++; applyFiltersAndRender(); } };
         paginationControls.appendChild(nextBtn);
     }
 
-    // Re-bind actions
+    bindInstituteRowActions();
+}
+
+function bindInstituteRowActions() {
     document.querySelectorAll('.dropdown-trigger').forEach(trigger => {
         trigger.addEventListener('click', (e) => {
             e.stopPropagation();
-            const parent = e.target.closest('.action-dropdown');
-            const menu = parent.querySelector('.dropdown-menu');
-            
-            // Close any other open dropdowns
-            document.querySelectorAll('.dropdown-menu.show').forEach(m => {
-                if (m !== menu) m.classList.remove('show');
-            });
-
+            const menu = e.target.closest('.action-dropdown').querySelector('.dropdown-menu');
+            document.querySelectorAll('.dropdown-menu.show').forEach(m => { if (m !== menu) m.classList.remove('show'); });
             menu.classList.toggle('show');
         });
     });
@@ -612,10 +612,10 @@ function applyFiltersAndRender() {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             e.target.closest('.dropdown-menu')?.classList.remove('show');
-            const instId = e.target.closest('.view-inst-btn').getAttribute('data-id');
-            openViewInstituteModal(instId);
+            openViewInstituteModal(btn.getAttribute('data-id'));
         });
     });
+
     document.querySelectorAll('.edit-inst-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -623,16 +623,15 @@ function applyFiltersAndRender() {
             openEditInstituteModal(e);
         });
     });
+
     document.querySelectorAll('.login-inst-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             e.target.closest('.dropdown-menu')?.classList.remove('show');
-            const targetBtn = e.target.closest('.login-inst-btn');
-            const instId = targetBtn.getAttribute('data-id');
-            const instName = targetBtn.getAttribute('data-name');
-            loginAsAdmin(instId, instName);
+            loginAsAdmin(btn.getAttribute('data-id'), btn.getAttribute('data-name'));
         });
     });
+
     document.querySelectorAll('.delete-inst-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -640,6 +639,7 @@ function applyFiltersAndRender() {
             deleteInstitute(e);
         });
     });
+
     document.querySelectorAll('.toggle-status-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -648,23 +648,10 @@ function applyFiltersAndRender() {
         });
     });
 
-    document.querySelectorAll('.reset-pwd-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            e.target.closest('.dropdown-menu')?.classList.remove('show');
-            if(window.openResetPasswordModal) {
-                window.openResetPasswordModal(e.target.closest('.reset-pwd-btn'));
-            }
-        });
-    });
-
-    // Global listener for closing dropdowns when clicking outside
     if (!window.hasGlobalDropdownListener) {
         window.hasGlobalDropdownListener = true;
         window.addEventListener('click', () => {
-            document.querySelectorAll('.dropdown-menu.show').forEach(menu => {
-                menu.classList.remove('show');
-            });
+            document.querySelectorAll('.dropdown-menu.show').forEach(menu => menu.classList.remove('show'));
         });
     }
 }
@@ -672,7 +659,6 @@ function applyFiltersAndRender() {
 async function openViewInstituteModal(instId) {
     const inst = allInstitutes.find(item => item.id === instId);
     if (!inst) return;
-
     const viewModal = document.getElementById('viewModal');
     const viewBody = document.getElementById('viewModalBody');
     const quickEditBtn = document.getElementById('viewEditQuickBtn');
@@ -686,133 +672,59 @@ async function openViewInstituteModal(instId) {
     }
 
     const expiryStr = inst.expiryDate ? inst.expiryDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'No Expiry Set';
-    const createdStr = inst.createdAt ? inst.createdAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
-    const initial = inst.name ? inst.name[0].toUpperCase() : '🏢';
+    const createdStr = inst.createdAt && inst.createdAt.getTime() > 0 ? inst.createdAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
 
     viewBody.innerHTML = `
-        <div class="view-details-container" style="display: flex; flex-direction: column; gap: 1.5rem;">
-            
-            <!-- Header banner -->
-            <div class="details-header-card" style="display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1.25rem; background: linear-gradient(135deg, #f8fafc, #f1f5f9); border-radius: 16px; border: 1px solid #e2e8f0; margin-bottom: 0;">
-                <div style="display: flex; align-items: center; gap: 1.25rem;">
-                    <div class="details-avatar" style="width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 800; flex-shrink: 0; box-shadow: 0 8px 20px rgba(99, 102, 241, 0.25);">${escapeHTML(initial)}</div>
-                    <div>
-                        <span class="inst-type-badge" style="font-size: 0.68rem; font-weight: 800; padding: 0.15rem 0.45rem; border-radius: 6px; background: #e0e7ff; color: #4338ca; text-transform: uppercase; letter-spacing: 0.04em;">${escapeHTML(inst.type)}</span>
-                        <h2 style="font-size: 1.35rem; font-weight: 800; margin: 4px 0 0 0; color: #0f172a; font-family: 'Outfit', sans-serif;">${escapeHTML(inst.name)}</h2>
-                    </div>
-                </div>
+        <div style="display:flex; flex-direction:column; gap:1.1rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; border-radius:16px; border:1px solid var(--border-color); background:var(--bg-main); flex-wrap:wrap;">
                 <div>
-                    <span class="badge ${badgeClass}" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; font-weight: 700;">${statusLabel}</span>
+                    <span class="badge badge-active" style="margin-bottom:0.35rem;">${escapeHTML(inst.type)}</span>
+                    <h2 style="margin:0; font-size:1.25rem; font-weight:800;">${escapeHTML(inst.name)}</h2>
+                    <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link">/${escapeHTML(inst.publicSlug)} ↗</a>
+                </div>
+                <span class="badge ${badgeClass}">${statusLabel}</span>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+                    <div class="sa-kpi-label">Institute ID</div>
+                    <div class="mono" style="font-weight:700; margin-top:4px;">${escapeHTML(inst.id)}</div>
+                </div>
+                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+                    <div class="sa-kpi-label">Primary Admin / Contact</div>
+                    <div style="font-weight:700; margin-top:4px;">${escapeHTML(inst.teacherName)} (${escapeHTML(inst.teacherEmail)})</div>
+                </div>
+                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+                    <div class="sa-kpi-label">Created / Expiry</div>
+                    <div class="mono" style="font-weight:700; margin-top:4px;">${createdStr} → ${expiryStr}</div>
                 </div>
             </div>
 
-            <!-- Section Cards Grid -->
-            <div class="details-grid-layout" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem;">
-                
-                <!-- Card 1: Institute Information -->
-                <div class="details-section-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-                    <h3 style="margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">
-                        <span>🏫</span> Institute Information
-                    </h3>
-                    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Name</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700; text-align: right;">${escapeHTML(inst.name)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Institute Code</span>
-                            <code style="font-size: 0.8rem; color: #4338ca; font-weight: 700; background: #f5f3ff; padding: 2px 6px; border-radius: 4px; font-family: monospace;">${escapeHTML(inst.id)}</code>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Address / Location</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700; text-align: right;">${escapeHTML(inst.teacherPlace)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Type</span>
-                            <span style="font-size: 0.875rem; color: #475569; font-weight: 700;">${escapeHTML(inst.type)}</span>
-                        </div>
-                    </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:0.65rem; text-align:center;">
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800; color:var(--primary);" id="statStudents">…</div>
+                    <div class="sa-kpi-label">Students</div>
                 </div>
-
-                <!-- Card 2: Administrator Details -->
-                <div class="details-section-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-                    <h3 style="margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">
-                        <span>👤</span> Administrator
-                    </h3>
-                    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Admin Name</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700; text-align: right;">${escapeHTML(inst.teacherName)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Email</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700; text-align: right;"><a href="mailto:${escapeHTML(inst.teacherEmail)}" style="color: #6366f1;">${escapeHTML(inst.teacherEmail)}</a></span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Phone Number</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700; text-align: right;">${escapeHTML(inst.teacherPhone)}</span>
-                        </div>
-                    </div>
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statPrograms">…</div>
+                    <div class="sa-kpi-label">Programs</div>
                 </div>
-
-                <!-- Card 3: Subscription & Plan -->
-                <div class="details-section-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-                    <h3 style="margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">
-                        <span>📅</span> Subscription
-                    </h3>
-                    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Registration Date</span>
-                            <span style="font-size: 0.875rem; color: #1e293b; font-weight: 700;">${createdStr}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Expiry Date</span>
-                            <span style="font-size: 0.875rem; color: #e11d48; font-weight: 700;">${expiryStr}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #f1f5f9; padding-bottom: 0.5rem; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Status</span>
-                            <span class="badge ${badgeClass}" style="font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px;">${statusLabel}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Plan Type</span>
-                            <span style="font-size: 0.875rem; color: #4f46e5; font-weight: 700;">${inst.expiryDate ? 'Annual Plan' : 'Trial Plan'}</span>
-                        </div>
-                    </div>
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statTeams">…</div>
+                    <div class="sa-kpi-label">Teams</div>
                 </div>
-
-                <!-- Card 4: Statistics (Responsive counts) -->
-                <div class="details-section-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-                    <h3 style="margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">
-                        <span>📊</span> Statistics
-                    </h3>
-                    <div id="modalStatsGrid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; text-align: center; height: 100%; align-content: center;">
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #4f46e5; line-height: 1.1;" id="statStudents">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Students</div>
-                        </div>
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #0891b2; line-height: 1.1;" id="statPrograms">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Programs</div>
-                        </div>
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #059669; line-height: 1.1;" id="statJudges">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Judges</div>
-                        </div>
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #d97706; line-height: 1.1;" id="statTeams">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Teams</div>
-                        </div>
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #7c3aed; line-height: 1.1;" id="statCategories">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Categories</div>
-                        </div>
-                        <div style="background: #f8fafc; padding: 0.6rem; border-radius: 10px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; justify-content: center; min-height: 52px;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #e11d48; line-height: 1.1;" id="statResults">⏳</div>
-                            <div style="font-size: 0.55rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.02em;">Results</div>
-                        </div>
-                    </div>
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statCategories">…</div>
+                    <div class="sa-kpi-label">Categories</div>
                 </div>
-
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statJudges">…</div>
+                    <div class="sa-kpi-label">Judges</div>
+                </div>
+                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono" style="font-size:1.2rem; font-weight:800; color:var(--primary);" id="statResults">…</div>
+                    <div class="sa-kpi-label">Published</div>
+                </div>
             </div>
         </div>
     `;
@@ -826,7 +738,14 @@ async function openViewInstituteModal(instId) {
                     closest: () => null,
                     getAttribute: (attr) => {
                         if (attr === 'data-id') return inst.id;
-                        if (attr === 'data-all') return JSON.stringify({ name: inst.name, type: inst.type, expiryDate: expiryRawStr });
+                        if (attr === 'data-all') {
+                            return JSON.stringify({
+                                name: inst.name,
+                                type: inst.type,
+                                publicSlug: inst.publicSlug,
+                                expiryDate: expiryRawStr
+                            });
+                        }
                         return null;
                     }
                 }
@@ -836,68 +755,44 @@ async function openViewInstituteModal(instId) {
 
     viewModal.classList.remove('hidden');
 
-    // Fetch counts from dashboard metadata
     try {
-        const metaRef = doc(db, "institutes", instId, "metadata", "dashboard");
+        const metaRef = doc(db, 'institutes', instId, 'metadata', 'dashboard');
         let metaSnap = await getDoc(metaRef);
-        
         if (!metaSnap.exists()) {
-            // Self-heal/compute metadata on the fly if it hasn't been created yet
             await updateDashboardMetadata(instId);
             metaSnap = await getDoc(metaRef);
         }
-
-        if (metaSnap.exists()) {
-            const meta = metaSnap.data();
-            document.getElementById('statStudents').textContent = meta.studentsCount ?? 0;
-            document.getElementById('statPrograms').textContent = meta.programsCount ?? 0;
-            document.getElementById('statJudges').textContent = meta.judgesCount ?? 0;
-            document.getElementById('statTeams').textContent = meta.teamsCount ?? 0;
-            document.getElementById('statCategories').textContent = meta.categoriesCount ?? 0;
-            document.getElementById('statResults').textContent = meta.publishedResultsCount ?? 0;
-        } else {
-            // Set fallback zero values if still unable to fetch
-            document.getElementById('statStudents').textContent = '0';
-            document.getElementById('statPrograms').textContent = '0';
-            document.getElementById('statJudges').textContent = '0';
-            document.getElementById('statTeams').textContent = '0';
-            document.getElementById('statCategories').textContent = '0';
-            document.getElementById('statResults').textContent = '0';
-        }
+        const meta = metaSnap.exists() ? metaSnap.data() : {};
+        document.getElementById('statStudents').textContent = meta.studentsCount ?? 0;
+        document.getElementById('statPrograms').textContent = meta.programsCount ?? 0;
+        document.getElementById('statJudges').textContent = meta.judgesCount ?? 0;
+        document.getElementById('statTeams').textContent = meta.teamsCount ?? 0;
+        document.getElementById('statCategories').textContent = meta.categoriesCount ?? 0;
+        document.getElementById('statResults').textContent = meta.publishedResultsCount ?? 0;
     } catch (err) {
-        console.error("Error fetching stats metadata:", err);
-        // Set fallback error indicator
-        document.getElementById('statStudents').textContent = '?';
-        document.getElementById('statPrograms').textContent = '?';
-        document.getElementById('statJudges').textContent = '?';
-        document.getElementById('statTeams').textContent = '?';
-        document.getElementById('statCategories').textContent = '?';
-        document.getElementById('statResults').textContent = '?';
+        console.error('Error loading festival metadata:', err);
     }
 }
 
 async function toggleStatus(e) {
     const btn = e.target.closest('.toggle-status-btn');
     if (!btn || btn.disabled) return;
-
     const instId = btn.getAttribute('data-id');
     const currentStatus = btn.getAttribute('data-status') || 'active';
     const newStatus = currentStatus === 'active' ? 'deactivated' : 'active';
+    const inst = allInstitutes.find(i => i.id === instId);
 
-    // Disable button to prevent double-click race conditions
     btn.disabled = true;
-    const originalText = btn.innerHTML;
-    btn.innerHTML = '⏳ Updating...';
-
     try {
-        await updateDoc(doc(db, "institutes", instId), { status: newStatus });
-        showToast(`✅ Institute successfully ${newStatus === 'active' ? 'activated' : 'deactivated'}!`);
+        await updateDoc(doc(db, 'institutes', instId), { status: newStatus });
+        if (inst) {
+            await syncPublicFestEntry(instId, { ...(inst.raw || {}), name: inst.name, publicSlug: inst.publicSlug, status: newStatus });
+        }
+        showToast(`Festival ${newStatus === 'active' ? 'activated' : 'deactivated'}.`);
     } catch (err) {
-        console.error("Status toggle error:", err);
+        console.error('Status toggle error:', err);
         showToast(`Failed to update status: ${err.message}`, 'error');
-        // Restore button state on error
         btn.disabled = false;
-        btn.innerHTML = originalText;
     }
 }
 
@@ -905,119 +800,137 @@ function loginAsAdmin(instId, instName) {
     sessionStorage.setItem('impersonatedInstituteId', instId);
     sessionStorage.setItem('impersonatedInstituteName', instName);
     sessionStorage.setItem('superAdminImpersonating', 'true');
-    showToast(`🔑 Switching to ${instName}...`);
+    showToast(`Opening ${instName}...`);
     setTimeout(() => {
-        window.location.href = './admin-dashboard.html';
-    }, 800);
+        window.location.href = '/pages/admin-dashboard.html';
+    }, 350);
 }
 
 // ─────────────────────────────────────────────
-// Edit & Delete Institute
+// Edit & Delete Festival
 // ─────────────────────────────────────────────
 const editModal = document.getElementById('editModal');
 const hideEditModal = () => editModal.classList.add('hidden');
-document.getElementById('closeEditModalBtn').addEventListener('click', hideEditModal);
-document.getElementById('cancelEditModalBtn').addEventListener('click', hideEditModal);
+document.getElementById('closeEditModalBtn')?.addEventListener('click', hideEditModal);
+document.getElementById('cancelEditModalBtn')?.addEventListener('click', hideEditModal);
 
 function openEditInstituteModal(e) {
     const btn = (e.target.closest && e.target.closest('.edit-inst-btn')) || e.target;
     const instId = btn.getAttribute('data-id');
-    const data = JSON.parse(btn.getAttribute('data-all'));
+    const data = safeJsonParse(btn.getAttribute('data-all'), null);
+    if (!instId || !data) {
+        showToast('Could not read festival details. Please refresh.', 'error');
+        return;
+    }
 
     document.getElementById('editInstId').value = instId;
-    document.getElementById('editName').value = data.name;
-    document.getElementById('editType').value = data.type;
+    document.getElementById('editOldSlug').value = data.publicSlug || slugifyFestName(instId, 'fest');
+    document.getElementById('editName').value = data.name || '';
+    document.getElementById('editPublicSlug').value = data.publicSlug || slugifyFestName(data.name, 'fest');
+    document.getElementById('editType').value = data.type || 'Madrasa';
     document.getElementById('editExpiryDate').value = data.expiryDate || '';
 
     document.getElementById('editModalAlert').classList.add('hidden');
     editModal.classList.remove('hidden');
 }
 
-document.getElementById('updateInstituteBtn').addEventListener('click', async () => {
+document.getElementById('updateInstituteBtn')?.addEventListener('click', async () => {
     const instId = document.getElementById('editInstId').value;
+    const oldSlug = document.getElementById('editOldSlug').value;
     const name = document.getElementById('editName').value.trim();
+    const publicSlug = slugifyFestName(document.getElementById('editPublicSlug').value.trim() || name, '');
     const type = document.getElementById('editType').value.trim();
     const expiryRaw = document.getElementById('editExpiryDate').value;
 
-    if (!name || !type) {
-        document.getElementById('editModalAlert').textContent = 'Please fill in required fields.';
-        document.getElementById('editModalAlert').className = 'alert alert-error';
-        document.getElementById('editModalAlert').classList.remove('hidden');
+    const alertBox = document.getElementById('editModalAlert');
+    if (!name || !type || !publicSlug) {
+        alertBox.textContent = 'Please fill in all required fields including URL slug.';
+        alertBox.className = 'alert alert-error';
+        alertBox.classList.remove('hidden');
         return;
     }
 
-    let expiryDate = null;
-    if (expiryRaw) {
-        expiryDate = new Date(expiryRaw);
-    }
-
+    const expiryDate = expiryRaw ? new Date(expiryRaw) : null;
     const btn = document.getElementById('updateInstituteBtn');
     btn.disabled = true;
-    btn.querySelector('.btn-text').classList.add('hidden');
-    btn.querySelector('.btn-spinner').classList.remove('hidden');
+    btn.querySelector('.btn-text')?.classList.add('hidden');
+    btn.querySelector('.btn-spinner')?.classList.remove('hidden');
 
     try {
-        await updateDoc(doc(db, "institutes", instId), {
-            name: name,
+        const instObj = allInstitutes.find(i => i.id === instId);
+        const updates = {
+            name,
             instituteName: name,
-            type: type,
+            type,
             instituteType: type,
-            expiryDate: expiryDate
-        });
-        showToast("Institute updated successfully!");
+            publicSlug,
+            expiryDate
+        };
+        await updateDoc(doc(db, 'institutes', instId), updates);
+        if (oldSlug && oldSlug !== publicSlug) {
+            await deleteDoc(doc(db, 'publicFests', oldSlug)).catch(() => { });
+        }
+        await syncPublicFestEntry(instId, { ...(instObj?.raw || {}), ...updates });
+        showToast('Festival updated successfully!');
         hideEditModal();
     } catch (err) {
-        showToast(`Failed to update institute: ${err.message}`, 'error');
+        showToast(`Failed to update festival: ${err.message}`, 'error');
     } finally {
         btn.disabled = false;
-        btn.querySelector('.btn-text').classList.remove('hidden');
-        btn.querySelector('.btn-spinner').classList.add('hidden');
+        btn.querySelector('.btn-text')?.classList.remove('hidden');
+        btn.querySelector('.btn-spinner')?.classList.add('hidden');
     }
 });
 
 async function deleteInstitute(e) {
     const btn = (e.target.closest && e.target.closest('.delete-inst-btn')) || e.target;
     const instId = btn.getAttribute('data-id');
-    const confirmed = await window.customConfirm("Are you sure you want to delete this institute? This action cannot be undone.");
+    const instObj = allInstitutes.find(i => i.id === instId);
+    const confirmed = await window.customConfirm('Are you sure you want to delete this festival? This action cannot be undone.');
     if (!confirmed) return;
 
     try {
-        await deleteDoc(doc(db, "institutes", instId));
-        showToast("Institute deleted successfully.");
+        await deleteDoc(doc(db, 'institutes', instId));
+        if (instObj?.publicSlug) {
+            await deleteDoc(doc(db, 'publicFests', instObj.publicSlug)).catch(() => { });
+        }
+        showToast('Festival deleted successfully.');
     } catch (err) {
-        showToast(`Failed to delete institute: ${err.message}`, 'error');
+        showToast(`Failed to delete festival: ${err.message}`, 'error');
     }
 }
 
 // ─────────────────────────────────────────────
-// Load & Display Pending Registrations
+// Pending Google Access Requests
 // ─────────────────────────────────────────────
 function loadPendingAdmins() {
     const grid = document.getElementById('pendingGrid');
     const loader = document.getElementById('pendingLoader');
     const badge = document.getElementById('pendingBadge');
-    loader.classList.remove('hidden');
+    if (loader) loader.classList.remove('hidden');
 
-    const q = query(collection(db, "teachers"), where("status", "==", "pending"));
+    const q = query(collection(db, 'teachers'), where('status', '==', 'pending'));
 
     onSnapshot(q, (snapshot) => {
+        if (!grid) return;
         grid.innerHTML = '';
-        loader.classList.add('hidden');
+        if (loader) loader.classList.add('hidden');
 
         const count = snapshot.size;
-        if (count > 0) {
+        const kpiPending = document.getElementById('kpiPendingCount');
+        if (kpiPending) kpiPending.textContent = count;
+
+        if (badge) {
             badge.textContent = count;
-            badge.classList.remove('hidden');
-        } else {
-            badge.classList.add('hidden');
+            badge.classList.toggle('hidden', count === 0);
         }
 
         if (snapshot.empty) {
             grid.innerHTML = `
-                <div class="empty-state" style="margin-top:2rem;">
+                <div class="empty-state" style="margin-top:1.5rem;">
                     <div class="empty-state-icon">✅</div>
-                    <h3>All Clear!</h3>
-                    <p>No pending registrations at this time.</p>
+                    <h3>All Clear</h3>
+                    <p>No pending Google access requests at this time.</p>
                 </div>
             `;
             return;
@@ -1029,29 +942,28 @@ function loadPendingAdmins() {
             const uid = docSnap.id;
             const createdAt = data.createdAt?.toDate?.() || new Date();
             const dateStr = createdAt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+            const avatarContent = data.photoURL
+                ? `<img src="${escapeHTML(data.photoURL)}" alt="">`
+                : escapeHTML((data.fullName || data.email || 'U')[0].toUpperCase());
 
             tableRows += `
                 <tr>
                     <td>
                         <div class="table-teacher-name">
-                            <div class="table-avatar">${escapeHTML(data.fullName ? data.fullName[0].toUpperCase() : 'T')}</div>
-                            <span>${escapeHTML(data.fullName || '—')}</span>
+                            <div class="table-avatar">${avatarContent}</div>
+                            <span>${escapeHTML(data.fullName || 'Google User')}</span>
                         </div>
                     </td>
-                    <td><a href="mailto:${escapeHTML(data.email)}" style="color: var(--primary-color); font-weight: 600;">${escapeHTML(data.email)}</a></td>
-                    <td>${escapeHTML(data.phone || '—')}</td>
-                    <td>${escapeHTML(data.place || '—')}</td>
-                    <td>${dateStr}</td>
-                    <td>
-                        <span class="badge" style="background:#fef3c7; color:#d97706; border:1px solid #fde68a; font-size:0.7rem;">Pending</span>
-                    </td>
+                    <td><a href="mailto:${escapeHTML(data.email)}" style="color: var(--primary); font-weight: 600;">${escapeHTML(data.email)}</a></td>
+                    <td class="mono">${dateStr}</td>
+                    <td><span class="badge badge-pending">Pending</span></td>
                     <td style="text-align: right;">
-                        <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-                            <button class="btn btn-primary btn-sm approve-btn" data-uid="${uid}" data-email="${escapeHTML(data.email)}" style="min-height: 36px; padding: 0.25rem 0.75rem;">
-                                ✅ Approve
+                        <div style="display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap:wrap;">
+                            <button class="btn btn-primary btn-sm approve-btn" data-uid="${escapeHTML(uid)}" data-email="${escapeHTML(data.email)}" data-name="${escapeHTML(data.fullName || '')}">
+                                Approve &amp; Assign
                             </button>
-                            <button class="btn btn-danger btn-sm reject-btn" data-uid="${uid}" style="min-height: 36px; padding: 0.25rem 0.75rem;">
-                                ❌ Reject
+                            <button class="btn btn-danger btn-sm reject-btn" data-uid="${escapeHTML(uid)}">
+                                Reject
                             </button>
                         </div>
                     </td>
@@ -1064,189 +976,382 @@ function loadPendingAdmins() {
                 <table class="premium-table">
                     <thead>
                         <tr>
-                            <th>Teacher Name</th>
-                            <th>Email Address</th>
-                            <th>Phone Number</th>
-                            <th>Place / Location</th>
-                            <th>Registration Date</th>
+                            <th>Google User</th>
+                            <th>Email</th>
+                            <th>Requested Date</th>
                             <th>Status</th>
                             <th style="text-align: right;">Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        ${tableRows}
-                    </tbody>
+                    <tbody>${tableRows}</tbody>
                 </table>
             </div>
         `;
 
-        document.querySelectorAll('.approve-btn').forEach(btn => {
-            btn.addEventListener('click', openApproveModal);
-        });
-        document.querySelectorAll('.reject-btn').forEach(btn => {
-            btn.addEventListener('click', rejectAdmin);
-        });
-
+        document.querySelectorAll('.approve-btn').forEach(btn => btn.addEventListener('click', openApproveModal));
+        document.querySelectorAll('.reject-btn').forEach(btn => btn.addEventListener('click', rejectAdmin));
     }, (error) => {
-        console.error("Error loading pending admins:", error);
-        loader.classList.add('hidden');
-        showToast("Failed to load pending registrations.", "error");
+        console.error('Error loading pending requests:', error);
+        if (loader) loader.classList.add('hidden');
+        showToast('Failed to load pending requests.', 'error');
     });
 }
 
 // ─────────────────────────────────────────────
-// Approve Modal Dynamic Expiry Calculation
+// Approve Modal (Existing Fest OR New Fest, Teacher or Admin)
 // ─────────────────────────────────────────────
+const approveModal = document.getElementById('approveModal');
+const approveInstNameInput = document.getElementById('approveInstName');
+const approveInstSlugInput = document.getElementById('approveInstSlug');
+
+if (approveInstNameInput && approveInstSlugInput) {
+    approveInstNameInput.addEventListener('input', () => {
+        if (!approveInstSlugInput.dataset.manual) {
+            approveInstSlugInput.value = slugifyFestName(approveInstNameInput.value, '');
+        }
+    });
+    approveInstSlugInput.addEventListener('input', () => {
+        approveInstSlugInput.dataset.manual = approveInstSlugInput.value.trim() ? '1' : '';
+    });
+}
+
+function syncApproveModeBoxes() {
+    const mode = document.querySelector('input[name="approveMode"]:checked')?.value || 'existing';
+    document.getElementById('approveExistingBox')?.classList.toggle('hidden', mode !== 'existing');
+    document.getElementById('approveNewBox')?.classList.toggle('hidden', mode !== 'new');
+}
+
+document.querySelectorAll('input[name="approveMode"]').forEach(radio => {
+    radio.addEventListener('change', syncApproveModeBoxes);
+});
+
 function updateExpiryPreview() {
     const durationSelect = document.getElementById('approvePlanDuration');
     const previewEl = document.getElementById('approveExpiryPreview');
     if (!durationSelect || !previewEl) return;
-
-    const days = parseInt(durationSelect.value) || 30;
+    const days = parseInt(durationSelect.value, 10) || 365;
     const expiry = new Date();
     expiry.setDate(expiry.getDate() + days);
-
-    const formattedDate = expiry.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    });
-
-    previewEl.textContent = `📅 Expires on: ${formattedDate}`;
+    previewEl.textContent = `Expires on: ${expiry.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`;
 }
+document.getElementById('approvePlanDuration')?.addEventListener('change', updateExpiryPreview);
 
-const durationDropdown = document.getElementById('approvePlanDuration');
-if (durationDropdown) {
-    durationDropdown.addEventListener('change', updateExpiryPreview);
+function populateExistingFestSelect() {
+    const sel = document.getElementById('approveExistingInstId');
+    if (!sel) return;
+    sel.innerHTML = '';
+    if (allInstitutes.length === 0) {
+        sel.innerHTML = '<option value="">No festivals available — switch to Create New Fest</option>';
+        return;
+    }
+    allInstitutes
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach(inst => {
+            const opt = document.createElement('option');
+            opt.value = inst.id;
+            opt.textContent = `${inst.name} (/${inst.publicSlug})`;
+            sel.appendChild(opt);
+        });
 }
-
-// ─────────────────────────────────────────────
-// Approve Modal
-// ─────────────────────────────────────────────
-const approveModal = document.getElementById('approveModal');
 
 function openApproveModal(e) {
-    const uid = e.target.getAttribute('data-uid');
-    const email = e.target.getAttribute('data-email');
+    const trigger = e.target.closest('.approve-btn') || e.target;
+    const uid = trigger.getAttribute('data-uid');
+    const email = trigger.getAttribute('data-email');
+    const name = trigger.getAttribute('data-name') || 'Google User';
 
     document.getElementById('approveUid').value = uid;
+    document.getElementById('approveName').textContent = name;
     document.getElementById('approveEmail').textContent = email;
+    document.getElementById('approveRole').value = 'teacher';
 
-    // Reset inputs
-    const nameInput = document.getElementById('approveInstName');
-    const typeSelect = document.getElementById('approveInstType');
-    const durationSelect = document.getElementById('approvePlanDuration');
+    populateExistingFestSelect();
+    const defaultMode = allInstitutes.length > 0 ? 'existing' : 'new';
+    const modeRadio = document.querySelector(`input[name="approveMode"][value="${defaultMode}"]`);
+    if (modeRadio) modeRadio.checked = true;
+    syncApproveModeBoxes();
 
-    if (nameInput) nameInput.value = '';
-    if (typeSelect) typeSelect.value = '';
-    if (durationSelect) durationSelect.value = '365';
-
+    if (approveInstNameInput) approveInstNameInput.value = '';
+    if (approveInstSlugInput) {
+        approveInstSlugInput.value = '';
+        approveInstSlugInput.dataset.manual = '';
+    }
+    document.getElementById('approveInstType').value = 'Madrasa';
+    document.getElementById('approvePlanDuration').value = '365';
     updateExpiryPreview();
+
     approveModal.classList.remove('hidden');
 }
 
-document.getElementById('closeApproveModalBtn').addEventListener('click', () => approveModal.classList.add('hidden'));
-document.getElementById('cancelApproveBtn').addEventListener('click', () => approveModal.classList.add('hidden'));
+document.getElementById('closeApproveModalBtn')?.addEventListener('click', () => approveModal.classList.add('hidden'));
+document.getElementById('cancelApproveBtn')?.addEventListener('click', () => approveModal.classList.add('hidden'));
 
-document.getElementById('confirmApproveBtn').addEventListener('click', async () => {
+document.getElementById('confirmApproveBtn')?.addEventListener('click', async () => {
     const uid = document.getElementById('approveUid').value;
-    const email = document.getElementById('approveEmail').textContent;
-    const instituteName = document.getElementById('approveInstName').value.trim();
-    const instituteType = document.getElementById('approveInstType').value;
-    const durationDays = parseInt(document.getElementById('approvePlanDuration').value) || 365;
-
-    if (!instituteName) {
-        showToast("Please enter an Institute Name.", "error");
-        return;
-    }
-
-    if (!instituteType) {
-        showToast("Please select an Institute Type.", "error");
-        return;
-    }
+    const email = document.getElementById('approveEmail').textContent.trim();
+    const displayName = document.getElementById('approveName').textContent.trim();
+    const assignedRole = document.getElementById('approveRole').value === 'admin' ? 'admin' : 'teacher';
+    const mode = document.querySelector('input[name="approveMode"]:checked')?.value || 'existing';
 
     const btn = document.getElementById('confirmApproveBtn');
     const btnText = btn.querySelector('.btn-text');
     const spinner = btn.querySelector('.btn-spinner');
 
     btn.disabled = true;
-    if (btnText) btnText.classList.add('hidden');
-    if (spinner) spinner.classList.remove('hidden');
+    btnText?.classList.add('hidden');
+    spinner?.classList.remove('hidden');
 
     try {
-        // 1. Fetch teacher registration details
-        const teacherRef = doc(db, "teachers", uid);
+        const teacherRef = doc(db, 'teachers', uid);
         const teacherSnap = await getDoc(teacherRef);
-        if (!teacherSnap.exists()) {
-            throw new Error("Teacher registration record not found in FireStore.");
+        const teacherData = teacherSnap.exists() ? teacherSnap.data() : {};
+
+        let instituteId = '';
+        let instituteName = '';
+
+        if (mode === 'existing') {
+            instituteId = document.getElementById('approveExistingInstId').value;
+            if (!instituteId) {
+                throw new Error('Please select an existing festival or switch to Create New Fest.');
+            }
+            const instObj = allInstitutes.find(i => i.id === instituteId);
+            instituteName = instObj ? instObj.name : instituteId;
+        } else {
+            instituteName = approveInstNameInput.value.trim();
+            const publicSlug = slugifyFestName(approveInstSlugInput.value.trim() || instituteName, '');
+            const instituteType = document.getElementById('approveInstType').value || 'Festival';
+            const durationDays = parseInt(document.getElementById('approvePlanDuration').value, 10) || 365;
+
+            if (!instituteName || !publicSlug) {
+                throw new Error('Please enter a Festival Name and URL Slug.');
+            }
+            const expiryDate = new Date();
+            expiryDate.setDate(expiryDate.getDate() + durationDays);
+
+            const instPayload = {
+                name: instituteName,
+                instituteName,
+                type: instituteType,
+                instituteType,
+                publicSlug,
+                teacherName: teacherData.fullName || displayName || '—',
+                teacherEmail: teacherData.email || email,
+                teacherPhone: teacherData.phone || '—',
+                teacherPlace: teacherData.place || '—',
+                createdAt: teacherData.createdAt || serverTimestamp(),
+                approvedAt: serverTimestamp(),
+                expiryDate,
+                status: 'active'
+            };
+            const instRef = await addDoc(collection(db, 'institutes'), instPayload);
+            instituteId = instRef.id;
+            await syncPublicFestEntry(instituteId, instPayload);
         }
-        const teacherData = teacherSnap.data();
 
-        // 2. Generate Expiry Date
-        const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + durationDays);
+        await setDoc(doc(db, 'users', uid), {
+            uid,
+            email: teacherData.email || email,
+            displayName: teacherData.fullName || displayName,
+            photoURL: teacherData.photoURL || '',
+            role: assignedRole,
+            instituteId,
+            instituteName,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        }, { merge: true });
 
-        // 3. Create institute
-        const instRef = await addDoc(collection(db, "institutes"), {
-            instituteName: instituteName,
-            instituteType: instituteType,
-            teacherName: teacherData.fullName || '—',
-            teacherEmail: teacherData.email || email,
-            teacherPhone: teacherData.phone || '—',
-            teacherPlace: teacherData.place || '—',
-            createdAt: teacherData.createdAt || serverTimestamp(),
-            approvedAt: serverTimestamp(),
-            expiryDate: expiryDate,
-            status: "active"
-        });
-        const instituteId = instRef.id;
-
-        // 4. Create active user profile in users
-        await setDoc(doc(db, "users", uid), {
-            email: email,
-            role: "admin",
-            instituteId: instituteId,
-            createdAt: serverTimestamp()
-        });
-
-        // 5. Update pending teachers status (remove pending state)
-        await updateDoc(teacherRef, {
-            status: "approved",
-            approvedAt: serverTimestamp(),
-            instituteId: instituteId,
-            instituteName: instituteName
-        });
+        if (teacherSnap.exists()) {
+            await updateDoc(teacherRef, {
+                status: 'approved',
+                role: assignedRole,
+                approvedAt: serverTimestamp(),
+                instituteId,
+                instituteName
+            });
+        }
 
         approveModal.classList.add('hidden');
-        showToast("✅ Institute created and teacher approved successfully!");
+        showToast(`Approved ${displayName} as ${assignedRole.toUpperCase()} for ${instituteName}.`);
     } catch (error) {
-        console.error("Approval Error:", error);
-        showToast("Failed to approve and create: " + error.message, "error");
+        console.error('Approval Error:', error);
+        showToast(error.message || 'Failed to approve user.', 'error');
     } finally {
         btn.disabled = false;
-        if (btnText) btnText.classList.remove('hidden');
-        if (spinner) spinner.classList.add('hidden');
+        btnText?.classList.remove('hidden');
+        spinner?.classList.add('hidden');
     }
 });
 
 async function rejectAdmin(e) {
-    const uid = e.target.getAttribute('data-uid');
-    const confirmed = await window.customConfirm("Are you sure you want to reject this registration? The user will NOT be able to access the system.");
+    const trigger = e.target.closest('.reject-btn') || e.target;
+    const uid = trigger.getAttribute('data-uid');
+    const confirmed = await window.customConfirm('Reject this Google access request?');
     if (!confirmed) return;
 
     try {
-        await updateDoc(doc(db, "teachers", uid), {
-            status: "rejected",
+        await updateDoc(doc(db, 'teachers', uid), {
+            status: 'rejected',
             rejectedAt: serverTimestamp()
         });
-        showToast("Registration rejected.", "error");
+        showToast('Request rejected.');
     } catch (error) {
-        showToast("Failed to reject: " + error.message, "error");
+        showToast('Failed to reject: ' + error.message, 'error');
     }
 }
 
 // ─────────────────────────────────────────────
-// Responsive Mobile Drawer Navigation
+// Users & Roles Management (Promote / Assign / Revoke)
+// ─────────────────────────────────────────────
+let usersSearch = '';
+let usersRoleFilterVal = 'all';
+
+document.getElementById('usersSearchInput')?.addEventListener('input', (e) => {
+    usersSearch = e.target.value.trim().toLowerCase();
+    renderUsersTable();
+});
+document.getElementById('usersRoleFilter')?.addEventListener('change', (e) => {
+    usersRoleFilterVal = e.target.value;
+    renderUsersTable();
+});
+
+function loadUsers() {
+    onSnapshot(collection(db, 'users'), (snapshot) => {
+        allUsers = [];
+        snapshot.forEach(docSnap => {
+            allUsers.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        refreshKpis();
+        renderUsersTable();
+    }, (error) => {
+        console.error('Error loading users:', error);
+    });
+}
+
+function renderUsersTable() {
+    const tbody = document.getElementById('usersTableBody');
+    const countInfo = document.getElementById('usersCountInfo');
+    if (!tbody) return;
+
+    const instMap = new Map(allInstitutes.map(i => [i.id, i]));
+    const filtered = allUsers.filter(u => {
+        if (usersRoleFilterVal !== 'all' && u.role !== usersRoleFilterVal) return false;
+        if (usersSearch) {
+            const instName = instMap.get(u.instituteId)?.name || u.instituteName || '';
+            const hay = `${u.displayName || ''} ${u.email || ''} ${instName} ${u.role || ''}`.toLowerCase();
+            if (!hay.includes(usersSearch)) return false;
+        }
+        return true;
+    }).sort((a, b) => (a.email || '').localeCompare(b.email || ''));
+
+    if (countInfo) countInfo.textContent = `Showing ${filtered.length} of ${allUsers.length} authorized users`;
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted);">
+                    No authorized users match the current filter.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const currentUserEmail = auth.currentUser?.email?.toLowerCase() || '';
+
+    tbody.innerHTML = filtered.map(u => {
+        const isPrimarySuper = (u.email || '').toLowerCase() === PRIMARY_SUPER_ADMIN_EMAIL;
+        const canModifyPrimary = !isPrimarySuper || currentUserEmail === PRIMARY_SUPER_ADMIN_EMAIL;
+        const avatarHtml = u.photoURL
+            ? `<img src="${escapeHTML(u.photoURL)}" alt="">`
+            : escapeHTML((u.displayName || u.email || 'U')[0].toUpperCase());
+
+        const festOptions = [`<option value="">— Unassigned —</option>`]
+            .concat(
+                allInstitutes
+                    .slice()
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map(inst => `<option value="${escapeHTML(inst.id)}" ${u.instituteId === inst.id ? 'selected' : ''}>${escapeHTML(inst.name)} (/${escapeHTML(inst.publicSlug)})</option>`)
+            ).join('');
+
+        return `
+            <tr data-user-id="${escapeHTML(u.id)}">
+                <td>
+                    <div class="table-teacher-name">
+                        <div class="table-avatar">${avatarHtml}</div>
+                        <span>${escapeHTML(u.displayName || u.email?.split('@')[0] || 'User')}</span>
+                    </div>
+                </td>
+                <td class="mono" style="font-size:0.82rem;">${escapeHTML(u.email || '—')}</td>
+                <td>
+                    <select class="toolbar-select user-role-select" style="min-height:36px; padding:0.35rem 1.7rem 0.35rem 0.65rem;" ${!canModifyPrimary ? 'disabled' : ''}>
+                        <option value="teacher" ${u.role === 'teacher' ? 'selected' : ''}>Teacher (Fest Full Access)</option>
+                        <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin (Fest Manager)</option>
+                        <option value="super_admin" ${u.role === 'super_admin' ? 'selected' : ''}>Super Admin</option>
+                    </select>
+                </td>
+                <td>
+                    <select class="toolbar-select user-fest-select" style="min-height:36px; padding:0.35rem 1.7rem 0.35rem 0.65rem; max-width:240px;" ${!canModifyPrimary ? 'disabled' : ''}>
+                        ${festOptions}
+                    </select>
+                </td>
+                <td style="text-align:right; white-space:nowrap;">
+                    <div style="display:inline-flex; gap:0.45rem;">
+                        <button class="btn btn-primary btn-sm save-user-btn" data-uid="${escapeHTML(u.id)}" ${!canModifyPrimary ? 'disabled' : ''}>Save</button>
+                        <button class="btn btn-danger btn-sm revoke-user-btn" data-uid="${escapeHTML(u.id)}" ${isPrimarySuper ? 'disabled title="Primary Super Admin protected"' : ''}>Revoke</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    tbody.querySelectorAll('.save-user-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-uid');
+            const row = btn.closest('tr');
+            const newRole = row.querySelector('.user-role-select').value;
+            const newInstId = row.querySelector('.user-fest-select').value;
+            const instObj = allInstitutes.find(i => i.id === newInstId);
+
+            if ((newRole === 'teacher' || newRole === 'admin') && !newInstId) {
+                showToast('Please select a festival for this user.', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            try {
+                await updateDoc(doc(db, 'users', uid), {
+                    role: newRole,
+                    instituteId: newInstId || '',
+                    instituteName: instObj ? instObj.name : '',
+                    updatedAt: serverTimestamp()
+                });
+                showToast('User role and festival updated.');
+            } catch (err) {
+                showToast('Failed to update user: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
+
+    tbody.querySelectorAll('.revoke-user-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-uid');
+            const ok = await window.customConfirm('Revoke this user’s dashboard access? They will revert to unapproved state on next sign-in.');
+            if (!ok) return;
+            try {
+                await deleteDoc(doc(db, 'users', uid));
+                showToast('User access revoked.');
+            } catch (err) {
+                showToast('Failed to revoke access: ' + err.message, 'error');
+            }
+        });
+    });
+}
+
+// ─────────────────────────────────────────────
+// Mobile Sidebar Drawer Navigation
 // ─────────────────────────────────────────────
 const sidebar = document.querySelector('.sidebar');
 const sidebarOverlay = document.getElementById('sidebarOverlay');
@@ -1254,307 +1359,36 @@ const mobileMenuBtn = document.getElementById('mobileMenuBtn');
 const closeSidebarBtn = document.getElementById('closeSidebarBtn');
 
 function openSidebarDrawer() {
-    if (sidebar) sidebar.classList.add('open');
-    if (sidebarOverlay) sidebarOverlay.classList.add('active');
+    sidebar?.classList.add('open');
+    sidebarOverlay?.classList.add('active');
     document.body.style.overflow = 'hidden';
 }
 
 function closeSidebarDrawer() {
-    if (sidebar) sidebar.classList.remove('open');
-    if (sidebarOverlay) sidebarOverlay.classList.remove('active');
+    sidebar?.classList.remove('open');
+    sidebarOverlay?.classList.remove('active');
     document.body.style.overflow = '';
 }
 
-// Attach open and close triggers
-if (mobileMenuBtn) {
-    mobileMenuBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openSidebarDrawer();
-    });
-}
-
-if (closeSidebarBtn) {
-    closeSidebarBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeSidebarDrawer();
-    });
-}
-
-if (sidebarOverlay) {
-    sidebarOverlay.addEventListener('click', () => {
-        closeSidebarDrawer();
-    });
-}
-
-// Close drawer when clicking sidebar navigation links
-document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
-    item.addEventListener('click', () => {
-        closeSidebarDrawer();
-    });
+mobileMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSidebarDrawer();
 });
-
-// Close drawer on Escape key press
+closeSidebarBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeSidebarDrawer();
+});
+sidebarOverlay?.addEventListener('click', closeSidebarDrawer);
+document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
+    item.addEventListener('click', closeSidebarDrawer);
+});
 window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && sidebar && sidebar.classList.contains('open')) {
+    if (e.key === 'Escape' && sidebar?.classList.contains('open')) {
         closeSidebarDrawer();
     }
 });
-
-// Automatically restore body scrolling and close drawer if screen size expands past desktop breakpoint
 window.addEventListener('resize', () => {
     if (window.innerWidth > 1024) {
         closeSidebarDrawer();
     }
 });
-
-// ---------------------------------------------
-// Admin Reset Password Modal
-// ---------------------------------------------
-
-const resetPasswordModal = document.getElementById('resetPasswordModal');
-const resetPasswordForm = document.getElementById('resetPasswordForm');
-const rpAlert = document.getElementById('rpAlert');
-const rpNewPassword = document.getElementById('rpNewPassword');
-const rpConfirmPassword = document.getElementById('rpConfirmPassword');
-const rpSubmitBtn = document.getElementById('rpSubmitBtn');
-const rpStrengthBar = document.getElementById('rpStrengthBar');
-const rpStrengthText = document.getElementById('rpStrengthText');
-const rpMatchMessage = document.getElementById('rpMatchMessage');
-
-let currentResetTargetEmail = null;
-let currentResetInstId = null;
-let rpTrapListener = null;
-
-// Accessibility: Focus Trap
-function trapFocus(e) {
-    const focusableElements = resetPasswordModal.querySelectorAll('a[href], button, textarea, input[type="text"], input[type="password"], select');
-    const firstFocusableElement = focusableElements[0];
-    const lastFocusableElement = focusableElements[focusableElements.length - 1];
-
-    if (e.key === 'Tab') {
-        if (e.shiftKey) {
-            if (document.activeElement === firstFocusableElement) {
-                lastFocusableElement.focus();
-                e.preventDefault();
-            }
-        } else {
-            if (document.activeElement === lastFocusableElement) {
-                firstFocusableElement.focus();
-                e.preventDefault();
-            }
-        }
-    }
-}
-
-window.openResetPasswordModal = async function(btn) {
-    const instId = btn.getAttribute('data-id');
-    const teacherName = btn.getAttribute('data-teacher');
-    const instName = btn.getAttribute('data-inst');
-    const teacherEmail = btn.getAttribute('data-email');
-    
-    if (!instId || !teacherEmail) {
-        showToast('Missing institute ID or email.', 'error');
-        return;
-    }
-
-    currentResetTargetEmail = teacherEmail;
-    currentResetInstId = instId;
-
-    document.getElementById('rpTeacherNameDisplay').textContent = teacherName;
-    document.getElementById('rpInstituteNameDisplay').textContent = instName;
-    document.getElementById('rpTeacherEmailDisplay').textContent = teacherEmail;
-    document.getElementById('rpRoleDisplay').textContent = 'Admin / Teacher';
-    
-    rpNewPassword.value = '';
-    rpConfirmPassword.value = '';
-    
-    // Reset validations
-    rpSubmitBtn.disabled = true;
-    rpSubmitBtn.style.opacity = '0.5';
-    rpSubmitBtn.style.cursor = 'not-allowed';
-    rpStrengthBar.style.width = '0%';
-    rpStrengthText.textContent = 'Weak';
-    rpMatchMessage.textContent = '';
-    
-    rpAlert.classList.add('hidden');
-    resetPasswordModal.classList.remove('hidden');
-
-    // Focus on first input
-    setTimeout(() => {
-        rpNewPassword.focus();
-    }, 100);
-
-    // Trap focus
-    rpTrapListener = (e) => {
-        if (e.key === 'Escape') {
-            window.hideResetModal();
-        } else {
-            trapFocus(e);
-        }
-    };
-    document.addEventListener('keydown', rpTrapListener);
-};
-
-window.hideResetModal = function() {
-    if (resetPasswordModal) {
-        resetPasswordModal.classList.add('hidden');
-        rpAlert.classList.add('hidden');
-        currentResetTargetEmail = null;
-        
-        // Remove password from memory
-        rpNewPassword.value = '';
-        rpConfirmPassword.value = '';
-        
-        if (rpTrapListener) {
-            document.removeEventListener('keydown', rpTrapListener);
-            rpTrapListener = null;
-        }
-    }
-};
-
-if (document.getElementById('closeResetModalBtn')) {
-    document.getElementById('closeResetModalBtn').addEventListener('click', window.hideResetModal);
-}
-if (document.getElementById('cancelResetModalBtn')) {
-    document.getElementById('cancelResetModalBtn').addEventListener('click', window.hideResetModal);
-}
-
-// Show / Hide Password Toggles
-document.getElementById('rpToggleNewPwd')?.addEventListener('click', function() {
-    const type = rpNewPassword.getAttribute('type') === 'password' ? 'text' : 'password';
-    rpNewPassword.setAttribute('type', type);
-    this.textContent = type === 'password' ? '👁️' : '🙈';
-});
-document.getElementById('rpToggleConfirmPwd')?.addEventListener('click', function() {
-    const type = rpConfirmPassword.getAttribute('type') === 'password' ? 'text' : 'password';
-    rpConfirmPassword.setAttribute('type', type);
-    this.textContent = type === 'password' ? '👁️' : '🙈';
-});
-
-// Live Validation
-function validatePasswords() {
-    const val = rpNewPassword.value;
-    const confirmVal = rpConfirmPassword.value;
-    
-    let strength = 0;
-    if (val.length >= 6) strength += 25;
-    if (val.match(/[A-Z]/)) strength += 25;
-    if (val.match(/[0-9]/)) strength += 25;
-    if (val.match(/[^A-Za-z0-9]/)) strength += 25;
-    
-    if (val.length === 0) strength = 0;
-    
-    rpStrengthBar.style.width = `${strength}%`;
-    if (strength <= 25) {
-        rpStrengthBar.style.background = '#ef4444';
-        rpStrengthText.textContent = 'Weak';
-    } else if (strength <= 50) {
-        rpStrengthBar.style.background = '#eab308';
-        rpStrengthText.textContent = 'Fair';
-    } else if (strength <= 75) {
-        rpStrengthBar.style.background = '#3b82f6';
-        rpStrengthText.textContent = 'Good';
-    } else {
-        rpStrengthBar.style.background = '#22c55e';
-        rpStrengthText.textContent = 'Strong';
-    }
-    
-    let isValid = true;
-    
-    if (val.length > 0 && val.length < 6) {
-        isValid = false;
-    }
-    
-    if (confirmVal.length > 0) {
-        if (val !== confirmVal) {
-            rpMatchMessage.textContent = 'Passwords do not match.';
-            isValid = false;
-        } else {
-            rpMatchMessage.textContent = 'Passwords match.';
-            rpMatchMessage.style.color = '#22c55e';
-        }
-    } else {
-        rpMatchMessage.textContent = '';
-        isValid = false;
-    }
-    
-    if (val.length === 0 || confirmVal.length === 0) {
-        isValid = false;
-    }
-    
-    if (isValid && val === confirmVal && val.length >= 6) {
-        rpSubmitBtn.disabled = false;
-        rpSubmitBtn.style.opacity = '1';
-        rpSubmitBtn.style.cursor = 'pointer';
-    } else {
-        rpSubmitBtn.disabled = true;
-        rpSubmitBtn.style.opacity = '0.5';
-        rpSubmitBtn.style.cursor = 'not-allowed';
-    }
-}
-
-rpNewPassword?.addEventListener('input', validatePasswords);
-rpConfirmPassword?.addEventListener('input', validatePasswords);
-
-if (resetPasswordForm) {
-    resetPasswordForm.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        rpAlert.classList.add('hidden');
-
-        const newPassword = rpNewPassword.value;
-        const confirmPassword = rpConfirmPassword.value;
-
-        if (newPassword.length < 6 || newPassword !== confirmPassword) {
-            return; // Prevent submit if validation fails
-        }
-
-        const btnText = rpSubmitBtn.querySelector('.btn-text');
-        const spinner = rpSubmitBtn.querySelector('.btn-spinner');
-
-        rpSubmitBtn.disabled = true;
-        rpSubmitBtn.style.opacity = '0.5';
-        btnText.classList.add('hidden');
-        spinner.classList.remove('hidden');
-
-        try {
-            const adminResetPassword = httpsCallable(functions, 'adminResetPassword');
-            const result = await adminResetPassword({
-                targetEmail: currentResetTargetEmail,
-                newPassword: newPassword
-            });
-            
-            showToast(result.data.message || 'Password reset successfully!');
-            window.hideResetModal();
-        } catch (error) {
-            console.error('Reset Password Error:', error);
-            rpAlert.textContent = error.message || 'Failed to reset password. Ensure the user exists.';
-            rpAlert.className = 'alert alert-error';
-            rpAlert.style.backgroundColor = '#fef2f2';
-            rpAlert.style.color = '#991b1b';
-            rpAlert.style.border = '1px solid #fecaca';
-            rpAlert.style.padding = '12px';
-            rpAlert.classList.remove('hidden');
-            
-            // Add shake animation
-            resetPasswordModal.querySelector('.modal-content').animate([
-                { transform: 'translateX(0)' },
-                { transform: 'translateX(-10px)' },
-                { transform: 'translateX(10px)' },
-                { transform: 'translateX(-10px)' },
-                { transform: 'translateX(10px)' },
-                { transform: 'translateX(0)' }
-            ], { duration: 400, easing: 'ease-in-out' });
-        } finally {
-            rpSubmitBtn.disabled = false;
-            rpSubmitBtn.style.opacity = '1';
-            btnText.classList.remove('hidden');
-            spinner.classList.add('hidden');
-            
-            // Clear passwords immediately from memory after attempt
-            rpNewPassword.value = '';
-            rpConfirmPassword.value = '';
-            validatePasswords();
-        }
-    });
-}
-

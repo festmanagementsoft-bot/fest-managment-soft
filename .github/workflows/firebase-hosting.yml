@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: "npm"
 
       - name: Install dependencies
@@ -32,10 +32,10 @@ jobs:
       - name: Verify melad-software output
         run: test -f dist/melad/index.html && test -f dist/melad/pages/admin-dashboard.html
 
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FEST_MANAGEMENT_SOFT }}
-          channelId: live
-          projectId: fest-management-soft
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FEST_MANAGEMENT_SOFT }}
+
+      - name: Deploy to Firebase Hosting
+        run: npx --yes firebase-tools deploy --only hosting --project fest-management-soft --non-interactive

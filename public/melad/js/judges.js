@@ -176,7 +176,7 @@ function openJudgeModal(judgeId = null, existing = {}) {
         <form id="judgeModalForm" autocomplete="off" style="display:flex; flex-direction:column; gap:1rem;">
             <div class="form-group">
                 <label class="form-label">Judge Name *</label>
-                <input type="text" id="jFormName" class="form-input" required placeholder="e.g. Zainul Abid" value="${window.escapeHTML(existing.name || '')}" />
+                <input type="text" id="jFormName" class="form-input" required placeholder="e.g. Dr. Ahmed Ali" value="${window.escapeHTML(existing.name || '')}" />
             </div>
             <div class="form-group">
                 <label class="form-label">Mobile Number *</label>

@@ -85,8 +85,10 @@ function updateHeroHeader() {
         }
     }
 
-    // Bind metadata tags
-    if (headerMadrasaName && displayMadrasaName) {
+    // Bind metadata tags (hide org name if identical to event title)
+    const isDuplicateMadrasa = displayMadrasaName && displayEventName &&
+        displayMadrasaName.trim().toLowerCase() === displayEventName.trim().toLowerCase();
+    if (headerMadrasaName && displayMadrasaName && !isDuplicateMadrasa) {
         headerMadrasaName.textContent = displayMadrasaName;
         if (metaMadrasa) metaMadrasa.style.display = 'flex';
     } else if (metaMadrasa) {
@@ -134,8 +136,13 @@ function updateHeroHeader() {
     const mobHeaderLogoFallback = document.getElementById('mobHeaderLogoFallback');
 
     if (mobHeaderEventName) mobHeaderEventName.textContent = displayEventName.toUpperCase();
-    if (mobHeaderMadrasaName) mobHeaderMadrasaName.textContent = displayMadrasaName || "COMPETITION";
+    const mobSubText = isDuplicateMadrasa ? "" : (displayMadrasaName || "");
+    if (mobHeaderMadrasaName) mobHeaderMadrasaName.textContent = mobSubText;
     if (mobHeaderEventLocation) mobHeaderEventLocation.textContent = displayEventLocation || "";
+    const mobMetaSep = document.querySelector('.app-header-meta .app-meta-sep');
+    if (mobMetaSep) {
+        mobMetaSep.style.display = (mobSubText && displayEventLocation) ? 'inline' : 'none';
+    }
 
     if (mobHeaderLogo && mobHeaderLogoFallback) {
         if (displayEventLogo) {
@@ -2904,7 +2911,7 @@ async function sharePosterContent(cardId) {
     const medal3 = sorted[2] && sorted[2].rank === 1 ? '🥇' : (sorted[2] && sorted[2].rank === 2 ? '🥈' : (sorted[2] && sorted[2].rank === 3 ? '🥉' : '🏅'));
 
     const portalUrl = window.location.href;
-    const shareText = `🏆 *${r.programName.toUpperCase()}* Result Published!\n\n🕌 *${madrasaName}*\n🏷️ Category: *${r.categoryName}*\n\n${medal1} *${r1Label}:* ${w1}\n${medal2} *${r2Label}:* ${w2}\n${medal3} *${r3Label}:* ${w3}\n\n👉 Check official standings on the portal:\n${portalUrl}`;
+    const shareText = `🏆 *${r.programName.toUpperCase()}* Result Published!\n\n*${madrasaName}*\nCategory: *${r.categoryName}*\n\n${medal1} *${r1Label}:* ${w1}\n${medal2} *${r2Label}:* ${w2}\n${medal3} *${r3Label}:* ${w3}\n\nCheck official standings on the portal:\n${portalUrl}`;
 
     // Helper function for clipboard text copy fallback
     const copyToClipboardFallback = () => {

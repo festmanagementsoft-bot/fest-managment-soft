@@ -1,4 +1,4 @@
-import { auth, db, updateDashboardMetadata, invalidateStudentsCache, setCachedStudents, getCachedCategories, getCachedTeams, getCachedPrograms } from './firebase.js';
+import { auth, db, updateDashboardMetadata, invalidateStudentsCache, setCachedStudents, getCachedCategories, getCachedTeams, getCachedPrograms, getCachedPointsConfig, commitWriteBatches, logAuditEvent, checkStudentParticipationEligibility } from './firebase.js';
 import {
     collection,
     addDoc,
@@ -18,10 +18,13 @@ import {
     runTransaction
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { normalizeClasses } from './categories.js';
+import { parseBulkStudentsText } from './core-utils.js';
 
 let unsubscribeStudents = null;
 let unsubscribeParticipants = null;
 let activeChestPreviewCalculator = null;
+let selectedStudentIds = new Set();
+let inlineEditingStudentId = null;
 
 let currentTeamId = null;
 let currentCategoryId = null;
@@ -141,6 +144,8 @@ export async function initStudentsView(container, topActions) {
     localStudentsAll = [];
     localParticipants = [];
     currentGender = '';
+    selectedStudentIds.clear();
+    inlineEditingStudentId = null;
 
     // Clear top actions
     topActions.innerHTML = '';
@@ -149,11 +154,11 @@ export async function initStudentsView(container, topActions) {
         <div class="students-view-header">
             <div class="students-header-left">
                 <h2 class="students-view-heading">Student Directory</h2>
-                <p class="students-view-subtitle">Manage student profiles and assignments</p>
+                <p class="students-view-subtitle">Manage student profiles, inline edits, and bulk assignments</p>
             </div>
             <div class="students-header-right filter-bar-scrollable">
                 <div class="search-input-wrapper">
-                    <input type="text" id="stuSearchInput" class="form-input search-input-premium" placeholder="Search student..." />
+                    <input type="text" id="stuSearchInput" class="form-input search-input-premium" placeholder="Search student or #chest..." />
                 </div>
                 <select id="stuCatSelect" class="form-input select-premium" style="width: 170px;">
                     <option value="">Select Category..</option>
@@ -165,12 +170,24 @@ export async function initStudentsView(container, topActions) {
                     <option value="">All Teams</option>
                 </select>
                 <select id="stuGenderSelect" class="form-input select-premium" style="width: 170px;">
-                    <option value="">All Students </option>
+                    <option value="">All Students</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                 </select>
-                <button class="btn btn-secondary" id="btnImportExcel" style="display:flex; align-items:center; gap:0.25rem;"> Import Excel</button>
+                <button class="btn btn-secondary" id="btnPasteImportStudents" style="display:flex; align-items:center; gap:0.25rem;" title="Paste rows from Excel/Sheets or CSV">📋 Paste CSV/TSV</button>
+                <button class="btn btn-secondary" id="btnImportExcel" style="display:flex; align-items:center; gap:0.25rem;">📊 Import Excel</button>
                 <button class="btn btn-primary" id="btnAddStudents">+ Student</button>
+            </div>
+        </div>
+
+        <div id="stuBatchBar" class="hidden" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; padding:0.7rem 1rem; margin-bottom:0.85rem; border-radius:12px; background:var(--accent-light); border:1px solid var(--primary); color:var(--text-dark); position:sticky; top:0.5rem; z-index:40;">
+            <div style="display:flex; align-items:center; gap:0.6rem; font-weight:800; font-size:0.875rem;">
+                <span id="stuSelectedCountLabel">0 Selected</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" id="stuBatchAssignBtn" style="min-height:36px;">⚡ Batch Assign Programs</button>
+                <button type="button" class="btn btn-danger btn-sm" id="stuBatchDeleteBtn" style="min-height:36px;">🗑️ Delete Selected</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="stuBatchClearBtn" style="min-height:36px;">Clear</button>
             </div>
         </div>
 
@@ -208,11 +225,54 @@ export async function initStudentsView(container, topActions) {
         }
         participantUnsubs.forEach(unsub => unsub());
         participantUnsubs = [];
+        selectedStudentIds.clear();
+        inlineEditingStudentId = null;
         window.removeEventListener('scroll', handleScroll, true);
     };
 
-    // Single delegated click listener on container
+    document.getElementById('stuBatchAssignBtn')?.addEventListener('click', openBatchAssignProgramsModal);
+    document.getElementById('stuBatchDeleteBtn')?.addEventListener('click', async () => {
+        const ids = Array.from(selectedStudentIds);
+        if (ids.length === 0) return;
+        await deleteStudents(ids);
+        selectedStudentIds.clear();
+        updateStudentsBatchBar();
+    });
+    document.getElementById('stuBatchClearBtn')?.addEventListener('click', () => {
+        selectedStudentIds.clear();
+        document.querySelectorAll('.stu-row-check, #chkSelectAllStudents').forEach(c => { c.checked = false; });
+        updateStudentsBatchBar();
+    });
+
+    // Single delegated click & change listeners on container
+    container.addEventListener('change', (e) => {
+        if (e.target.id === 'chkSelectAllStudents') {
+            const checked = e.target.checked;
+            localStudents.forEach(s => {
+                if (checked) selectedStudentIds.add(s.id);
+                else selectedStudentIds.delete(s.id);
+            });
+            container.querySelectorAll('.stu-row-check').forEach(cb => { cb.checked = checked; });
+            updateStudentsBatchBar();
+            return;
+        }
+        const rowCb = e.target.closest('.stu-row-check');
+        if (rowCb) {
+            const id = rowCb.dataset.id;
+            if (rowCb.checked) selectedStudentIds.add(id);
+            else selectedStudentIds.delete(id);
+            updateStudentsBatchBar();
+        }
+    });
+
     container.addEventListener('click', (e) => {
+        const inlineBtn = e.target.closest('.btn-inline-edit-stu');
+        if (inlineBtn) {
+            e.stopPropagation();
+            startInlineStudentEdit(inlineBtn.dataset.id);
+            return;
+        }
+
         const dotsBtn = e.target.closest('.student-dots-btn');
         if (dotsBtn) {
             e.stopPropagation();
@@ -225,6 +285,13 @@ export async function initStudentsView(container, topActions) {
             e.stopPropagation();
             const stuData = getStudentFromLocalCache(viewProgsBtn.dataset.id);
             openViewProgramsModal(stuData);
+        }
+    });
+
+    container.addEventListener('dblclick', (e) => {
+        const nameCell = e.target.closest('.student-name-cell');
+        if (nameCell && nameCell.dataset.id && inlineEditingStudentId !== nameCell.dataset.id) {
+            startInlineStudentEdit(nameCell.dataset.id);
         }
     });
 
@@ -313,6 +380,11 @@ export async function initStudentsView(container, topActions) {
 
     if (btnAddStudents) {
         btnAddStudents.addEventListener('click', () => window.navigateTo('add-student'));
+    }
+
+    const btnPasteImport = document.getElementById('btnPasteImportStudents');
+    if (btnPasteImport) {
+        btnPasteImport.addEventListener('click', openPasteImportModal);
     }
 
     const btnImportExcel = document.getElementById('btnImportExcel');
@@ -418,7 +490,10 @@ function renderStudentsUI() {
         tableWrap.className = 'students-table';
         tableWrap.innerHTML = `
             <div class="students-table-header">
-                <div>Sl No.</div>
+                <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <input type="checkbox" id="chkSelectAllStudents" title="Select all visible students" style="width:15px; height:15px; cursor:pointer; accent-color:var(--primary);" />
+                    <span>No.</span>
+                </div>
                 <div>Chest No.</div>
                 <div>Student Name</div>
                 <div>Gender</div>
@@ -437,7 +512,8 @@ function renderStudentsUI() {
     const fragment = document.createDocumentFragment();
 
     localStudents.forEach((stu, idx) => {
-        let rowDiv = studentRowCache.get(stu);
+        const isInline = inlineEditingStudentId === stu.id;
+        let rowDiv = !isInline ? studentRowCache.get(stu) : null;
 
         if (!rowDiv) {
             const id = stu.id;
@@ -446,53 +522,114 @@ function renderStudentsUI() {
 
             rowDiv = document.createElement('div');
             rowDiv.className = 'student-row';
-            rowDiv.innerHTML = `
-                <div class="student-sl-cell" style="font-weight: 700; color: #475569;">
-                    ${idx + 1}
-                </div>
-                <div class="student-chest-cell">
-                    #${window.escapeHTML(chest)}
-                </div>
-                <div class="student-name-cell">
-                    ${window.escapeHTML(stu.name)}
-                </div>
-                <div class="student-gender-cell">
-                    ${window.escapeHTML(stu.gender || '—')}
-                </div>
-                <div class="student-cat-cell">
-                    ${window.escapeHTML(stu.categoryName || 'General')}
-                </div>
-                <div class="student-class-cell">
-                    ${window.escapeHTML(stu.className || 'Standard')}
-                </div>
-                <div class="student-team-cell">
-                    ${window.escapeHTML(teamName)}
-                </div>
-                <div class="student-programs-cell">
-                    <span class="student-programs-badge btn-view-progs-direct" data-id="${id}" style="cursor:pointer; background:rgba(99, 102, 241, 0.08); color:#4f46e5; border:1px solid rgba(99, 102, 241, 0.15); display:inline-flex; align-items:center; gap:0.25rem;" title="Click to view registered programs">
-                        👥 View Programs
-                    </span>
-                </div>
-                <div class="student-actions-cell">
-                    <div class="actions-dropdown-container">
-                        <button class="btn-action-icon btn-action-more dots-btn student-dots-btn" data-id="${id}">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                            </svg>
-                        </button>
+            rowDiv.dataset.id = id;
+
+            if (isInline) {
+                rowDiv.innerHTML = `
+                    <div class="student-sl-cell" style="display:flex; align-items:center; gap:0.4rem; font-weight:700; color:var(--text-muted);">
+                        <input type="checkbox" class="stu-row-check" data-id="${id}" ${selectedStudentIds.has(id) ? 'checked' : ''} style="width:15px; height:15px; cursor:pointer; accent-color:var(--primary);" />
+                        <span class="stu-sl-num">${idx + 1}</span>
                     </div>
-                </div>
-            `;
-            studentRowCache.set(stu, rowDiv);
+                    <div class="student-chest-cell" style="color:var(--primary); font-weight:700;">#${window.escapeHTML(chest)}</div>
+                    <div class="student-name-cell" data-id="${id}">
+                        <input type="text" class="form-input stu-inline-name" value="${window.escapeHTML(stu.name || '')}" style="min-height:32px; height:32px; padding:0.25rem 0.5rem; font-size:0.84rem;" />
+                    </div>
+                    <div class="student-gender-cell">
+                        <select class="form-input stu-inline-gender" style="min-height:32px; height:32px; padding:0.2rem 0.35rem; font-size:0.8rem;">
+                            <option value="Male" ${stu.gender === 'Male' ? 'selected' : ''}>Male</option>
+                            <option value="Female" ${stu.gender === 'Female' ? 'selected' : ''}>Female</option>
+                            <option value="Other" ${stu.gender === 'Other' ? 'selected' : ''}>Other</option>
+                        </select>
+                    </div>
+                    <div class="student-cat-cell">${window.escapeHTML(stu.categoryName || 'General')}</div>
+                    <div class="student-class-cell">${window.escapeHTML(stu.className || 'Standard')}</div>
+                    <div class="student-team-cell">
+                        <select class="form-input stu-inline-team" style="min-height:32px; height:32px; padding:0.2rem 0.35rem; font-size:0.8rem;">
+                            <option value="">No Team</option>
+                            ${Array.from(teamMap.entries()).map(([tid, tname]) => `<option value="${tid}" ${stu.teamId === tid ? 'selected' : ''}>${window.escapeHTML(tname)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="student-programs-cell" style="font-size:0.75rem; color:var(--primary); font-weight:700;">Enter = Save</div>
+                    <div class="student-actions-cell" style="gap:0.3rem;">
+                        <button type="button" class="btn btn-primary btn-sm btn-inline-save-stu" data-id="${id}" title="Save inline changes" style="min-height:30px; padding:0.2rem 0.5rem; font-size:0.75rem;">✓</button>
+                        <button type="button" class="btn btn-secondary btn-sm btn-inline-cancel-stu" data-id="${id}" title="Cancel inline edit" style="min-height:30px; padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>
+                    </div>
+                `;
+                rowDiv.querySelector('.btn-inline-save-stu').onclick = () => saveInlineStudentEdit(id, rowDiv);
+                rowDiv.querySelector('.btn-inline-cancel-stu').onclick = () => {
+                    inlineEditingStudentId = null;
+                    renderStudentsUI();
+                };
+                rowDiv.querySelectorAll('.stu-inline-name, .stu-inline-gender, .stu-inline-team').forEach(inp => {
+                    inp.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter') {
+                            ev.preventDefault();
+                            saveInlineStudentEdit(id, rowDiv);
+                        } else if (ev.key === 'Escape') {
+                            ev.preventDefault();
+                            inlineEditingStudentId = null;
+                            renderStudentsUI();
+                        }
+                    });
+                });
+            } else {
+                rowDiv.innerHTML = `
+                    <div class="student-sl-cell" style="display:flex; align-items:center; gap:0.4rem; font-weight: 700; color: var(--text-muted);">
+                        <input type="checkbox" class="stu-row-check" data-id="${id}" ${selectedStudentIds.has(id) ? 'checked' : ''} style="width:15px; height:15px; cursor:pointer; accent-color:var(--primary);" />
+                        <span class="stu-sl-num">${idx + 1}</span>
+                    </div>
+                    <div class="student-chest-cell" style="color:var(--primary); font-weight:700;">
+                        #${window.escapeHTML(chest)}
+                    </div>
+                    <div class="student-name-cell" data-id="${id}" title="Double-click to inline edit">
+                        ${window.escapeHTML(stu.name)}
+                    </div>
+                    <div class="student-gender-cell">
+                        ${window.escapeHTML(stu.gender || '—')}
+                    </div>
+                    <div class="student-cat-cell">
+                        ${window.escapeHTML(stu.categoryName || 'General')}
+                    </div>
+                    <div class="student-class-cell">
+                        ${window.escapeHTML(stu.className || 'Standard')}
+                    </div>
+                    <div class="student-team-cell">
+                        ${window.escapeHTML(teamName)}
+                    </div>
+                    <div class="student-programs-cell">
+                        <span class="student-programs-badge btn-view-progs-direct" data-id="${id}" style="cursor:pointer; background:var(--accent-light); color:var(--primary); border:1px solid var(--border-color); display:inline-flex; align-items:center; gap:0.25rem;" title="Click to view registered programs">
+                            👥 View Programs
+                        </span>
+                    </div>
+                    <div class="student-actions-cell">
+                        <button type="button" class="btn-action-icon btn-inline-edit-stu" data-id="${id}" title="Quick inline edit (Name / Gender / Team)" style="width:30px; height:30px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-dark); cursor:pointer;">✎</button>
+                        <div class="actions-dropdown-container">
+                            <button class="btn-action-icon btn-action-more dots-btn student-dots-btn" data-id="${id}">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                studentRowCache.set(stu, rowDiv);
+            }
         } else {
-            const slNode = rowDiv.querySelector('.student-sl-cell');
-            if (slNode) slNode.textContent = idx + 1;
+            const slNum = rowDiv.querySelector('.stu-sl-num');
+            if (slNum) slNum.textContent = idx + 1;
+            const cb = rowDiv.querySelector('.stu-row-check');
+            if (cb) cb.checked = selectedStudentIds.has(stu.id);
         }
 
         fragment.appendChild(rowDiv);
     });
 
     tbody.replaceChildren(fragment);
+    if (inlineEditingStudentId) {
+        const focusEl = tbody.querySelector(`.stu-inline-name`);
+        if (focusEl) { focusEl.focus(); focusEl.select(); }
+    }
+    updateStudentsBatchBar();
 }
 
 async function openViewProgramsModal(stu) {
@@ -1692,11 +1829,12 @@ async function validatePreDelete(instId) {
     }
 
     const userData = userSnap.data();
-    if (userData.role !== 'admin' && userData.role !== 'super_admin') {
+    const userRoleNorm = String(userData.role || '').trim().toLowerCase();
+    if (userRoleNorm !== 'teacher' && userRoleNorm !== 'admin' && userRoleNorm !== 'super_admin') {
         throw new Error("permission-denied");
     }
 
-    if (userData.role === 'admin' && userData.instituteId !== instId) {
+    if ((userRoleNorm === 'teacher' || userRoleNorm === 'admin') && userData.instituteId !== instId) {
         throw new Error("permission-denied");
     }
 
@@ -2767,3 +2905,403 @@ function sortStudents(students, categories) {
 function getStudentFromLocalCache(id) {
     return localStudentsAll.find(s => s.id === id);
 }
+
+function updateStudentsBatchBar() {
+    const bar = document.getElementById('stuBatchBar');
+    const label = document.getElementById('stuSelectedCountLabel');
+    const selectAll = document.getElementById('chkSelectAllStudents');
+    if (bar && label) {
+        if (selectedStudentIds.size > 0) {
+            bar.classList.remove('hidden');
+            bar.style.display = 'flex';
+            label.textContent = `${selectedStudentIds.size} student${selectedStudentIds.size === 1 ? '' : 's'} selected`;
+        } else {
+            bar.classList.add('hidden');
+            bar.style.display = 'none';
+        }
+    }
+    if (selectAll && localStudents.length > 0) {
+        const allChecked = localStudents.every(s => selectedStudentIds.has(s.id));
+        selectAll.checked = allChecked;
+    }
+}
+
+function startInlineStudentEdit(stuId) {
+    inlineEditingStudentId = stuId;
+    renderStudentsUI();
+}
+
+async function saveInlineStudentEdit(stuId, rowDiv) {
+    const instId = window.currentInstituteId;
+    const stu = getStudentFromLocalCache(stuId);
+    if (!instId || !stu) return;
+
+    const newName = (rowDiv.querySelector('.stu-inline-name')?.value || '').trim();
+    const newGender = rowDiv.querySelector('.stu-inline-gender')?.value || stu.gender || 'Male';
+    const newTeamId = rowDiv.querySelector('.stu-inline-team')?.value ?? (stu.teamId || '');
+    const oldTeamId = stu.teamId || '';
+    const isComp = Boolean(newTeamId);
+
+    if (!newName || newName.length < 2) {
+        window.showToast('Student name must be at least 2 characters.', 'error');
+        return;
+    }
+
+    const saveBtn = rowDiv.querySelector('.btn-inline-save-stu');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'institutes', instId, 'students', stuId), {
+            name: newName,
+            gender: newGender,
+            teamId: newTeamId,
+            isTeamParticipant: isComp,
+            updatedAt: serverTimestamp()
+        });
+
+        if (oldTeamId !== newTeamId) {
+            if (oldTeamId) {
+                batch.update(doc(db, 'institutes', instId, 'teams', oldTeamId), { memberCount: increment(-1) });
+            }
+            if (newTeamId) {
+                batch.update(doc(db, 'institutes', instId, 'teams', newTeamId), { memberCount: increment(1) });
+            }
+        }
+
+        await batch.commit();
+        inlineEditingStudentId = null;
+        invalidateStudentsCache(instId);
+        updateDashboardMetadata(instId).catch(() => {});
+        logAuditEvent(instId, 'INLINE_EDIT_STUDENT', 'students', { studentId: stuId, name: newName });
+        window.showToast('Student updated inline!', 'success');
+    } catch (err) {
+        window.handleError(err, 'saving inline student edit');
+        if (saveBtn) saveBtn.disabled = false;
+    }
+}
+
+async function openPasteImportModal() {
+    const instId = window.currentInstituteId;
+    if (!instId) return;
+
+    const modal = document.getElementById('dynamicModal');
+    const modalTitle = document.getElementById('dynamicModalTitle');
+    const modalBody = document.getElementById('dynamicModalBody');
+
+    const teamList = Array.from(teamMap.entries()).map(([id, name]) => ({ id, name }));
+    const existingForParser = localStudentsAll.map(s => ({ ...s, chestNo: s.chestNumber || s.chestNo || '' }));
+
+    modalTitle.textContent = '📋 Paste TSV / CSV Bulk Import';
+    modalBody.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:0.9rem;">
+            <p style="font-size:0.84rem; color:var(--text-muted); margin:0; line-height:1.45;">
+                Paste rows directly from Excel, Google Sheets, or CSV. Columns: <strong>Name, Chest No (optional), Team, Category, Gender, Class</strong>.
+            </p>
+            <textarea id="pasteImportTextarea" class="form-input" rows="8" placeholder="Name&#9;Chest No&#9;Team&#9;Category&#9;Gender&#9;Class&#10;Ahmed Ali&#9;101&#9;${window.escapeHTML(teamList[0]?.name || 'Green House')}&#9;${window.escapeHTML(allCategories[0]?.name || 'Senior')}&#9;Boys&#9;${window.escapeHTML(allCategories[0]?.classes?.[0]?.name || '10')}" style="font-family:'JetBrains Mono', monospace; font-size:0.8rem;"></textarea>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                <input type="file" id="pasteCsvFileInput" accept=".csv,.tsv,.txt" class="form-input" style="max-width:260px; padding:0.35rem;" />
+                <span id="pasteParseSummary" style="font-size:0.8rem; font-weight:700; color:var(--text-muted);">Paste data to preview rows</span>
+            </div>
+            <div id="pastePreviewBox" style="max-height:200px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-main); padding:0.65rem; font-size:0.8rem; display:none;"></div>
+            <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary" id="btnCancelPasteImport">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnCommitPasteImport" disabled>Import Valid Students</button>
+            </div>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+    document.getElementById('closeDynamicModalBtn').onclick = () => modal.classList.add('hidden');
+    document.getElementById('btnCancelPasteImport').onclick = () => modal.classList.add('hidden');
+
+    const textarea = document.getElementById('pasteImportTextarea');
+    const summaryEl = document.getElementById('pasteParseSummary');
+    const previewBox = document.getElementById('pastePreviewBox');
+    const commitBtn = document.getElementById('btnCommitPasteImport');
+    const fileInput = document.getElementById('pasteCsvFileInput');
+
+    let latestParsed = { rows: [], validCount: 0, warningCount: 0, errorCount: 0 };
+
+    const runPreview = () => {
+        latestParsed = parseBulkStudentsText(textarea.value, teamList, allCategories, existingForParser);
+        const importableCount = latestParsed.rows.filter(r => r.status !== 'error').length;
+        if (latestParsed.rows.length === 0) {
+            summaryEl.textContent = 'Paste data to preview rows';
+            previewBox.style.display = 'none';
+            commitBtn.disabled = true;
+            return;
+        }
+        summaryEl.innerHTML = `<span style="color:var(--success);">${latestParsed.validCount} Valid</span> · <span style="color:var(--warning);">${latestParsed.warningCount} Warnings</span> · <span style="color:var(--danger);">${latestParsed.errorCount} Errors</span>`;
+        previewBox.style.display = 'block';
+        previewBox.innerHTML = latestParsed.rows.slice(0, 60).map(r => {
+            const color = r.status === 'error' ? 'var(--danger)' : (r.status === 'warning' ? 'var(--warning)' : 'var(--success)');
+            const msg = r.errors.length ? r.errors.join(', ') : (r.warnings.length ? r.warnings.join(', ') : 'Ready');
+            return `<div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.25rem 0; border-bottom:1px solid var(--border-color);">
+                <span><strong>${window.escapeHTML(r.data.name || '—')}</strong> · ${window.escapeHTML(r.data.teamName || '—')} · ${window.escapeHTML(r.data.categoryName || '—')}</span>
+                <span style="color:${color}; font-weight:700;">${window.escapeHTML(msg)}</span>
+            </div>`;
+        }).join('');
+        commitBtn.disabled = importableCount === 0;
+        commitBtn.textContent = `Import ${importableCount} Students`;
+    };
+
+    textarea.addEventListener('input', runPreview);
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            textarea.value = String(ev.target?.result || '');
+            runPreview();
+        };
+        reader.readAsText(file);
+    });
+
+    commitBtn.onclick = async () => {
+        const importable = latestParsed.rows.filter(r => r.status !== 'error');
+        if (importable.length === 0) return;
+        commitBtn.disabled = true;
+        commitBtn.textContent = 'Importing...';
+
+        try {
+            const ops = [];
+            const stuColRef = collection(db, 'institutes', instId, 'students');
+            const excludeChests = new Set(localStudentsAll.map(s => String(s.chestNumber || '')).filter(Boolean));
+            const teamDeltas = new Map();
+
+            for (const row of importable) {
+                const cat = allCategories.find(c => c.id === row.data.categoryId);
+                let chestNumber = String(row.data.chestNo || '').trim();
+                if (!chestNumber && cat) {
+                    const nextNum = findNextAvailableChestNumber(cat.chestStart, cat.chestEnd, excludeChests);
+                    if (nextNum !== null) {
+                        chestNumber = String(nextNum);
+                        excludeChests.add(chestNumber);
+                    }
+                } else if (chestNumber) {
+                    excludeChests.add(chestNumber);
+                }
+
+                const genderMapped = row.data.gender === 'Girls' ? 'Female' : (row.data.gender === 'Other' ? 'Other' : 'Male');
+                const matchedClass = cat?.classes?.find(cl =>
+                    cl.name.toLowerCase() === String(row.data.className || '').trim().toLowerCase() ||
+                    cl.id === row.data.className
+                ) || cat?.classes?.[0];
+
+                ops.push({
+                    type: 'set',
+                    ref: doc(stuColRef),
+                    data: {
+                        chestNumber: chestNumber || '',
+                        name: row.data.name,
+                        gender: genderMapped,
+                        categoryId: row.data.categoryId,
+                        categoryName: row.data.categoryName,
+                        classId: matchedClass?.id || '',
+                        className: matchedClass?.name || row.data.className || 'Standard',
+                        teamId: row.data.teamId,
+                        isTeamParticipant: Boolean(row.data.teamId),
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    }
+                });
+
+                if (row.data.teamId) {
+                    teamDeltas.set(row.data.teamId, (teamDeltas.get(row.data.teamId) || 0) + 1);
+                }
+            }
+
+            teamDeltas.forEach((count, teamId) => {
+                ops.push({
+                    type: 'update',
+                    ref: doc(db, 'institutes', instId, 'teams', teamId),
+                    data: { memberCount: increment(count) }
+                });
+            });
+
+            await commitWriteBatches(ops);
+            invalidateStudentsCache(instId);
+            await updateDashboardMetadata(instId);
+            await logAuditEvent(instId, 'BULK_IMPORT_STUDENTS', 'students', { imported: importable.length });
+            window.showToast(`✓ Imported ${importable.length} students!`, 'success');
+            modal.classList.add('hidden');
+        } catch (err) {
+            window.handleError(err, 'pasting bulk students');
+            commitBtn.disabled = false;
+            commitBtn.textContent = 'Retry Import';
+        }
+    };
+}
+
+async function openBatchAssignProgramsModal() {
+    const instId = window.currentInstituteId;
+    const selectedStudents = localStudentsAll.filter(s => selectedStudentIds.has(s.id));
+    if (!instId || selectedStudents.length === 0) return;
+
+    const modal = document.getElementById('dynamicModal');
+    const modalTitle = document.getElementById('dynamicModalTitle');
+    const modalBody = document.getElementById('dynamicModalBody');
+
+    const indivPrograms = allPrograms.filter(p => {
+        const pt = String(p.programType || p.type || 'individual').toLowerCase();
+        const rt = String(p.registrationType || '').toLowerCase();
+        return pt === 'individual' || (pt === 'general' && rt !== 'group');
+    });
+
+    modalTitle.textContent = `⚡ Batch Assign (${selectedStudents.length} Students)`;
+    modalBody.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:0.85rem;">
+            <input type="text" id="batchProgSearch" class="form-input" placeholder="Search individual programs..." />
+            <div id="batchProgList" style="max-height:280px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:0.5rem; display:flex; flex-direction:column; gap:0.35rem; background:var(--bg-main);">
+                ${indivPrograms.length === 0 ? '<p style="color:var(--text-muted); padding:1rem; text-align:center;">No individual programs available.</p>' : indivPrograms.map(p => `
+                    <label class="batch-prog-option" data-name="${window.escapeHTML((p.programName || '').toLowerCase())}" style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.6rem; border-radius:8px; cursor:pointer; background:var(--bg-card); border:1px solid var(--border-color);">
+                        <span style="display:flex; align-items:center; gap:0.5rem; font-weight:700; font-size:0.85rem; color:var(--text-dark);">
+                            <input type="checkbox" class="batch-prog-chk" value="${p.id}" style="width:16px; height:16px; accent-color:var(--primary);" />
+                            ${window.escapeHTML(p.programName || 'Unnamed Program')}
+                        </span>
+                        <span style="font-size:0.74rem; color:var(--text-muted);">${window.escapeHTML(p.categoryName || 'General')} · ${window.escapeHTML(p.genderCategory || 'Mixed')}</span>
+                    </label>
+                `).join('')}
+            </div>
+            <div id="batchAssignResult" style="font-size:0.8rem; color:var(--text-muted);"></div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" id="btnCancelBatchAssign">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnCommitBatchAssign">Assign Selected Programs</button>
+            </div>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+    document.getElementById('closeDynamicModalBtn').onclick = () => modal.classList.add('hidden');
+    document.getElementById('btnCancelBatchAssign').onclick = () => modal.classList.add('hidden');
+
+    document.getElementById('batchProgSearch')?.addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        document.querySelectorAll('.batch-prog-option').forEach(el => {
+            el.style.display = (!q || (el.dataset.name || '').includes(q)) ? 'flex' : 'none';
+        });
+    });
+
+    const commitBtn = document.getElementById('btnCommitBatchAssign');
+    commitBtn.onclick = async () => {
+        const chosenIds = Array.from(document.querySelectorAll('.batch-prog-chk:checked')).map(cb => cb.value);
+        if (chosenIds.length === 0) {
+            window.showToast('Select at least one program.', 'warning');
+            return;
+        }
+        commitBtn.disabled = true;
+        commitBtn.textContent = 'Assigning...';
+
+        try {
+            const eventSnap = await getDoc(doc(db, 'institutes', instId, 'metadata', 'eventConfig')).catch(() => null);
+            const limits = eventSnap?.exists() ? eventSnap.data()?.participationLimits : null;
+
+            const chosenPrograms = indivPrograms.filter(p => chosenIds.includes(p.id));
+            const existingPartSnaps = await Promise.all(
+                chosenPrograms.map(p => getDocs(collection(db, 'institutes', instId, 'programs', p.id, 'participants')))
+            );
+
+            // Count current participations per student across all programs for limit enforcement
+            const allPartSnaps = await Promise.all(
+                allPrograms.map(p => getDocs(collection(db, 'institutes', instId, 'programs', p.id, 'participants')))
+            );
+            const stuProgramsMap = new Map();
+            allPrograms.forEach((prog, idx) => {
+                allPartSnaps[idx].forEach(d => {
+                    const data = d.data();
+                    if (data.type === 'individual' && data.studentId) {
+                        const list = stuProgramsMap.get(data.studentId) || [];
+                        list.push(prog);
+                        stuProgramsMap.set(data.studentId, list);
+                    }
+                });
+            });
+
+            const ops = [];
+            let assignedCount = 0;
+            let skippedCount = 0;
+
+            chosenPrograms.forEach((prog, idx) => {
+                const existingStudentIds = new Set();
+                existingPartSnaps[idx].forEach(d => {
+                    const pd = d.data();
+                    if (pd.type === 'individual' && pd.studentId) existingStudentIds.add(pd.studentId);
+                });
+
+                let progDelta = 0;
+                for (const stu of selectedStudents) {
+                    if (existingStudentIds.has(stu.id)) {
+                        skippedCount++;
+                        continue;
+                    }
+                    // Category & gender compatibility check for non-general programs
+                    const pType = String(prog.programType || prog.type || 'individual').toLowerCase();
+                    if (pType !== 'general' && prog.categoryId && stu.categoryId && prog.categoryId !== stu.categoryId) {
+                        skippedCount++;
+                        continue;
+                    }
+                    const progGender = String(prog.genderCategory || 'Mixed').toLowerCase();
+                    const stuGender = String(stu.gender || '').toLowerCase();
+                    if ((progGender === 'boys' && stuGender === 'female') || (progGender === 'girls' && stuGender === 'male')) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    const curList = stuProgramsMap.get(stu.id) || [];
+                    const elig = checkStudentParticipationEligibility(stu, prog, curList, limits);
+                    if (!elig.allowed) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    const partRef = doc(collection(db, 'institutes', instId, 'programs', prog.id, 'participants'));
+                    ops.push({
+                        type: 'set',
+                        ref: partRef,
+                        data: {
+                            type: 'individual',
+                            programId: prog.id,
+                            programName: prog.programName || '',
+                            studentId: stu.id,
+                            studentName: stu.name || '',
+                            chestNumber: stu.chestNumber || '',
+                            gender: stu.gender || '',
+                            teamId: stu.teamId || '',
+                            teamName: teamMap.get(stu.teamId) || '',
+                            categoryId: stu.categoryId || '',
+                            classId: stu.classId || '',
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        }
+                    });
+                    curList.push(prog);
+                    stuProgramsMap.set(stu.id, curList);
+                    progDelta++;
+                    assignedCount++;
+                }
+
+                if (progDelta > 0) {
+                    ops.push({
+                        type: 'update',
+                        ref: doc(db, 'institutes', instId, 'programs', prog.id),
+                        data: { participantCount: increment(progDelta) }
+                    });
+                }
+            });
+
+            if (ops.length > 0) {
+                await commitWriteBatches(ops);
+                invalidateStudentsCache(instId);
+                await updateDashboardMetadata(instId);
+                await logAuditEvent(instId, 'BATCH_ASSIGN_PROGRAMS', 'participants', { assignedCount, skippedCount, programs: chosenIds.length });
+            }
+
+            window.showToast(`✓ Assigned ${assignedCount} entries (${skippedCount} skipped by limits/eligibility).`, assignedCount > 0 ? 'success' : 'warning');
+            modal.classList.add('hidden');
+        } catch (err) {
+            window.handleError(err, 'batch assigning programs');
+            commitBtn.disabled = false;
+            commitBtn.textContent = 'Assign Selected Programs';
+        }
+    };
+}
+

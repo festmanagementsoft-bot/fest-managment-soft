@@ -1,763 +1,593 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Institute Event Portal — Authentication</title>
-    <!-- App Favicon Package -->
-    <link rel="icon" type="image/x-icon" href="./favicon.ico">
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-    <meta name="description"
-        content="Access the Cultural & Arts Festival Management System. Secure portal for Admins and Teachers.">
-    <!-- Fast-Path Production Auth Gate Pre-Render Check -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fest Management Soft — Hosted Festival Websites</title>
+    <meta name="description" content="Explore hosted cultural and arts festival websites, view live results, or sign in to manage your festival." />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script>
         (function () {
             try {
-                const uid = sessionStorage.getItem('melad_auth_uid');
-                const profileStr = sessionStorage.getItem('melad_user_profile');
-                const lastValid = sessionStorage.getItem('melad_last_validated');
-                const now = Date.now();
-
-                if (uid && profileStr && lastValid && (now - parseInt(lastValid, 10) < 300000)) {
-                    const profile = JSON.parse(profileStr);
-                    if (profile && profile.role === 'super_admin') {
-                        const target = sessionStorage.getItem('superAdminImpersonating') === 'true'
-                            ? './pages/admin-dashboard.html'
-                            : './pages/admin-dashboard.html';
-                        window.location.replace(target);
-                    } else if (profile && profile.role === 'admin') {
-                        window.location.replace('./pages/admin-dashboard.html');
-                    }
-                }
-            } catch (e) { }
+                var m = localStorage.getItem('fest_theme_mode') || 'system';
+                var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var r = document.documentElement;
+                r.classList.toggle('dark', dark);
+                r.classList.toggle('dark-polarity', dark);
+                r.classList.toggle('light-polarity', !dark);
+                r.setAttribute('data-theme', dark ? 'dark' : 'light');
+            } catch (_) { }
         })();
     </script>
-    <!-- Premium Google Fonts -->
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet">
+    <link rel="stylesheet" href="/css/liquid-glass-theme.css" />
     <style>
-        :root {
-            --bg-color: #0b0720;
-            --accent-primary: #6366f1;
-            --accent-secondary: #7c3aed;
-            --text-main: #ffffff;
-            --text-muted: rgba(255, 255, 255, 0.65);
-            --card-glass: rgba(255, 255, 255, 0.07);
-            --card-border: rgba(255, 255, 255, 0.12);
-            --radius-lg: 24px;
-            --radius-md: 12px;
-            --shadow-premium: 0 30px 70px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.15);
-            --font-headings: 'Outfit', sans-serif;
-            --font-body: 'Inter', sans-serif;
-        }
-
-        * {
+        *, *::before, *::after {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
         }
-
         body {
-            font-family: var(--font-body);
-            background-color: var(--bg-color);
-            color: var(--text-main);
             min-height: 100vh;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem 1rem;
-            overflow-x: hidden;
-            position: relative;
-        }
-
-        /* ── Beautiful Animated Background Glows ── */
-        .bg-glow-container {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            z-index: 1;
-            pointer-events: none;
-        }
-
-        .bg-glow {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(130px);
-            opacity: 0.45;
-            transition: all 1s ease-in-out;
-        }
-
-        .bg-glow-1 {
-            width: 550px;
-            height: 550px;
-            background: radial-gradient(circle, var(--accent-primary) 0%, rgba(99, 102, 241, 0) 70%);
-            top: -10%;
-            left: -5%;
-            animation: floatGlow1 22s infinite alternate ease-in-out;
-        }
-
-        .bg-glow-2 {
-            width: 600px;
-            height: 600px;
-            background: radial-gradient(circle, var(--accent-secondary) 0%, rgba(124, 58, 237, 0) 70%);
-            bottom: -15%;
-            right: -5%;
-            animation: floatGlow2 26s infinite alternate ease-in-out;
-        }
-
-        .bg-glow-3 {
-            width: 450px;
-            height: 450px;
-            background: radial-gradient(circle, #ec4899 0%, rgba(236, 72, 153, 0) 70%);
-            top: 40%;
-            left: 60%;
-            animation: floatGlow3 20s infinite alternate ease-in-out;
-        }
-
-        .bg-vignette {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: radial-gradient(circle at center, transparent 30%, rgba(5, 2, 18, 0.85) 100%);
-            z-index: 2;
-            pointer-events: none;
-        }
-
-        @keyframes floatGlow1 {
-            0% {
-                transform: translate(0, 0) scale(1);
-            }
-
-            100% {
-                transform: translate(140px, 90px) scale(1.15);
-            }
-        }
-
-        @keyframes floatGlow2 {
-            0% {
-                transform: translate(0, 0) scale(1.1);
-            }
-
-            100% {
-                transform: translate(-120px, -140px) scale(0.9);
-            }
-        }
-
-        @keyframes floatGlow3 {
-            0% {
-                transform: translate(0, 0) scale(0.95);
-            }
-
-            100% {
-                transform: translate(90px, -80px) scale(1.12);
-            }
-        }
-
-        /* ── Centered Auth Container (Hidden by default until auth check finishes) ── */
-        .auth-wrapper {
-            display: none;
-            position: relative;
-            z-index: 10;
-            width: 100%;
-            max-width: 490px;
-            padding: 10px 0;
-            animation: fadeInPage 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-
-        /* ── Auth Gate Loading Overlay ── */
-        .auth-gate-loader {
-            display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 10;
-            color: #ffffff;
-            gap: 1.25rem;
-            font-family: var(--font-body);
-            animation: fadeInPage 0.3s ease forwards;
         }
-
-        .auth-gate-spinner {
-            width: 44px;
-            height: 44px;
-            border: 3.5px solid rgba(255, 255, 255, 0.15);
-            border-top-color: var(--accent-primary);
-            border-radius: 50%;
-            animation: spin 0.75s linear infinite;
-            box-shadow: 0 0 20px rgba(99, 102, 241, 0.35);
+        .dir-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: var(--lg-surface);
+            -webkit-backdrop-filter: blur(14px) saturate(185%);
+            backdrop-filter: blur(14px) saturate(185%);
+            border-bottom: 1px solid var(--border-color);
         }
-
-        .auth-gate-text {
-            font-size: 0.9375rem;
-            font-weight: 500;
-            color: rgba(255, 255, 255, 0.75);
-            letter-spacing: 0.02em;
-        }
-
-        /* ── White Translucent Glass Card ── */
-        .auth-card {
-            background: var(--card-glass);
-            backdrop-filter: blur(24px) saturate(180%);
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
-            border: 1px solid var(--card-border);
-            border-radius: var(--radius-lg);
-            padding: 3rem 2.5rem;
-            box-shadow: var(--shadow-premium);
-            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .auth-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 38px 85px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.22);
-        }
-
-        /* ── Brand / Header ── */
-        .brand-container {
-            text-align: center;
-            margin-bottom: 2.25rem;
-        }
-
-        .logo-badge {
-            width: 72px;
-            height: 72px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            border-radius: 50%;
+        .dir-topbar-inner {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 0.85rem 1.25rem;
             display: flex;
             align-items: center;
-            justify-content: center;
-            margin: 0 auto 1.25rem;
-            position: relative;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
-        }
-
-        .logo-icon {
-            font-size: 2.25rem;
-            z-index: 2;
-            animation: logoFloat 3.5s ease-in-out infinite;
-        }
-
-        .logo-glow {
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            background: var(--accent-primary);
-            border-radius: 50%;
-            filter: blur(15px);
-            opacity: 0.55;
-            z-index: 1;
-        }
-
-        .brand-container h2 {
-            font-family: var(--font-headings);
-            font-size: 1.75rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            color: #ffffff;
-            margin-bottom: 0.35rem;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-        }
-
-        .brand-container p {
-            font-size: 0.875rem;
-            color: var(--text-muted);
-            font-weight: 400;
-        }
-
-        /* ── Authentic Custom Tabs ── */
-        .auth-tabs {
-            display: flex;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
-            padding: 5px;
-            margin-bottom: 2.25rem;
-            gap: 6px;
-        }
-
-        .auth-tab {
-            flex: 1;
-            padding: 0.8rem 1rem;
-            border: none;
-            background: transparent;
-            border-radius: 12px;
-            font-weight: 700;
-            font-size: 0.875rem;
-            cursor: pointer;
-            transition: all 0.35s cubic-bezier(0.25, 1, 0.5, 1);
-            font-family: var(--font-body);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        /* Active State: Premium Purple Gradient, White Bold Text, Soft Glow Shadow */
-        .auth-tab.active {
-            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
-            color: #ffffff !important;
-            box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
-        }
-
-        /* Inactive State: Light Glass Background, Dark Text */
-        .auth-tab:not(.active) {
-            background: rgba(255, 255, 255, 0.72);
-            color: #110e29;
-        }
-
-        .auth-tab:not(.active):hover {
-            background: rgba(255, 255, 255, 0.9);
-            color: #0c0820;
-            transform: translateY(-1px);
-        }
-
-        /* ── Input styling ── */
-        .form-group {
-            margin-bottom: 1.5rem;
-        }
-
-        .form-label {
-            display: block;
-            font-size: 0.8125rem;
-            font-weight: 600;
-            color: rgba(255, 255, 255, 0.9);
-            margin-bottom: 0.5rem;
-            letter-spacing: 0.01em;
-        }
-
-        .input-wrapper {
-            position: relative;
-            display: flex;
-            align-items: center;
-        }
-
-        .input-icon {
-            position: absolute;
-            left: 14px;
-            font-size: 1rem;
-            color: rgba(255, 255, 255, 0.45);
-            pointer-events: none;
-            transition: color 0.3s;
-        }
-
-        .form-input {
-            width: 100%;
-            padding: 0.8rem 1rem 0.8rem 2.8rem;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1.5px solid rgba(255, 255, 255, 0.12);
-            border-radius: var(--radius-md);
-            font-size: 0.875rem;
-            color: #ffffff;
-            outline: none;
-            font-family: var(--font-body);
-            transition: all 0.3s ease;
-        }
-
-        .form-input::placeholder {
-            color: rgba(255, 255, 255, 0.35);
-        }
-
-        .form-input:focus {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: #818cf8;
-            box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.25);
-        }
-
-        .form-input:focus+.input-icon {
-            color: #818cf8;
-        }
-
-        .form-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
+            justify-content: space-between;
             gap: 1rem;
         }
-
-        /* ── Register Note Box ── */
-        .register-note {
-            background: rgba(99, 102, 241, 0.14);
-            border: 1px solid rgba(99, 102, 241, 0.28);
-            border-radius: var(--radius-md);
-            padding: 1rem 1.15rem;
-            margin-bottom: 1.5rem;
+        .dir-brand {
             display: flex;
+            align-items: center;
             gap: 0.75rem;
-            font-size: 0.8125rem;
-            color: #cbd5e1;
-            line-height: 1.55;
-            animation: slideDown 0.4s ease;
+            text-decoration: none;
+            color: var(--text-dark);
         }
-
-        .note-icon {
-            font-size: 1.25rem;
-            line-height: 1;
-        }
-
-        .register-note strong {
-            display: block;
-            color: #a5b4fc;
-            font-weight: 700;
-            margin-bottom: 0.2rem;
-        }
-
-        /* ── Alerts ── */
-        .alert {
-            padding: 0.875rem 1.15rem;
-            border-radius: var(--radius-md);
-            font-size: 0.875rem;
-            margin-bottom: 1.5rem;
-            line-height: 1.45;
-            font-weight: 500;
-            animation: slideDown 0.35s ease;
-        }
-
-        .alert-error {
-            background: rgba(239, 68, 68, 0.16);
-            border: 1px solid rgba(239, 68, 68, 0.32);
-            color: #fca5a5;
-        }
-
-        .alert-info {
-            background: rgba(59, 130, 246, 0.16);
-            border: 1px solid rgba(59, 130, 246, 0.32);
-            color: #93c5fd;
-        }
-
-        /* ── Custom Styled Buttons ── */
-        .btn-auth {
-            width: 100%;
-            padding: 0.9rem;
-            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+        .dir-brand-mark {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: var(--accent-gradient);
             color: #ffffff;
-            border: none;
-            border-radius: var(--radius-md);
-            font-size: 0.9375rem;
-            font-weight: 700;
-            cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 0.6rem;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-            margin-top: 0.75rem;
-            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.35);
-            font-family: var(--font-body);
+            font-weight: 800;
+            font-size: 1.05rem;
+            box-shadow: 0 8px 18px rgba(22, 163, 74, 0.25);
+            flex-shrink: 0;
         }
-
-        .btn-auth:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.55), 0 0 35px rgba(124, 58, 237, 0.35);
+        .dir-brand-title {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 800;
+            font-size: 1.05rem;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
         }
-
-        .btn-auth:active:not(:disabled) {
-            transform: translateY(-0.5px);
+        .dir-brand-short {
+            display: none;
         }
-
-        .btn-auth:disabled {
-            opacity: 0.65;
-            cursor: not-allowed;
-        }
-
-        /* ── Spinners ── */
-        .spinner {
-            width: 20px;
-            height: 20px;
-            border: 2px solid rgba(255, 255, 255, 0.35);
-            border-top-color: #ffffff;
-            border-radius: 50%;
-            animation: spin 0.75s linear infinite;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        /* ── Footer ── */
-        .auth-footer {
-            text-align: center;
-            margin-top: 2rem;
+        .dir-brand-sub {
             font-size: 0.75rem;
-            color: rgba(255, 255, 255, 0.4);
-            letter-spacing: 0.02em;
+            color: var(--text-muted);
+            font-weight: 600;
         }
-
-        /* ── Keyframe Animations ── */
-        @keyframes fadeInPage {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @keyframes logoFloat {
-
-            0%,
-            100% {
-                transform: translateY(0);
-            }
-
-            50% {
-                transform: translateY(-5px);
-            }
-        }
-
-        @keyframes slideDown {
-            from {
-                opacity: 0;
-                transform: translateY(-10px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* ── Responsive Styling ── */
-        @media (max-width: 640px) {
-            body {
-                padding: 1rem 0.75rem;
-            }
-
-            .auth-card {
-                padding: 2.25rem 1.5rem;
-                border-radius: 20px;
-            }
-
-            .form-row {
-                grid-template-columns: 1fr;
-                gap: 0;
-            }
-
-            .brand-container h2 {
-                font-size: 1.5rem;
-            }
-        }
-
-        /* Premium custom inline validation styles */
-        .form-input.is-invalid {
-            border-color: #ef4444 !important;
-            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.15) !important;
-        }
-
-        .form-input.is-valid {
-            border-color: #10b981 !important;
-            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15) !important;
-        }
-
-        .error-message {
-            color: #fca5a5;
-            font-size: 0.75rem;
-            font-weight: 500;
-            margin-top: 0.4rem;
+        .dir-actions {
             display: flex;
             align-items: center;
-            gap: 4px;
-            opacity: 0;
-            transform: translateY(-5px);
-            transition: all 0.3s ease;
-            height: 0;
-            overflow: hidden;
+            gap: 0.65rem;
+            flex-shrink: 0;
         }
-
-        .error-message.visible {
-            opacity: 1;
-            transform: translateY(0);
-            height: auto;
-            margin-bottom: 0.5rem;
+        .btn-admin-entry {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.45rem 1rem;
+            border-radius: 12px;
+            background: var(--accent-gradient);
+            color: #ffffff;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 8px 20px rgba(22, 163, 74, 0.25);
+            transition: transform 0.15s ease, filter 0.15s ease;
+            white-space: nowrap;
+        }
+        .btn-admin-entry:hover {
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+        }
+        .dir-main {
+            flex: 1;
+            width: 100%;
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 2rem 1.25rem 3.5rem;
+        }
+        .hero-panel {
+            padding: 1.75rem 1.75rem;
+            margin-bottom: 1.75rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.25rem;
+        }
+        .hero-copy {
+            flex: 1;
+            min-width: 260px;
+        }
+        .hero-eyebrow {
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--primary);
+            margin-bottom: 0.4rem;
+        }
+        .hero-title {
+            font-size: clamp(1.6rem, 3vw, 2.25rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            line-height: 1.15;
+            margin-bottom: 0.45rem;
+        }
+        .hero-subtitle {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            max-width: 58ch;
+        }
+        .hero-metric-box {
+            display: flex;
+            align-items: center;
+            gap: 1.15rem;
+            padding: 0.9rem 1.35rem;
+            border-radius: 18px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+        }
+        .hero-count {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.15rem;
+            font-weight: 800;
+            color: var(--primary);
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .hero-count-label {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .dir-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.85rem;
+            margin-bottom: 1.35rem;
+        }
+        .dir-search-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 240px;
+            max-width: 440px;
+        }
+        .dir-search-wrap svg {
+            position: absolute;
+            left: 0.9rem;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 18px;
+            height: 18px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .dir-search-input {
+            width: 100%;
+            min-height: 44px;
+            padding: 0.55rem 0.95rem 0.55rem 2.65rem;
+            border-radius: 14px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-dark);
+            font-size: 0.92rem;
+            font-weight: 500;
+            outline: none;
+            transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .dir-search-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--accent-light);
+        }
+        .dir-summary-line {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .fests-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+            gap: 1.15rem;
+        }
+        .fest-card {
+            padding: 1.35rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 1rem;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        .fest-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--primary);
+        }
+        .fest-card.liquid-glass-lens:hover::before {
+            border-color: var(--primary);
+        }
+        .fest-card-title {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 1.15rem;
+            font-weight: 800;
+            line-height: 1.25;
+            margin-bottom: 0.25rem;
+            color: var(--text-dark);
+        }
+        .fest-card-org {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--primary);
+            margin-bottom: 0.4rem;
+        }
+        .fest-card-meta {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+        .fest-card-slug {
+            display: inline-block;
+            margin-top: 0.55rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .fest-card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding-top: 0.85rem;
+            border-top: 1px solid var(--border-color);
+        }
+        .fest-card-stats {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .btn-enter-fest {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            min-height: 40px;
+            padding: 0.45rem 1rem;
+            border-radius: 12px;
+            background: var(--accent-gradient);
+            color: #ffffff;
+            text-decoration: none;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 0.84rem;
+            font-weight: 700;
+            box-shadow: 0 6px 16px rgba(22, 163, 74, 0.22);
+            transition: transform 0.14s ease, filter 0.14s ease;
+        }
+        .btn-enter-fest:hover {
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+        }
+        .dir-empty {
+            padding: 2.5rem 1.5rem;
+            text-align: center;
+            color: var(--text-muted);
+        }
+        .dir-footer {
+            border-top: 1px solid var(--border-color);
+            padding: 1rem 1.25rem;
+            text-align: center;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+        @media (max-width: 640px) {
+            .dir-topbar-inner {
+                padding: 0.65rem 0.75rem;
+                gap: 0.5rem;
+            }
+            .dir-brand {
+                gap: 0.5rem;
+                min-width: 0;
+            }
+            .dir-brand > div {
+                min-width: 0;
+            }
+            .dir-brand-mark {
+                width: 34px;
+                height: 34px;
+                font-size: 0.95rem;
+                border-radius: 10px;
+            }
+            .dir-brand-title {
+                font-size: 0.94rem;
+                white-space: nowrap;
+            }
+            .dir-brand-full {
+                display: none;
+            }
+            .dir-brand-short {
+                display: inline;
+            }
+            .dir-brand-sub {
+                display: none;
+            }
+            .dir-actions {
+                gap: 0.4rem;
+            }
+            .theme-toggle-btn {
+                min-height: 36px;
+                padding: 0.35rem 0.6rem;
+                font-size: 0.75rem;
+                gap: 0.3rem;
+            }
+            .btn-admin-entry {
+                min-height: 36px;
+                padding: 0.35rem 0.72rem;
+                font-size: 0.78rem;
+            }
+            .dir-main {
+                padding: 1.25rem 0.85rem 2.5rem;
+            }
+            .hero-panel {
+                padding: 1.25rem;
+            }
         }
     </style>
 </head>
-
 <body>
-    <!-- Background Elements -->
-    <div class="bg-glow-container">
-        <div class="bg-glow bg-glow-1"></div>
-        <div class="bg-glow bg-glow-2"></div>
-        <div class="bg-glow bg-glow-3"></div>
-        <div class="bg-vignette"></div>
-    </div>
-
-    <!-- Auth Gate Loading Screen -->
-    <div id="authGateLoader" class="auth-gate-loader">
-        <div class="auth-gate-spinner"></div>
-        <div class="auth-gate-text">Verifying authentication...</div>
-    </div>
-
-    <!-- Centered Login Card -->
-    <main class="auth-wrapper" id="authWrapper">
-        <div class="auth-card">
-            <!-- Brand Logo Header -->
-            <div class="brand-container">
-                <div class="logo-badge">
-                    <span class="logo-icon">🏫</span>
-                    <div class="logo-glow"></div>
+    <header class="dir-topbar">
+        <div class="dir-topbar-inner">
+            <a href="/" class="dir-brand">
+                <div class="dir-brand-mark" aria-hidden="true">F</div>
+                <div>
+                    <div class="dir-brand-title">
+                        <span class="dir-brand-full">Fest Management Soft</span>
+                        <span class="dir-brand-short">Fest Soft</span>
+                    </div>
+                    <div class="dir-brand-sub">Hosted Festival Directory</div>
                 </div>
-                <h2>EVENT PORTAL</h2>
-                <p>Cultural & Arts Festival Management System</p>
-            </div>
-
-            <!-- Integrated Glass Tabs -->
-            <div class="auth-tabs">
-                <button class="auth-tab active" id="tabLogin">Admin Login</button>
-                <button class="auth-tab" id="tabRegister">Teacher Registration</button>
-            </div>
-
-            <!-- Alert messages wrapper -->
-            <div id="alertMessage" class="alert hidden"></div>
-
-            <!-- Forms wrapper -->
-            <div class="forms-container">
-                <!-- ADMIN LOGIN FORM -->
-                <form id="loginForm">
-                    <div class="form-group">
-                        <label class="form-label" for="loginEmail">Email Address</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">✉️</span>
-                            <input type="email" id="loginEmail" class="form-input" required
-                                placeholder="your@email.com">
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="loginPassword">Password</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">🔑</span>
-                            <input type="password" id="loginPassword" class="form-input" required placeholder="••••••••"
-                                minlength="6">
-                        </div>
-                    </div>
-                    <button type="submit" class="btn-auth" id="loginBtn">
-                        <span class="btn-text">Sign In</span>
-                        <span class="spinner hidden" id="loginSpinner"></span>
-                    </button>
-                    <div style="display:flex;align-items:center;gap:10px;margin:1rem 0 0.75rem;">
-                        <span style="flex:1;height:1px;background:rgba(255,255,255,0.14);"></span>
-                        <span style="font-size:0.75rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.06em;">or</span>
-                        <span style="flex:1;height:1px;background:rgba(255,255,255,0.14);"></span>
-                    </div>
-                    <button type="button" class="btn-auth" id="googleLoginBtn" style="margin-top:0;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.22);box-shadow:none;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.5 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"/>
-                        </svg>
-                        <span class="btn-text">Continue with Google</span>
-                        <span class="spinner hidden" id="googleLoginSpinner"></span>
-                    </button>
-                </form>
-
-                <!-- TEACHER REGISTRATION FORM -->
-                <form id="registerForm" class="hidden" novalidate>
-                    <div class="register-note">
-                        <span class="note-icon">👋</span>
-                        <div class="note-content">
-                            <strong>Teacher / Ustad Registration</strong>
-                            After submitting, your account will be reviewed by the Super Admin before activation.
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="regFullName">Full Name</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">👤</span>
-                            <input type="text" id="regFullName" class="form-input" required
-                                placeholder="e.g. Zainul Abid JK">
-                        </div>
-                        <div class="error-message" id="err-regFullName"></div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="regEmail">Email Address</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">✉️</span>
-                            <input type="email" id="regEmail" class="form-input" required placeholder="your@email.com">
-                        </div>
-                        <div class="error-message" id="err-regEmail"></div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="regPhone">Phone Number</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">📞</span>
-                            <input type="tel" id="regPhone" class="form-input" required
-                                placeholder="e.g. 9207846064">
-                        </div>
-                        <div class="error-message" id="err-regPhone"></div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="regPlace">Place / Location</label>
-                        <div class="input-wrapper">
-                            <span class="input-icon">📍</span>
-                            <input type="text" id="regPlace" class="form-input" required
-                                placeholder="e.g. Kasaragod, Kerala">
-                        </div>
-                        <div class="error-message" id="err-regPlace"></div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label class="form-label" for="regPassword">Password</label>
-                            <div class="input-wrapper">
-                                <span class="input-icon">🔑</span>
-                                <input type="password" id="regPassword" class="form-input" required
-                                    placeholder="Min 6 characters">
-                            </div>
-                            <div class="error-message" id="err-regPassword"></div>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="regConfirmPassword">Confirm Password</label>
-                            <div class="input-wrapper">
-                                <span class="input-icon">🔒</span>
-                                <input type="password" id="regConfirmPassword" class="form-input" required
-                                    placeholder="Re-enter password">
-                            </div>
-                            <div class="error-message" id="err-regConfirmPassword"></div>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn-auth" id="registerBtn">
-                        <span class="btn-text">Register</span>
-                        <span class="spinner hidden" id="registerSpinner"></span>
-                    </button>
-                </form>
-            </div>
-
-            <!-- Footer -->
-            <div class="auth-footer">
-             Event Portal &copy; 2026 &bull; Created by Zainul Abid JK Himami
+            </a>
+            <div class="dir-actions">
+                <button type="button" class="theme-toggle-btn" data-theme-toggle>
+                    <span data-theme-icon aria-hidden="true">🌙</span>
+                    <span data-theme-label>Dark</span>
+                </button>
+                <a href="/admin" class="btn-admin-entry">
+                    <span>Admin Login</span>
+                </a>
             </div>
         </div>
+    </header>
+
+    <main class="dir-main">
+        <section class="hero-panel liquid-glass liquid-glass-lens">
+            <div class="hero-copy">
+                <div class="hero-eyebrow">Live Hosted Portals</div>
+                <h1 class="hero-title">Hosted Festival Websites</h1>
+                <p class="hero-subtitle">Select a festival below to enter its live public scoreboard, published results, and notices, or open Admin Login to manage your event.</p>
+            </div>
+            <div class="hero-metric-box">
+                <div class="hero-count" id="hostedFestsCount">--</div>
+                <div>
+                    <div class="hero-count-label">Websites Hosted</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);" id="hostedActiveHint">Syncing directory…</div>
+                </div>
+            </div>
+        </section>
+
+        <div class="dir-toolbar">
+            <div class="dir-search-wrap">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                </svg>
+                <input type="search" id="festDirectorySearch" class="dir-search-input" placeholder="Search festivals by name or city…" autocomplete="off" />
+            </div>
+            <div class="dir-summary-line" id="directoryFilterSummary">Loading hosted websites…</div>
+        </div>
+
+        <section id="festsGrid" class="fests-grid" aria-live="polite">
+            <div class="liquid-glass dir-empty" style="grid-column: 1 / -1;">
+                Loading hosted festival websites…
+            </div>
+        </section>
     </main>
 
-    <!-- Load Firebase and Auth Scripts -->
-    <script type="module" src="./js/firebase.js"></script>
-    <script type="module" src="./js/auth.js"></script>
-    <script>
-        // Support URL Hash focus mapping (e.g. #register for opening Teacher Registration tab automatically)
-        window.addEventListener('DOMContentLoaded', () => {
-            if (window.location.hash === '#register') {
-                const tabReg = document.getElementById('tabRegister');
-                if (tabReg) {
-                    tabReg.click();
+    <footer class="dir-footer">
+        Fest Management Soft · Direct festival links via <span class="mono">/festname</span> · Staff workspace via <a href="/admin" style="color:var(--primary);font-weight:700;text-decoration:none;">/admin</a>
+    </footer>
+
+    <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module">
+        import { db } from '/js/firebase.js';
+        import { collection, getDocs, doc, getDoc } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js';
+        import { slugifyFestName, escapeHTML, debounce } from '/js/core-utils.js';
+
+        const gridEl = document.getElementById('festsGrid');
+        const countEl = document.getElementById('hostedFestsCount');
+        const hintEl = document.getElementById('hostedActiveHint');
+        const summaryEl = document.getElementById('directoryFilterSummary');
+        const searchEl = document.getElementById('festDirectorySearch');
+
+        let allFests = [];
+
+        function renderFests(filterText = '') {
+            const q = String(filterText || '').trim().toLowerCase();
+            const list = q
+                ? allFests.filter(f =>
+                    (f.festivalTitle || '').toLowerCase().includes(q) ||
+                    (f.name || '').toLowerCase().includes(q) ||
+                    (f.slug || '').toLowerCase().includes(q) ||
+                    (f.location || '').toLowerCase().includes(q) ||
+                    (f.academicYear || '').toLowerCase().includes(q)
+                )
+                : allFests;
+
+            if (countEl) countEl.textContent = String(allFests.length);
+            if (hintEl) {
+                const activeCnt = allFests.filter(f => (f.status || 'active') === 'active').length;
+                hintEl.textContent = `${activeCnt} active portal${activeCnt === 1 ? '' : 's'}`;
+            }
+            if (summaryEl) {
+                summaryEl.textContent = q
+                    ? `Showing ${list.length} of ${allFests.length} hosted websites`
+                    : `${allFests.length} hosted website${allFests.length === 1 ? '' : 's'} available`;
+            }
+
+            if (!gridEl) return;
+            if (list.length === 0) {
+                gridEl.innerHTML = `
+                    <div class="liquid-glass dir-empty" style="grid-column: 1 / -1;">
+                        <p style="font-weight:700;color:var(--text-dark);margin-bottom:0.35rem;">No hosted festival websites match "${escapeHTML(q || 'your search')}"</p>
+                        <p style="font-size:0.85rem;">Super Admins can create or activate festival websites from <a href="/admin" style="color:var(--primary);font-weight:700;">Admin Login</a>.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            gridEl.innerHTML = list.map(f => {
+                const rawTitle = String(f.festivalTitle || f.name || f.slug).trim();
+                const rawOrg = String(f.name || '').trim();
+                const title = escapeHTML(rawTitle);
+                const showOrg = rawOrg && rawOrg.toLowerCase() !== rawTitle.toLowerCase();
+                const org = escapeHTML(rawOrg);
+                const metaParts = [f.academicYear, f.location, f.instituteType].filter(Boolean).map(escapeHTML);
+                const metaText = metaParts.join(' · ') || 'Public Results & Live Scoreboard';
+                const slug = encodeURIComponent(f.slug);
+                const pubCount = Number(f.publishedCount || 0);
+                const progCount = Number(f.programsCount || 0);
+                const statsLine = progCount > 0 ? `${pubCount}/${progCount} published` : `${pubCount} results`;
+                const isInactive = f.status && f.status !== 'active';
+
+                return `
+                    <article class="fest-card liquid-glass liquid-glass-lens">
+                        <div>
+                            <h2 class="fest-card-title">${title}</h2>
+                            ${showOrg ? `<div class="fest-card-org">${org}</div>` : ''}
+                            <div class="fest-card-meta">${metaText}${isInactive ? ' · Inactive' : ''}</div>
+                            <div class="fest-card-slug">/${escapeHTML(f.slug)}</div>
+                        </div>
+                        <div class="fest-card-footer">
+                            <span class="fest-card-stats">${escapeHTML(statsLine)}</span>
+                            <a href="/${slug}" class="btn-enter-fest">
+                                <span>Enter</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        async function loadHostedFests() {
+            try {
+                const snap = await getDocs(collection(db, 'publicFests'));
+                allFests = snap.docs.map(d => {
+                    const data = d.data() || {};
+                    return {
+                        slug: data.slug || d.id,
+                        instituteId: data.instituteId || d.id,
+                        name: data.name || data.instituteName || d.id,
+                        festivalTitle: data.festivalTitle || data.name || d.id,
+                        academicYear: data.academicYear || '',
+                        tagline: data.tagline || '',
+                        location: data.location || '',
+                        instituteType: data.instituteType || '',
+                        status: data.status || 'active',
+                        publishedCount: data.publishedCount || 0,
+                        programsCount: data.programsCount || 0
+                    };
+                });
+
+                // Fallback read of default institute if publicFests directory hasn't been seeded yet
+                if (allFests.length === 0) {
+                    const [instSnap, evSnap, dashSnap] = await Promise.all([
+                        getDoc(doc(db, 'institutes', 'hidayathussibiyan')).catch(() => null),
+                        getDoc(doc(db, 'institutes', 'hidayathussibiyan', 'metadata', 'eventConfig')).catch(() => null),
+                        getDoc(doc(db, 'institutes', 'hidayathussibiyan', 'metadata', 'dashboard')).catch(() => null)
+                    ]);
+                    if (instSnap && instSnap.exists()) {
+                        const inst = instSnap.data() || {};
+                        const ev = (evSnap && evSnap.exists()) ? evSnap.data() : {};
+                        const dash = (dashSnap && dashSnap.exists()) ? dashSnap.data() : {};
+                        allFests.push({
+                            slug: slugifyFestName(inst.publicSlug || 'hidayathussibiyan', 'hidayathussibiyan'),
+                            instituteId: 'hidayathussibiyan',
+                            name: inst.instituteName || inst.name || 'Hidayathussibiyan Madrasa',
+                            festivalTitle: ev.eventName || inst.name || 'Hidayathussibiyan Madrasa',
+                            academicYear: ev.academicYear || '',
+                            tagline: ev.eventTagline || '',
+                            location: ev.eventLocation || ev.madrasaLocation || '',
+                            instituteType: inst.type || 'Festival',
+                            status: inst.status || 'active',
+                            publishedCount: dash.publicPublishedResultsCount || 0,
+                            programsCount: dash.programsCount || 0
+                        });
+                    }
+                }
+
+                allFests.sort((a, b) => {
+                    if ((a.status === 'active') !== (b.status === 'active')) {
+                        return a.status === 'active' ? -1 : 1;
+                    }
+                    return String(a.festivalTitle || a.name).localeCompare(String(b.festivalTitle || b.name));
+                });
+
+                renderFests(searchEl ? searchEl.value : '');
+            } catch (err) {
+                console.warn('Directory fetch notice:', err);
+                if (countEl) countEl.textContent = '0';
+                if (summaryEl) summaryEl.textContent = 'Unable to load directory right now';
+                if (gridEl) {
+                    gridEl.innerHTML = `<div class="liquid-glass dir-empty" style="grid-column:1 / -1;">Unable to load hosted websites right now. Please refresh or open <a href="/admin" style="color:var(--primary);font-weight:700;">Admin Login</a>.</div>`;
                 }
             }
-        });
+        }
+
+        if (searchEl) {
+            const debouncedFilter = debounce((val) => renderFests(val), 120);
+            searchEl.addEventListener('input', () => debouncedFilter(searchEl.value));
+        }
+
+        loadHostedFests();
     </script>
 </body>
-
 </html>
