@@ -23,9 +23,11 @@
             } catch (e) { }
         })();
     </script>
+    <meta name="theme-color" content="#F8FAF9">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/dashboard.css">
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css">
+    <link rel="stylesheet" href="/css/ui-engine.css">
     <style>
         * { box-sizing: border-box; }
         body { overflow-x: clip; }
@@ -40,8 +42,9 @@
         .topbar-right-wrap {
             display: flex;
             align-items: center;
-            gap: 0.65rem;
-            flex-wrap: wrap;
+            gap: 0.45rem;
+            flex-wrap: nowrap;
+            flex-shrink: 0;
         }
 
         .sa-kpi-grid {
@@ -144,6 +147,24 @@
             outline: none;
             min-height: 42px;
             min-width: 125px;
+        }
+
+        @media (max-width: 1120px) {
+            .filters-group {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                width: 100%;
+                gap: 0.6rem;
+            }
+            .toolbar-select {
+                min-width: 0;
+                width: 100%;
+            }
+        }
+        @media (max-width: 480px) {
+            .filters-group {
+                grid-template-columns: 1fr;
+            }
         }
 
         .institutes-stats-bar {
@@ -328,7 +349,7 @@
             border-radius: 14px;
             box-shadow: var(--lg-shadow);
             min-width: 195px;
-            z-index: 60;
+            z-index: 140;
             display: none;
             flex-direction: column;
             padding: 0.4rem;
@@ -399,7 +420,7 @@
 
         .page-btn.active {
             background: var(--primary);
-            color: #ffffff;
+            color: var(--geo-on-accent, #ffffff);
             border-color: var(--primary);
         }
 
@@ -459,7 +480,7 @@
             width: 94% !important;
         }
 
-        @media (min-width: 768px) {
+        @media (min-width: 1200px) {
             .institutes-table-card .table-responsive {
                 overflow: visible !important;
             }
@@ -476,54 +497,46 @@
 <body class="dashboard-body hidden" style="display: none;">
 
     <!-- Vertical Left Sidebar -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="superAdminSidebar">
         <div class="sidebar-brand">
             <div style="display:flex; align-items:center; gap:0.55rem; min-width:0;">
-                <span style="font-size:1.25rem;">🌿</span>
+                <span class="geo-prism-mark" style="width:32px;height:32px;border-radius:9px;" aria-hidden="true">
+                    <img src="/assets/fms-logo.svg" alt="FMS" width="32" height="32" referrerpolicy="no-referrer" />
+                </span>
                 <h2 class="sidebar-brand-text" style="margin:0;">Super Admin</h2>
             </div>
-            <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar" title="Collapse / Expand sidebar">⇄</button>
-            <button class="close-sidebar-btn" id="closeSidebarBtn" aria-label="Close Menu">&times;</button>
+            <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar" title="Collapse / Expand sidebar">
+                <span data-ui-glyph="chevronLeft" data-size="16" data-frame="false"></span>
+            </button>
+            <button class="close-sidebar-btn" id="closeSidebarBtn" aria-label="Close Menu"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
         </div>
         <nav class="sidebar-nav">
             <div class="sidebar-section-label">Platform Control</div>
             <a href="#institutes" class="nav-item active" id="navInstitutes" data-section="institutes" title="Festivals">
-                <span class="icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" style="width:1.2rem; height:1.2rem;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.33l-7.5-5-7.5 5V21" />
-                    </svg>
-                </span>
-                <span class="nav-label">Festivals & Institutes</span>
+                <span class="icon" data-ui-glyph="dashboard" data-size="22"></span>
+                <span class="nav-label">Festivals</span>
+            </a>
+            <a href="#home" class="nav-item" id="navHome" data-section="home" title="Home Screen Control">
+                <span class="icon" data-ui-glyph="home" data-size="22"></span>
+                <span class="nav-label">Home Screen</span>
             </a>
             <a href="#pending" class="nav-item" id="navPending" data-section="pending" title="Pending Requests">
-                <span class="icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" style="width:1.2rem; height:1.2rem;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                    </svg>
-                </span>
-                <span class="nav-label">Pending Requests</span>
+                <span class="icon" data-ui-glyph="pending" data-size="22"></span>
+                <span class="nav-label">Requests</span>
                 <span class="pending-badge hidden" id="pendingBadge">0</span>
             </a>
             <a href="#users" class="nav-item" id="navUsers" data-section="users" title="Users & Roles">
-                <span class="icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" style="width:1.2rem; height:1.2rem;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.109A11.386 11.386 0 0 0 12 20.25a11.386 11.386 0 0 0-3-1.013V19.13c0-1.113.285-2.16.786-3.07M12 20.25a11.386 11.386 0 0 1-3-1.013m0 0A9.38 9.38 0 0 1 6.375 19.5 9.337 9.337 0 0 1 2.254 18.5a4.125 4.125 0 0 1 7.533-2.493M9 19.128v-.003c0-1.112.285-2.16.786-3.07m0 0a11.38 11.38 0 0 0 3-1.012m-3 1.012A11.387 11.387 0 0 0 12 14c.95 0 1.868.118 2.742.342m-.482 4.887a11.38 11.38 0 0 0 3-1.013M12 2.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Z" />
-                    </svg>
-                </span>
-                <span class="nav-label">Users & Roles</span>
+                <span class="icon" data-ui-glyph="teams" data-size="22"></span>
+                <span class="nav-label">Users &amp; Roles</span>
             </a>
 
             <div class="sidebar-section-label" style="margin-top:0.75rem;">Quick Links</div>
-            <a href="/" target="_blank" rel="noopener" class="nav-item" title="Public Hosted Directory">
-                <span class="icon">🌐</span>
-                <span class="nav-label">Hosted Directory</span>
+            <a href="/" target="_blank" rel="noopener" class="nav-item" title="Open Public Home">
+                <span class="icon" data-ui-glyph="globe" data-size="22"></span>
+                <span class="nav-label">Open Home</span>
             </a>
             <a href="#" class="nav-item" id="logoutBtn" title="Logout">
-                <span class="icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" style="width:1.2rem; height:1.2rem;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75" />
-                    </svg>
-                </span>
+                <span class="icon" data-ui-glyph="logout" data-size="22"></span>
                 <span class="nav-label">Logout</span>
             </a>
         </nav>
@@ -533,17 +546,45 @@
     <main class="main-content">
         <header class="topbar">
             <div class="topbar-left">
-                <button class="menu-btn" id="mobileMenuBtn" aria-label="Open Menu">☰</button>
-                <h1 class="page-title" id="pageTitle">Hosted Festivals & Institutes</h1>
-            </div>
-            <div class="topbar-right-wrap">
-                <button type="button" class="theme-toggle-btn" data-theme-toggle="true" aria-label="Toggle theme">
-                    <span data-theme-icon aria-hidden="true">🌙</span>
-                    <span data-theme-label>Dark</span>
+                <button type="button" class="menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="superAdminSidebar">
+                    <span data-ui-glyph="menu" data-size="22" data-frame="false"></span>
                 </button>
-                <div class="topbar-actions" id="topbarActions">
-                    <button class="btn btn-primary" id="openAddModalBtn">+ New Festival</button>
-                </div>
+                <h1 class="page-title" id="pageTitle">Hosted Festivals</h1>
+            </div>
+            <nav class="topbar-center-dock" aria-label="Console quick switch">
+                <button type="button" class="topbar-dock-pill active" data-sa-dock="institutes">
+                    <span data-ui-glyph="dashboard" data-size="15" data-frame="false"></span>
+                    <span>Festivals</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-sa-dock="home">
+                    <span data-ui-glyph="home" data-size="15" data-frame="false"></span>
+                    <span>Home Studio</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-sa-dock="pending">
+                    <span data-ui-glyph="pending" data-size="15" data-frame="false"></span>
+                    <span>Requests</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-sa-dock="users">
+                    <span data-ui-glyph="teams" data-size="15" data-frame="false"></span>
+                    <span>Users</span>
+                </button>
+            </nav>
+            <div class="topbar-right-wrap">
+                <button type="button" class="cmd-trigger-btn" id="btnOpenCmdPalette" title="Quick Jump (Ctrl+K)">
+                    <span data-ui-glyph="search" data-size="15" data-frame="false"></span>
+                    <span class="cmd-trigger-label">Quick Jump</span>
+                    <kbd class="cmd-trigger-kbd">Ctrl+K</kbd>
+                </button>
+                <button type="button" class="theme-toggle-btn" data-theme-toggle="true" aria-label="Toggle theme">
+                    <span data-theme-icon aria-hidden="true"></span>
+                    <span data-theme-label>Theme</span>
+                </button>
+            </div>
+            <div class="topbar-actions" id="topbarActions">
+                <button class="btn btn-primary" id="openAddModalBtn" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span data-ui-glyph="plus" data-size="16" data-frame="false" style="display:inline-flex;"></span>
+                    <span>New Festival</span>
+                </button>
             </div>
         </header>
 
@@ -553,29 +594,55 @@
                 <div class="spinner"></div>
             </div>
 
-            <div class="sa-kpi-grid">
-                <div class="liquid-glass liquid-glass-lens sa-kpi-card">
-                    <span class="sa-kpi-label">Hosted Festivals</span>
-                    <span class="sa-kpi-value mono" id="kpiTotalInsts">0</span>
+            <div class="bento-telemetry-shell">
+                <div class="bento-hero-card">
+                    <div class="bento-hero-top">
+                        <div>
+                            <p class="bento-kicker">Active Platform Capacity</p>
+                            <h2 class="bento-hero-metric" id="kpiActiveInsts">0</h2>
+                        </div>
+                        <span data-ui-glyph="globe" data-size="34"></span>
+                    </div>
+                    <div class="bento-hero-sub">
+                        <span id="saActivePct" style="font-family:var(--geo-font-mono);font-weight:700;color:var(--geo-accent-ink);">0% active</span>
+                        <span>across all hosted sites</span>
+                    </div>
+                    <div class="bento-progress-track" aria-hidden="true">
+                        <div class="bento-progress-fill" id="saHeroProgressFill" style="width:0%;"></div>
+                    </div>
                 </div>
-                <div class="liquid-glass liquid-glass-lens sa-kpi-card">
-                    <span class="sa-kpi-label">Active Sites</span>
-                    <span class="sa-kpi-value mono" id="kpiActiveInsts" style="color:var(--primary);">0</span>
-                </div>
-                <div class="liquid-glass liquid-glass-lens sa-kpi-card">
-                    <span class="sa-kpi-label">Pending Google Requests</span>
-                    <span class="sa-kpi-value mono" id="kpiPendingCount">0</span>
-                </div>
-                <div class="liquid-glass liquid-glass-lens sa-kpi-card">
-                    <span class="sa-kpi-label">Authorized Staff</span>
-                    <span class="sa-kpi-value mono" id="kpiUsersCount">0</span>
+                <div class="bento-mini-grid">
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Hosted Festivals</span>
+                            <span data-ui-glyph="dashboard" data-size="24"></span>
+                        </div>
+                        <p class="bento-tile-value" id="kpiTotalInsts">0</p>
+                        <span class="bento-tile-foot">Total provisioned portals</span>
+                    </div>
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Pending Requests</span>
+                            <span data-ui-glyph="pending" data-size="24"></span>
+                        </div>
+                        <p class="bento-tile-value" id="kpiPendingCount">0</p>
+                        <span class="bento-tile-foot">Google access approvals</span>
+                    </div>
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Authorized Staff</span>
+                            <span data-ui-glyph="teams" data-size="24"></span>
+                        </div>
+                        <p class="bento-tile-value" id="kpiUsersCount">0</p>
+                        <span class="bento-tile-foot">Teachers &amp; managers</span>
+                    </div>
                 </div>
             </div>
 
             <div class="institutes-toolbar-card">
                 <div class="toolbar-top-row">
                     <div class="search-input-group">
-                        <span class="search-icon">🔍</span>
+                        <span class="search-icon" data-ui-glyph="search" data-size="16" data-frame="false" style="display:inline-flex;align-items:center;"></span>
                         <input type="text" id="instSearchInput" placeholder="Search festival, slug, email, location...">
                     </div>
                     <div class="filters-group">
@@ -619,12 +686,13 @@
                     <table class="premium-table" id="institutesTable">
                         <thead>
                             <tr>
-                                <th class="inst-table-th" data-sort="name">Festival & Public URL <span class="sort-icon">⇅</span></th>
-                                <th class="inst-table-th" data-sort="district">Location <span class="sort-icon">⇅</span></th>
+                                <th class="inst-table-th" data-sort="name">Festival &amp; Public URL <span class="sort-icon" data-ui-glyph="sort" data-size="13" data-frame="false"></span></th>
+                                <th class="inst-table-th" data-sort="district">Location <span class="sort-icon" data-ui-glyph="sort" data-size="13" data-frame="false"></span></th>
                                 <th>Primary Contact</th>
-                                <th class="inst-table-th" data-sort="date_desc">Created <span class="sort-icon">⇅</span></th>
-                                <th class="inst-table-th" data-sort="expiry">Expiry <span class="sort-icon">⇅</span></th>
-                                <th class="inst-table-th" data-sort="status">Status <span class="sort-icon">⇅</span></th>
+                                <th class="inst-table-th" data-sort="date_desc">Created <span class="sort-icon" data-ui-glyph="sort" data-size="13" data-frame="false"></span></th>
+                                <th class="inst-table-th" data-sort="expiry">Expiry <span class="sort-icon" data-ui-glyph="sort" data-size="13" data-frame="false"></span></th>
+                                <th class="inst-table-th" data-sort="status">Status <span class="sort-icon" data-ui-glyph="sort" data-size="13" data-frame="false"></span></th>
+                                <th>On Home</th>
                                 <th style="text-align: right;">Actions</th>
                             </tr>
                         </thead>
@@ -634,8 +702,8 @@
 
                 <div class="pagination-bar" id="paginationBar">
                     <div style="display: flex; align-items: center; gap: 0.75rem;">
-                        <span style="font-size: 0.84rem; color: var(--text-muted); font-weight: 600;" id="pageInfoText">Page 1 of 1</span>
-                        <select id="pageSizeSelect" class="toolbar-select" style="min-width: 90px; padding: 0.35rem 1.7rem 0.35rem 0.6rem; font-size: 0.8rem;">
+                        <span style="font-size: 0.84rem; color: var(--text-muted); font-weight: 600; white-space: nowrap;" id="pageInfoText">Page 1 of 1</span>
+                        <select id="pageSizeSelect" class="toolbar-select" style="width: auto; min-width: 96px; padding: 0.35rem 1.7rem 0.35rem 0.65rem; font-size: 0.8rem;">
                             <option value="10">10 / page</option>
                             <option value="25">25 / page</option>
                             <option value="50">50 / page</option>
@@ -653,7 +721,7 @@
                 <div class="spinner"></div>
             </div>
             <div class="pending-info-box">
-                <span style="font-size:1.35rem;">🔐</span>
+                <span data-ui-glyph="lock" data-size="24" style="display:inline-flex;"></span>
                 <p>Users who signed in with Google at <strong>/admin</strong> automatically appear here. Approve to promote them as a <strong>Teacher</strong> (full access to their assigned festival, zero Super Admin access) or <strong>Fest Admin</strong>.</p>
             </div>
             <div id="pendingGrid" class="pending-grid"></div>
@@ -664,7 +732,7 @@
             <div class="institutes-toolbar-card">
                 <div class="toolbar-top-row">
                     <div class="search-input-group">
-                        <span class="search-icon">🔍</span>
+                        <span class="search-icon" data-ui-glyph="search" data-size="16" data-frame="false" style="display:inline-flex;align-items:center;"></span>
                         <input type="text" id="usersSearchInput" placeholder="Search user name, email, or assigned festival...">
                     </div>
                     <div class="filters-group">
@@ -699,24 +767,171 @@
                 </div>
             </div>
         </section>
+
+        <!-- HOME SCREEN CONTROL CENTER -->
+        <section class="content-area hidden" id="sectionHome">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:1.25rem; align-items:start;">
+                <div class="institutes-toolbar-card" style="display:flex; flex-direction:column; gap:1.15rem;">
+                    <div>
+                        <h2 style="margin:0 0 0.25rem 0; font-size:1.15rem; font-weight:800;">Home Screen Visibility</h2>
+                        <p style="margin:0; font-size:0.84rem; color:var(--geo-ink-muted); line-height:1.5;">Control independently whether the hosted website count and festival directory appear on the public root URL (/).</p>
+                    </div>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:0.9rem 1rem; border:1px solid var(--geo-border); border-radius:12px; background:var(--geo-surface-alt);">
+                        <div>
+                            <div style="font-weight:700; font-size:0.9rem;">Show hosted website count</div>
+                            <div style="font-size:0.78rem; color:var(--geo-ink-muted);">Displays total hosted festivals, programs, and published results.</div>
+                        </div>
+                        <button type="button" class="geo-switch" id="toggleShowHostedCount" role="switch" aria-checked="false" aria-label="Toggle hosted website count on home screen">
+                            <span class="geo-switch-knob"></span>
+                        </button>
+                    </div>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:0.9rem 1rem; border:1px solid var(--geo-border); border-radius:12px; background:var(--geo-surface-alt);">
+                        <div>
+                            <div style="font-weight:700; font-size:0.9rem;">Show public festival directory</div>
+                            <div style="font-size:0.78rem; color:var(--geo-ink-muted);">When off, visitors only see the About overview and Admin Login.</div>
+                        </div>
+                        <button type="button" class="geo-switch" id="toggleShowHostedDirectory" role="switch" aria-checked="false" aria-label="Toggle public directory on home screen">
+                            <span class="geo-switch-knob"></span>
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="homeFeaturedSlug" style="display:block;font-weight:700;font-size:0.84rem;margin-bottom:0.35rem;">Pinned Featured Festival</label>
+                        <select id="homeFeaturedSlug" class="toolbar-select" style="width:100%;">
+                            <option value="">None (no spotlight card)</option>
+                        </select>
+                        <div style="font-size:0.76rem;color:var(--geo-ink-muted);margin-top:0.3rem;">Only active, non-hidden festivals can be pinned.</div>
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="homeHeroTitle" style="display:block;font-weight:700;font-size:0.84rem;margin-bottom:0.35rem;">Home Headline</label>
+                        <input type="text" id="homeHeroTitle" maxlength="90" placeholder="Festival operations, made effortless." style="width:100%;padding:0.65rem 0.85rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.9rem;" />
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="homeHeroSubtitle" style="display:block;font-weight:700;font-size:0.84rem;margin-bottom:0.35rem;">Visitor Guide Subtitle</label>
+                        <textarea id="homeHeroSubtitle" rows="2" maxlength="240" placeholder="Short description under the headline…" style="width:100%;padding:0.65rem 0.85rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.88rem;resize:vertical;"></textarea>
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="homeAboutSummary" style="display:block;font-weight:700;font-size:0.84rem;margin-bottom:0.35rem;">About Platform Summary</label>
+                        <textarea id="homeAboutSummary" rows="3" maxlength="400" placeholder="Shown to visitors when directory is hidden or below listings…" style="width:100%;padding:0.65rem 0.85rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.88rem;resize:vertical;"></textarea>
+                    </div>
+
+                    <div style="padding-top:0.9rem; border-top:1px solid var(--geo-border); display:flex; flex-direction:column; gap:0.95rem;">
+                        <div>
+                            <h3 style="margin:0 0 0.2rem 0; font-size:0.98rem; font-weight:800;">UI Engine Studio</h3>
+                            <p style="margin:0; font-size:0.8rem; color:var(--geo-ink-muted); line-height:1.45;">Set platform-wide optical defaults for every visitor. Individuals can still override locally from the Quick Panel.</p>
+                        </div>
+
+                        <div>
+                            <div style="font-weight:700; font-size:0.84rem; margin-bottom:0.45rem;">Accent Preset</div>
+                            <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0.5rem;" role="radiogroup" aria-label="Default accent preset">
+                                <button type="button" class="ui-qp-swatch-btn" data-home-accent="emerald" role="radio" aria-checked="true" style="display:flex;align-items:center;justify-content:center;gap:0.4rem;padding:0.55rem 0.45rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">
+                                    <span style="width:12px;height:12px;border-radius:4px;background:#059669;flex-shrink:0;"></span>Emerald
+                                </button>
+                                <button type="button" class="ui-qp-swatch-btn" data-home-accent="teal" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;gap:0.4rem;padding:0.55rem 0.45rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">
+                                    <span style="width:12px;height:12px;border-radius:4px;background:#0D9488;flex-shrink:0;"></span>Teal
+                                </button>
+                                <button type="button" class="ui-qp-swatch-btn" data-home-accent="cobalt" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;gap:0.4rem;padding:0.55rem 0.45rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">
+                                    <span style="width:12px;height:12px;border-radius:4px;background:#2563EB;flex-shrink:0;"></span>Cobalt
+                                </button>
+                                <button type="button" class="ui-qp-swatch-btn" data-home-accent="slate" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;gap:0.4rem;padding:0.55rem 0.45rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">
+                                    <span style="width:12px;height:12px;border-radius:4px;background:#334155;flex-shrink:0;"></span>Slate
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.35rem;">
+                                <label for="homeGlassBlurPx" style="font-weight:700; font-size:0.84rem;">Glass Blur Depth</label>
+                                <span id="homeGlassBlurValue" style="font-family:var(--geo-font-mono); font-size:0.78rem; font-weight:700; color:var(--geo-accent); font-variant-numeric:tabular-nums;">16px</span>
+                            </div>
+                            <input type="range" id="homeGlassBlurPx" min="0" max="28" step="1" value="16" style="width:100%; accent-color:var(--geo-accent); cursor:pointer;" />
+                        </div>
+
+                        <div>
+                            <div style="font-weight:700; font-size:0.84rem; margin-bottom:0.4rem;">Specular Rim Strength</div>
+                            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.45rem;" role="radiogroup" aria-label="Specular rim strength">
+                                <button type="button" data-home-specular="off" role="radio" aria-checked="false" style="padding:0.5rem 0.4rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">Off</button>
+                                <button type="button" data-home-specular="subtle" role="radio" aria-checked="false" style="padding:0.5rem 0.4rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">Subtle</button>
+                                <button type="button" data-home-specular="crisp" role="radio" aria-checked="true" style="padding:0.5rem 0.4rem;border-radius:10px;border:1px solid var(--geo-border-strong);background:var(--geo-surface);color:var(--geo-ink);font-size:0.78rem;font-weight:700;cursor:pointer;">Crisp</button>
+                            </div>
+                        </div>
+
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:0.8rem 0.95rem; border:1px solid var(--geo-border); border-radius:12px; background:var(--geo-surface-alt);">
+                            <div>
+                                <div style="font-weight:700; font-size:0.86rem;">Ambient glass orbs</div>
+                                <div style="font-size:0.76rem; color:var(--geo-ink-muted);">Soft radial tint behind frosted surfaces.</div>
+                            </div>
+                            <button type="button" class="geo-switch" id="toggleHomeAmbientOrbs" role="switch" aria-checked="true" aria-label="Toggle ambient glass orbs by default">
+                                <span class="geo-switch-knob"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; padding-top:0.5rem; border-top:1px solid var(--geo-border);">
+                        <a href="/" target="_blank" rel="noopener" class="btn btn-secondary">Preview Live Home</a>
+                        <button type="button" class="btn btn-primary" id="saveHomeSettingsBtn">Save Home Settings</button>
+                    </div>
+                </div>
+
+                <!-- Real-Time Miniature Preview -->
+                <div class="institutes-toolbar-card" style="display:flex; flex-direction:column; gap:1rem;">
+                    <div style="display:flex; align-items:center; justify-content:space-between;">
+                        <h3 style="margin:0; font-size:0.98rem; font-weight:800;">Live Home Preview</h3>
+                        <span id="homePreviewModeLabel" style="font-family:var(--geo-font-mono); font-size:0.76rem; color:var(--geo-accent); font-weight:700;">Private Mode</span>
+                    </div>
+                    <div id="homePreviewFrame" data-ui-accent="emerald" data-ui-specular="crisp" data-ui-orbs="on" style="border:1px solid var(--geo-border-strong); border-radius:16px; padding:1.25rem; background:var(--geo-canvas); display:flex; flex-direction:column; gap:1rem; position:relative; overflow:hidden; --ui-glass-blur:16px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:0.65rem; border-bottom:1px solid var(--geo-border);">
+                            <span style="font-weight:800; font-size:0.8rem;">FestSoft</span>
+                            <span style="font-size:0.72rem; font-weight:700; padding:0.25rem 0.6rem; border-radius:6px; background:var(--geo-accent); color:var(--geo-on-accent, #fff);">Admin Login</span>
+                        </div>
+                        <div>
+                            <div id="previewHeroTitle" style="font-family:var(--geo-font-display); font-size:1.2rem; font-weight:800; line-height:1.18;">Festival operations, made effortless.</div>
+                            <div id="previewHeroSubtitle" style="font-size:0.78rem; color:var(--geo-ink-muted); margin-top:0.35rem; line-height:1.45;"></div>
+                        </div>
+                        <div id="previewCountBox" class="hidden" style="display:grid; grid-template-columns:repeat(3,1fr); gap:0.5rem; padding:0.65rem 0; border-top:1px solid var(--geo-border); border-bottom:1px solid var(--geo-border); font-family:var(--geo-font-mono);">
+                            <div><strong id="previewCountNum" style="color:var(--geo-accent); font-size:1.05rem;">0</strong><div style="font-size:0.66rem; color:var(--geo-ink-muted);">Hosted</div></div>
+                            <div><strong style="font-size:1.05rem;">—</strong><div style="font-size:0.66rem; color:var(--geo-ink-muted);">Programs</div></div>
+                            <div><strong style="font-size:1.05rem;">—</strong><div style="font-size:0.66rem; color:var(--geo-ink-muted);">Published</div></div>
+                        </div>
+                        <div id="previewFeaturedBox" class="hidden" style="padding:0.7rem 0.85rem; border:1px solid var(--geo-accent); background:var(--geo-accent-soft); border-radius:10px; font-size:0.78rem;">
+                            <div style="font-size:0.68rem; color:var(--geo-accent-ink); font-weight:700;">Featured</div>
+                            <div id="previewFeaturedName" style="font-weight:800; margin-top:0.1rem;"></div>
+                        </div>
+                        <div id="previewDirBox" class="hidden" style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                            <div style="padding:0.65rem; border:1px solid var(--geo-border); background:var(--geo-surface); border-radius:8px; font-size:0.74rem; font-weight:600;">Visible Festival Card</div>
+                            <div style="padding:0.65rem; border:1px solid var(--geo-border); background:var(--geo-surface); border-radius:8px; font-size:0.74rem; font-weight:600;">Visible Festival Card</div>
+                        </div>
+                        <div style="border-top:1px solid var(--geo-border); padding-top:0.65rem;">
+                            <div style="font-size:0.72rem; font-weight:700; margin-bottom:0.2rem;">About the platform</div>
+                            <div id="previewAboutText" style="font-size:0.74rem; color:var(--geo-ink-muted); line-height:1.45;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
-    <!-- Mobile Bottom Bar -->
+    <!-- Mobile Bottom Bar (One UI Thumb Dock) -->
     <nav class="bottom-nav">
         <a href="#institutes" class="bottom-nav-item active" data-sa-nav="institutes">
-            <span class="icon">🏛️</span><span class="label">Fests</span>
+            <span class="icon" data-ui-glyph="dashboard" data-size="20"></span><span class="label">Fests</span>
+        </a>
+        <a href="#home" class="bottom-nav-item" data-sa-nav="home">
+            <span class="icon" data-ui-glyph="home" data-size="20"></span><span class="label">Home</span>
         </a>
         <a href="#pending" class="bottom-nav-item" data-sa-nav="pending">
-            <span class="icon">⏳</span><span class="label">Requests</span>
+            <span class="icon" data-ui-glyph="pending" data-size="20"></span><span class="label">Requests</span>
         </a>
         <a href="#users" class="bottom-nav-item" data-sa-nav="users">
-            <span class="icon">👥</span><span class="label">Users</span>
-        </a>
-        <a href="/" class="bottom-nav-item" target="_blank" rel="noopener">
-            <span class="icon">🌐</span><span class="label">Sites</span>
+            <span class="icon" data-ui-glyph="teams" data-size="20"></span><span class="label">Users</span>
         </a>
         <a href="#" class="bottom-nav-item" id="mobileSaLogoutBtn">
-            <span class="icon">🚪</span><span class="label">Logout</span>
+            <span class="icon" data-ui-glyph="logout" data-size="20"></span><span class="label">Logout</span>
         </a>
     </nav>
 
@@ -725,7 +940,7 @@
         <div class="modal liquid-glass liquid-glass-lens">
             <div class="modal-header">
                 <h3>Create New Festival Website</h3>
-                <button class="close-modal" id="closeAddModalBtn">&times;</button>
+                <button class="close-modal" id="closeAddModalBtn" aria-label="Close modal"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
             <div class="modal-body">
                 <form id="addInstituteForm">
@@ -771,7 +986,7 @@
         <div class="modal liquid-glass liquid-glass-lens">
             <div class="modal-header">
                 <h3>Edit Festival Details</h3>
-                <button class="close-modal" id="closeEditModalBtn">&times;</button>
+                <button class="close-modal" id="closeEditModalBtn" aria-label="Close modal"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
             <div class="modal-body">
                 <form id="editInstituteForm">
@@ -811,7 +1026,7 @@
         <div class="modal liquid-glass liquid-glass-lens">
             <div class="modal-header">
                 <h3>Approve &amp; Grant Festival Access</h3>
-                <button class="close-modal" id="closeApproveModalBtn">&times;</button>
+                <button class="close-modal" id="closeApproveModalBtn" aria-label="Close modal"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
             <div class="modal-body">
                 <div class="form-group mb-4">
@@ -901,7 +1116,7 @@
         <div class="modal details-modal liquid-glass liquid-glass-lens">
             <div class="modal-header">
                 <h3>Festival Details</h3>
-                <button class="close-modal" id="closeViewModalBtn">&times;</button>
+                <button class="close-modal" id="closeViewModalBtn" aria-label="Close modal"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
             <div class="modal-body" id="viewModalBody"></div>
             <div class="modal-actions" style="margin-top: 1.25rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
@@ -915,6 +1130,8 @@
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module" src="/js/ui-engine.js"></script>
+    <script type="module" src="/js/speed-engine.js"></script>
     <script type="module" src="/js/firebase.js"></script>
     <script type="module" src="/js/auth.js"></script>
     <script type="module" src="/js/super-admin.js"></script>

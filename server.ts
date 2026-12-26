@@ -1332,11 +1332,21 @@ async function startServer() {
     res.sendFile(path.join(meladDir, "pages", "admin-login.html"));
   });
 
+  const staticCacheHeaders = (res: Response, filePath: string) => {
+    const base = path.basename(filePath);
+    if (base === "sw-app.js") {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    } else if (/\.(?:js|css|html)$/i.test(base)) {
+      res.setHeader("Cache-Control", "no-cache");
+    }
+  };
+
   app.use(
     express.static(meladDir, {
       dotfiles: "deny",
       index: ["index.html"],
       maxAge: isProduction ? "1h" : 0,
+      setHeaders: staticCacheHeaders,
     }),
   );
 
@@ -1346,6 +1356,7 @@ async function startServer() {
       dotfiles: "deny",
       index: ["index.html"],
       maxAge: isProduction ? "1h" : 0,
+      setHeaders: staticCacheHeaders,
     }),
   );
 

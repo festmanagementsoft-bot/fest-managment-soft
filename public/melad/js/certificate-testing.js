@@ -12,6 +12,7 @@ import { db } from './firebase.js';
 import {
     collection, doc, getDocs, query, where
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { uiIcon } from './icon-registry.js';
 
 // ─────────────────────────────────────────────
 // Module-scoped State (never touches global state)
@@ -311,11 +312,11 @@ async function handleBackgroundImageUpload(file, panel) {
     try {
         const mime = getBackgroundFileMime(file);
         if (!mime) {
-            showCTToast('❌ Unsupported file type. Please upload a JPG, JPEG, or PNG image.', 'error');
+            showCTToast('Unsupported file type. Please upload a JPG, JPEG, or PNG image.', 'error');
             return;
         }
         if (file.size > CT_BG_MAX_FILE_BYTES) {
-            showCTToast('❌ Image is too large. Maximum source file size is 20 MB.', 'error');
+            showCTToast('Image is too large. Maximum source file size is 20 MB.', 'error');
             return;
         }
 
@@ -347,7 +348,7 @@ async function handleBackgroundImageUpload(file, panel) {
         console.error('CT: background image upload failed', err);
         ctConfig.backgroundImage = previousImage;
         ctConfig.backgroundImageMeta = previousMeta;
-        showCTToast(`❌ ${err.message || 'Could not process the selected image.'}`, 'error');
+        showCTToast(`${err.message || 'Could not process the selected image.'}`, 'error');
     }
 }
 
@@ -361,7 +362,7 @@ function removeBackgroundImage(panel) {
     if (!saveCTConfig()) {
         ctConfig.backgroundImage = previousImage;
         ctConfig.backgroundImageMeta = previousMeta;
-        showCTToast('❌ Could not update the saved configuration. Please try again.', 'error');
+        showCTToast('Could not update the saved configuration. Please try again.', 'error');
         return;
     }
 
@@ -379,11 +380,11 @@ export async function initCertTestingView(container, topActions) {
 
     // Top action bar
     topActions.innerHTML = `
-        <button class="btn btn-secondary btn-sm" id="ctBtnDownloadTemplate" style="font-weight:700; font-size:0.8rem;">
-            ⬇ Template SVG
+        <button class="btn btn-secondary btn-sm" id="ctBtnDownloadTemplate" style="font-weight:700; font-size:0.8rem; display:inline-flex; align-items:center; gap:0.35rem;">
+            ${uiIcon('exports', { size: 14, frame: false })} Template SVG
         </button>
-        <button class="btn btn-primary btn-sm" id="ctBtnBulkPrint" style="font-weight:700; font-size:0.8rem; background:#4f46e5; border-color:#4f46e5;">
-            🖨 Bulk Print
+        <button class="btn btn-primary btn-sm" id="ctBtnBulkPrint" style="font-weight:700; font-size:0.8rem; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+            ${uiIcon('printer', { size: 14, frame: false })} Bulk Print
         </button>
     `;
 
@@ -405,8 +406,8 @@ function renderCTShell(container) {
         <div id="ctRoot" class="ct-root">
             <!-- Warning & Mode Header -->
             <div class="ct-header-banner">
-                <div style="display:flex; align-items:center; gap:0.5rem; flex:1;">
-                    <span style="font-size:1.25rem;">🧪</span>
+                <div style="display:flex; align-items:center; gap:0.65rem; flex:1;">
+                    <span style="display:inline-flex; color:#92400e;">${uiIcon('command', { size: 22 })}</span>
                     <div>
                         <div style="font-weight:800; font-size:0.88rem; color:#92400e;">Pre-Printed Smart Certificate System (Testing Mode)</div>
                         <div style="font-size:0.72rem; color:#b45309;">
@@ -415,17 +416,17 @@ function renderCTShell(container) {
                     </div>
                 </div>
                 <div style="display:flex; gap:0.5rem; align-items:center;">
-                    <button class="btn btn-secondary btn-sm" id="ctBtnRefreshData" style="font-size:0.75rem; padding:0.3rem 0.65rem;" title="Reload latest published results">
-                        🔄 Refresh Data
+                    <button class="btn btn-secondary btn-sm" id="ctBtnRefreshData" style="font-size:0.75rem; padding:0.3rem 0.65rem; display:inline-flex; align-items:center; gap:0.35rem;" title="Reload latest published results">
+                        ${uiIcon('refresh', { size: 13, frame: false })} Refresh Data
                     </button>
                 </div>
             </div>
 
             <!-- Tab Navigation -->
             <div class="ct-nav-tabs" id="ctTabBar">
-                <button class="ct-nav-tab active" data-tab="recipients">🎓 Certificate Recipients</button>
-                <button class="ct-nav-tab" data-tab="config">⚙️ Field Config</button>
-                <button class="ct-nav-tab" data-tab="preview">👁 Live Preview</button>
+                <button class="ct-nav-tab active" data-tab="recipients" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('trophy', { size: 14, frame: false })} Certificate Recipients</button>
+                <button class="ct-nav-tab" data-tab="config" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('settings', { size: 14, frame: false })} Field Config</button>
+                <button class="ct-nav-tab" data-tab="preview" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('eye', { size: 14, frame: false })} Live Preview</button>
             </div>
 
             <!-- Tab Content Mount -->
@@ -846,7 +847,7 @@ function renderRecipientsTab(panel) {
     if (all.length === 0) {
         panel.innerHTML = `
             <div class="ct-empty-card">
-                <span style="font-size:2.5rem;">📭</span>
+                <div style="display:flex; justify-content:center; margin-bottom:0.5rem; color:var(--primary);">${uiIcon('results', { size: 32 })}</div>
                 <h4 style="margin:0.75rem 0 0.25rem 0; font-size:1.05rem; font-weight:800; color:#0f172a;">No Published Results Found</h4>
                 <p style="font-size:0.82rem; color:#64748b; max-width:440px; margin:0 auto 1.25rem auto;">
                     This certificate system strictly prints certificates for <strong>Published Results</strong>.
@@ -897,9 +898,9 @@ function renderRecipientsTab(panel) {
                     <label class="ct-filter-label">Position</label>
                     <select class="ct-filter-select" id="ctFltPos">
                         <option value="all">All Positions</option>
-                        <option value="1">🥇 1st Place</option>
-                        <option value="2">🥈 2nd Place</option>
-                        <option value="3">🥉 3rd Place</option>
+                        <option value="1">1st Place</option>
+                        <option value="2">2nd Place</option>
+                        <option value="3">3rd Place</option>
                     </select>
                 </div>
                 <div class="ct-filter-item">
@@ -926,8 +927,8 @@ function renderRecipientsTab(panel) {
                     </select>
                 </div>
                 <div style="align-self:flex-end;">
-                    <button class="btn btn-secondary btn-sm" id="ctBtnResetFilters" style="font-weight:700; height:34px; font-size:0.75rem;">
-                        ✕ Clear
+                    <button class="btn btn-secondary btn-sm" id="ctBtnResetFilters" style="font-weight:700; height:34px; font-size:0.75rem; display:inline-flex; align-items:center; gap:0.3rem;">
+                        ${uiIcon('close', { size: 13, frame: false })} Clear
                     </button>
                 </div>
             </div>
@@ -935,12 +936,12 @@ function renderRecipientsTab(panel) {
 
         ${hasWarnings ? `
             <div class="ct-warning-alert">
-                <span>⚠️</span>
+                <span style="display:inline-flex; color:#c2410c; margin-top:2px;">${uiIcon('warning', { size: 16, frame: false })}</span>
                 <div>
                     <strong>Data Accuracy Notice:</strong>
                     ${missingChestCount > 0 ? `<span>${missingChestCount} recipient(s) are missing individual chest numbers. </span>` : ''}
                     ${missingNameCount > 0 ? `<span>${missingNameCount} recipient(s) have unverified student names. </span>` : ''}
-                    You can click the <strong>⋮ menu</strong> on any card to edit details before printing.
+                    You can click the <strong>actions menu</strong> on any card to edit details before printing.
                 </div>
             </div>
         ` : ''}
@@ -955,8 +956,8 @@ function renderRecipientsTab(panel) {
                 <span class="ct-badge-count" id="ctCountBadge">Loading...</span>
             </div>
             <div style="display:flex; gap:0.5rem;">
-                <button class="btn btn-primary btn-sm" id="ctBtnPrintSelectedCards" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5;">
-                    🖨 Print Selected (<span id="ctSelectedCountText">0</span>)
+                <button class="btn btn-primary btn-sm" id="ctBtnPrintSelectedCards" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('printer', { size: 13, frame: false })} Print Selected (<span id="ctSelectedCountText">0</span>)
                 </button>
             </div>
         </div>
@@ -1046,7 +1047,7 @@ function renderCardsList(list) {
     if (list.length === 0) {
         container.innerHTML = `
             <div class="ct-empty-card" style="grid-column: 1 / -1;">
-                <span style="font-size:2rem;">🔍</span>
+                <div style="display:flex; justify-content:center; color:var(--primary);">${uiIcon('search', { size: 28 })}</div>
                 <div style="font-weight:700; color:#475569; margin-top:0.5rem;">No recipients match the selected filters.</div>
                 <button class="btn btn-secondary btn-sm" onclick="document.getElementById('ctBtnResetFilters')?.click()" style="margin-top:0.75rem; font-size:0.75rem;">
                     Clear Filters
@@ -1057,9 +1058,9 @@ function renderCardsList(list) {
     }
 
     const posBadges = {
-        1: '<span class="ct-pos-badge pos-1">🥇 1st Place</span>',
-        2: '<span class="ct-pos-badge pos-2">🥈 2nd Place</span>',
-        3: '<span class="ct-pos-badge pos-3">🥉 3rd Place</span>'
+        1: `<span class="ct-pos-badge pos-1" style="display:inline-flex;align-items:center;gap:0.25rem;">${uiIcon('trophy', { size: 12, frame: false })} 1st Place</span>`,
+        2: `<span class="ct-pos-badge pos-2" style="display:inline-flex;align-items:center;gap:0.25rem;">${uiIcon('star', { size: 12, frame: false })} 2nd Place</span>`,
+        3: `<span class="ct-pos-badge pos-3" style="display:inline-flex;align-items:center;gap:0.25rem;">${uiIcon('star', { size: 12, frame: false })} 3rd Place</span>`
     };
 
     container.innerHTML = list.map(r => {
@@ -1079,11 +1080,11 @@ function renderCardsList(list) {
                     <div style="display:flex; align-items:center; gap:0.4rem;">
                         ${posBadges[r.positionNum] || `<span class="ct-pos-badge">${r.position}</span>`}
                         <div class="ct-dropdown-wrap">
-                            <button class="ct-card-dots-btn" data-id="${r.id}" aria-label="Options">⋮</button>
+                            <button class="ct-card-dots-btn row-icon-btn" data-id="${r.id}" aria-label="Options">${uiIcon('more', { size: 14, frame: false })}</button>
                             <div class="ct-dropdown-menu" id="ctMenu_${r.id}">
-                                <button class="ct-dropdown-item ct-act-edit" data-id="${r.id}">✏️ Edit Information</button>
-                                <button class="ct-dropdown-item ct-act-print" data-id="${r.id}">🖨 Print Certificate</button>
-                                <button class="ct-dropdown-item ct-act-del" data-id="${r.id}" style="color:#dc2626;">🗑 Delete from List</button>
+                                <button class="ct-dropdown-item ct-act-edit" data-id="${r.id}" style="display:flex;align-items:center;gap:0.4rem;">${uiIcon('edit', { size: 13, frame: false })} Edit Information</button>
+                                <button class="ct-dropdown-item ct-act-print" data-id="${r.id}" style="display:flex;align-items:center;gap:0.4rem;">${uiIcon('printer', { size: 13, frame: false })} Print Certificate</button>
+                                <button class="ct-dropdown-item ct-act-del" data-id="${r.id}" style="color:#dc2626; display:flex;align-items:center;gap:0.4rem;">${uiIcon('trash', { size: 13, frame: false })} Delete from List</button>
                             </div>
                         </div>
                     </div>
@@ -1091,8 +1092,8 @@ function renderCardsList(list) {
 
                 <div class="ct-card-body">
                     <div class="ct-card-chips">
-                        <span class="ct-chip ct-chip-chest ${hasChest ? '' : 'ct-chip-warn'}">
-                            ${hasChest ? `#${escCT(r.chestNumber)}` : '⚠️ No Chest No.'}
+                        <span class="ct-chip ct-chip-chest ${hasChest ? '' : 'ct-chip-warn'}" style="display:inline-flex;align-items:center;gap:0.2rem;">
+                            ${hasChest ? `#${escCT(r.chestNumber)}` : `${uiIcon('warning', { size: 11, frame: false })} No Chest No.`}
                         </span>
                         <span class="ct-chip ${isGroup ? 'ct-chip-group' : 'ct-chip-ind'}">
                             ${isGroup ? 'Group' : 'Individual'}
@@ -1191,10 +1192,10 @@ function openEditRecipientModal(r) {
         <div class="ct-modal" style="max-width:540px;">
             <div class="ct-modal-header">
                 <div>
-                    <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a;">✏️ Edit Recipient Details</h3>
+                    <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('edit', { size: 16, frame: false })} Edit Recipient Details</h3>
                     <div style="font-size:0.72rem; color:#64748b;">Overrides apply to this certificate only. Original database remains untouched.</div>
                 </div>
-                <button class="ct-modal-close" id="ctEditRecClose">✕</button>
+                <button class="ct-modal-close" id="ctEditRecClose" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;">${uiIcon('close', { size: 15, frame: false })}</button>
             </div>
             <div class="ct-modal-body">
                 <form id="ctEditRecForm" style="display:flex; flex-direction:column; gap:0.75rem;">
@@ -1211,9 +1212,9 @@ function openEditRecipientModal(r) {
                         <div class="ct-form-group">
                             <label class="ct-label">Position</label>
                             <select class="ct-select" id="ctEditPos">
-                                <option value="First" ${r.position==='First'?'selected':''}>🥇 First</option>
-                                <option value="Second" ${r.position==='Second'?'selected':''}>🥈 Second</option>
-                                <option value="Third" ${r.position==='Third'?'selected':''}>🥉 Third</option>
+                                <option value="First" ${r.position==='First'?'selected':''}>First</option>
+                                <option value="Second" ${r.position==='Second'?'selected':''}>Second</option>
+                                <option value="Third" ${r.position==='Third'?'selected':''}>Third</option>
                             </select>
                         </div>
                     </div>
@@ -1325,24 +1326,24 @@ function renderConfigTab(panel) {
         <div class="ct-filter-card" style="margin-bottom:1rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                 <div>
-                    <h4 style="margin:0; font-size:0.95rem; font-weight:800; color:#0f172a;">⚙️ Field & Layout Configuration</h4>
+                    <h4 style="margin:0; font-size:0.95rem; font-weight:800; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('settings', { size: 16, frame: false })} Field & Layout Configuration</h4>
                     <p style="margin:0.2rem 0 0 0; font-size:0.75rem; color:#64748b;">
                         Configure certificate fields, signatory credentials, and calibrate print alignment directly on pre-printed paper.
                     </p>
                 </div>
                 <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:0.35rem;">
-                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctBackgroundSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700;">
-                            🖼 Background
+                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctBackgroundSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                            ${uiIcon('eye', { size: 12, frame: false })} Background
                         </button>
-                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctFieldGridSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700;">
-                            ⚙️ Fields
+                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctFieldGridSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                            ${uiIcon('settings', { size: 12, frame: false })} Fields
                         </button>
-                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctSignatorySection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700;">
-                            ✍️ Signatory
+                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctSignatorySection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                            ${uiIcon('edit', { size: 12, frame: false })} Signatory
                         </button>
-                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctAlignmentCanvasSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700;">
-                            📐 Canvas
+                        <button type="button" class="btn btn-secondary btn-sm ct-btn-jump" data-target="ctAlignmentCanvasSection" style="font-size:0.72rem; padding:0.25rem 0.55rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                            ${uiIcon('sliders', { size: 12, frame: false })} Canvas
                         </button>
                     </div>
                     <div style="display:flex; align-items:center; gap:0.4rem;">
@@ -1360,12 +1361,12 @@ function renderConfigTab(panel) {
         <details class="ct-collapsible-section ct-bg-section" id="ctBackgroundSection" ${ctBgSectionOpen ? 'open' : ''}>
             <summary class="ct-collapsible-summary">
                 <span class="ct-collapsible-heading">
-                    <span class="ct-collapsible-chevron" aria-hidden="true">▸</span>
-                    <span class="ct-collapsible-title">🖼 Certificate Background Image</span>
+                    <span class="ct-collapsible-chevron" aria-hidden="true">${uiIcon('chevronRight', { size: 13, frame: false })}</span>
+                    <span class="ct-collapsible-title" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('eye', { size: 15, frame: false })} Certificate Background Image</span>
                 </span>
                 <span class="ct-collapsible-meta">
-                    <span class="ct-collapsible-state ${hasBg ? 'is-ready' : 'is-empty'}" id="ctBgStateBadge">${hasBg ? '✅ Image Uploaded' : 'No image uploaded'}</span>
-                    <span class="ct-bg-preview-badge">👁 PREVIEW ONLY</span>
+                    <span class="ct-collapsible-state ${hasBg ? 'is-ready' : 'is-empty'}" id="ctBgStateBadge">${hasBg ? `${uiIcon('check', { size: 12, frame: false })} Image Uploaded` : 'No image uploaded'}</span>
+                    <span class="ct-bg-preview-badge">${uiIcon('eye', { size: 12, frame: false })} PREVIEW ONLY</span>
                 </span>
             </summary>
 
@@ -1379,7 +1380,7 @@ function renderConfigTab(panel) {
                         ${hasBg
                             ? `<img src="${escCT(bgSrc)}" alt="Certificate background preview" onerror="this.style.display='none';this.parentElement.classList.add('is-broken');" />`
                             : `<div class="ct-bg-thumb-empty">
-                                    <span style="font-size:1.5rem;">🖼</span>
+                                    <span style="display:inline-flex; color:var(--primary);">${uiIcon('upload', { size: 24 })}</span>
                                     <span>No background image uploaded</span>
                                     <span style="font-size:0.68rem; color:#94a3b8;">JPG, JPEG or PNG</span>
                                </div>`}
@@ -1387,8 +1388,8 @@ function renderConfigTab(panel) {
                     </div>
 
                     <div class="ct-bg-controls">
-                        <div class="ct-bg-status ${hasBg ? 'has-image' : ''}">
-                            ${hasBg ? `✅ ${escCT(getBackgroundMetaSummary())}` : 'No reference image configured. Certificates without a background continue to work normally.'}
+                        <div class="ct-bg-status ${hasBg ? 'has-image' : ''}" style="display:flex; align-items:center; gap:0.35rem;">
+                            ${hasBg ? `${uiIcon('check', { size: 13, frame: false })} ${escCT(getBackgroundMetaSummary())}` : 'No reference image configured. Certificates without a background continue to work normally.'}
                         </div>
                         <div class="ct-bg-fit-note">
                             ${hasBg
@@ -1398,14 +1399,15 @@ function renderConfigTab(panel) {
 
                         <div class="ct-bg-actions">
                             <label for="ctBgFileInput" class="btn btn-primary btn-sm" style="cursor:pointer; font-weight:700; font-size:0.76rem; margin:0; display:inline-flex; align-items:center; gap:0.35rem;">
-                                ${hasBg ? '🔄 Replace Image' : '📁 Upload Background Image'}
+                                ${hasBg ? `${uiIcon('refresh', { size: 13, frame: false })} Replace Image` : `${uiIcon('upload', { size: 13, frame: false })} Upload Background Image`}
                             </label>
                             <input type="file" id="ctBgFileInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display:none;" />
-                            ${hasBg ? `<button type="button" class="btn btn-danger btn-sm" id="ctBtnRemoveBg" style="font-size:0.74rem; font-weight:700; padding:0.3rem 0.7rem;">🗑 Remove Image</button>` : ''}
+                            ${hasBg ? `<button type="button" class="btn btn-danger btn-sm" id="ctBtnRemoveBg" style="font-size:0.74rem; font-weight:700; padding:0.3rem 0.7rem; display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('trash', { size: 12, frame: false })} Remove Image</button>` : ''}
                         </div>
 
-                        <div class="ct-bg-note">
-                            🔒 This image is a visual reference only. It is stored with this certificate configuration and is excluded from individual print, bulk print, PDF, and all printer output. The actual pre-printed certificate paper supplies the design.
+                        <div class="ct-bg-note" style="display:flex; align-items:flex-start; gap:0.4rem;">
+                            <span style="display:inline-flex; flex-shrink:0; margin-top:2px;">${uiIcon('lock', { size: 13, frame: false })}</span>
+                            <span>This image is a visual reference only. It is stored with this certificate configuration and is excluded from individual print, bulk print, PDF, and all printer output. The actual pre-printed certificate paper supplies the design.</span>
                         </div>
                     </div>
                 </div>
@@ -1432,11 +1434,11 @@ function renderConfigTab(panel) {
                         </div>
 
                         <div style="display:flex; align-items:center; gap:0.5rem;">
-                            <button type="button" class="btn btn-secondary btn-sm ct-btn-edit-field" data-field="${key}" style="font-size:0.72rem; padding:0.25rem 0.6rem; font-weight:700;">
-                                ✏️ Edit
+                            <button type="button" class="btn btn-secondary btn-sm ct-btn-edit-field" data-field="${key}" style="font-size:0.72rem; padding:0.25rem 0.6rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                                ${uiIcon('edit', { size: 12, frame: false })} Edit
                             </button>
-                            <button type="button" class="ct-card-dots-btn ct-btn-reset-field" data-field="${key}" title="Reset to default" style="font-size:0.9rem;">
-                                ↺
+                            <button type="button" class="ct-card-dots-btn ct-btn-reset-field row-icon-btn" data-field="${key}" title="Reset to default" aria-label="Reset ${meta.label} to default">
+                                ${uiIcon('refresh', { size: 13, frame: false })}
                             </button>
                         </div>
                     </div>
@@ -1448,11 +1450,11 @@ function renderConfigTab(panel) {
         <details class="ct-collapsible-section ct-sign-section" id="ctSignatorySection" style="margin-top:1.25rem;" ${ctSigSectionOpen ? 'open' : ''}>
             <summary class="ct-collapsible-summary">
                 <span class="ct-collapsible-heading">
-                    <span class="ct-collapsible-chevron" aria-hidden="true">▸</span>
-                    <span class="ct-collapsible-title">✍️ Signature Details</span>
+                    <span class="ct-collapsible-chevron" aria-hidden="true">${uiIcon('chevronRight', { size: 13, frame: false })}</span>
+                    <span class="ct-collapsible-title" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('edit', { size: 15, frame: false })} Signature Details</span>
                 </span>
                 <span class="ct-collapsible-meta">
-                    <span class="ct-collapsible-state ${hasSignatureInfo ? 'is-ready' : 'is-empty'}" id="ctSigStateBadge">${hasSignatureInfo ? '✅ Configured' : 'Not configured'}</span>
+                    <span class="ct-collapsible-state ${hasSignatureInfo ? 'is-ready' : 'is-empty'}" id="ctSigStateBadge">${hasSignatureInfo ? `${uiIcon('check', { size: 12, frame: false })} Configured` : 'Not configured'}</span>
                 </span>
             </summary>
 
@@ -1499,10 +1501,10 @@ function renderConfigTab(panel) {
                         </div>
                         <div style="display:flex; flex-direction:column; gap:0.4rem;">
                             <label class="btn btn-secondary btn-sm" style="cursor:pointer; font-weight:700; font-size:0.75rem; margin:0; display:inline-flex; align-items:center; gap:0.35rem;">
-                                📁 Choose Image
+                                ${uiIcon('upload', { size: 13, frame: false })} Choose Image
                                 <input type="file" id="ctSigFileInput" accept="image/png,image/jpeg" style="display:none;" />
                             </label>
-                            ${ctConfig.signatureImage ? `<button type="button" class="btn btn-danger btn-sm" id="ctBtnRemoveSigImg" style="font-size:0.72rem; padding:0.25rem 0.5rem;">✕ Remove</button>` : ''}
+                            ${ctConfig.signatureImage ? `<button type="button" class="btn btn-danger btn-sm" id="ctBtnRemoveSigImg" style="font-size:0.72rem; padding:0.25rem 0.5rem; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('close', { size: 12, frame: false })} Remove</button>` : ''}
                         </div>
                     </div>
                 </div>
@@ -1513,19 +1515,19 @@ function renderConfigTab(panel) {
         <div class="ct-filter-card" id="ctAlignmentCanvasSection" style="margin-top:1.25rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
                 <div>
-                    <h4 style="margin:0; font-size:0.95rem; font-weight:800; color:#0f172a;">📐 Alignment Canvas</h4>
+                    <h4 style="margin:0; font-size:0.95rem; font-weight:800; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('sliders', { size: 16, frame: false })} Alignment Canvas</h4>
                     <p style="margin:0.2rem 0 0 0; font-size:0.75rem; color:#64748b;">
                         A4 Paper Size: <strong>${dims.w} × ${dims.h} mm (${ctConfig.orientation.toUpperCase()})</strong>.
                         Drag labels directly on the canvas below, or use each field's Edit button for exact values.
-                        ${hasBg ? '<br /><strong style="color:#7c3aed;">🖼 Your uploaded certificate design is visible behind every field — preview only, never printed.</strong>' : ''}
+                        ${hasBg ? `<br /><strong style="color:#7c3aed;">Your uploaded certificate design is visible behind every field — preview only, never printed.</strong>` : ''}
                     </p>
                 </div>
                 <div style="display:flex; gap:0.5rem;">
-                    <button type="button" class="btn btn-secondary btn-sm" id="ctBtnAlignTestPrint" style="font-weight:700; font-size:0.75rem;">
-                        🖨 Test Print
+                    <button type="button" class="btn btn-secondary btn-sm" id="ctBtnAlignTestPrint" style="font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('printer', { size: 13, frame: false })} Test Print
                     </button>
-                    <button type="button" class="btn btn-primary btn-sm" id="ctBtnSaveAlignmentTop" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5;">
-                        💾 Save Configuration
+                    <button type="button" class="btn btn-primary btn-sm" id="ctBtnSaveAlignmentTop" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('check', { size: 13, frame: false })} Save Configuration
                     </button>
                 </div>
             </div>
@@ -1543,11 +1545,11 @@ function renderConfigTab(panel) {
         <!-- 4. Global Bottom Action Bar -->
         <div style="display:flex; justify-content:flex-end; align-items:center; margin-top:1.25rem; flex-wrap:wrap; gap:0.75rem;">
             <div style="display:flex; gap:0.5rem;">
-                <button type="button" class="btn btn-secondary btn-sm" id="ctBtnAlignTestPrintBottom" style="font-weight:700; font-size:0.75rem;">
-                    🖨 Test Print
+                <button type="button" class="btn btn-secondary btn-sm" id="ctBtnAlignTestPrintBottom" style="font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('printer', { size: 13, frame: false })} Test Print
                 </button>
-                <button type="button" class="btn btn-primary btn-sm" id="ctBtnSaveAllConfig" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5;">
-                    💾 Save Configuration
+                <button type="button" class="btn btn-primary btn-sm" id="ctBtnSaveAllConfig" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('check', { size: 13, frame: false })} Save Configuration
                 </button>
             </div>
         </div>
@@ -1660,7 +1662,7 @@ function renderConfigTab(panel) {
         const badge = document.getElementById('ctSigStateBadge');
         if (!badge) return;
         const configured = !!(ctConfig.signatureImage || ctConfig.signatoryName || ctConfig.signatoryDesig);
-        badge.textContent = configured ? '✅ Configured' : 'Not configured';
+        badge.innerHTML = configured ? `${uiIcon('check', { size: 12, frame: false })} Configured` : 'Not configured';
         badge.classList.toggle('is-ready', configured);
         badge.classList.toggle('is-empty', !configured);
     };
@@ -1793,8 +1795,8 @@ function openEditFieldModal(fieldKey) {
     modal.innerHTML = `
         <div class="ct-modal" style="max-width:500px;">
             <div class="ct-modal-header">
-                <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a;">⚙️ Style & Position: ${meta.label}</h3>
-                <button class="ct-modal-close" id="ctEditFieldClose">✕</button>
+                <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('settings', { size: 16, frame: false })} Style & Position: ${meta.label}</h3>
+                <button class="ct-modal-close" id="ctEditFieldClose" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;">${uiIcon('close', { size: 15, frame: false })}</button>
             </div>
             <div class="ct-modal-body">
                 <!-- Live Preview of this field -->
@@ -2080,9 +2082,9 @@ function renderPreviewTab(panel) {
                     </select>
                 </div>
                 <div style="display:flex; gap:0.5rem; align-items:center;">
-                    ${hasBg ? '<span class="ct-bg-preview-badge" style="font-size:0.65rem;">👁 BACKGROUND: PREVIEW ONLY</span>' : ''}
-                    <button class="btn btn-primary btn-sm" id="ctBtnPrintThisPreview" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5;">
-                        🖨 Print This Certificate
+                    ${hasBg ? `<span class="ct-bg-preview-badge" style="font-size:0.65rem;">${uiIcon('eye', { size: 12, frame: false })} BACKGROUND: PREVIEW ONLY</span>` : ''}
+                    <button class="btn btn-primary btn-sm" id="ctBtnPrintThisPreview" style="font-weight:700; font-size:0.75rem; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('printer', { size: 13, frame: false })} Print This Certificate
                     </button>
                 </div>
             </div>
@@ -2237,8 +2239,8 @@ function openBulkPrintModal() {
     modal.innerHTML = `
         <div class="ct-modal" style="max-width:580px;">
             <div class="ct-modal-header">
-                <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a;">🖨 Bulk Certificate Printing</h3>
-                <button class="ct-modal-close" id="ctBulkClose">✕</button>
+                <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('printer', { size: 16, frame: false })} Bulk Certificate Printing</h3>
+                <button class="ct-modal-close" id="ctBulkClose" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;">${uiIcon('close', { size: 15, frame: false })}</button>
             </div>
             <div class="ct-modal-body">
                 <div class="ct-filter-card" style="margin-bottom:1rem; background:#f0fdf4; border-color:#bbf7d0;">
@@ -2290,8 +2292,8 @@ function openBulkPrintModal() {
             </div>
             <div class="ct-modal-footer">
                 <button class="btn btn-secondary btn-sm" id="ctBulkCancel">Cancel</button>
-                <button class="btn btn-primary btn-sm" id="ctBulkConfirm" style="font-weight:700; background:#4f46e5; border-color:#4f46e5;">
-                    🖨 Send to Printer
+                <button class="btn btn-primary btn-sm" id="ctBulkConfirm" style="font-weight:700; background:#4f46e5; border-color:#4f46e5; display:inline-flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('printer', { size: 13, frame: false })} Send to Printer
                 </button>
             </div>
         </div>
@@ -2521,6 +2523,8 @@ function escCT(str) {
 
 function showCTToast(msg, type = 'success') {
     const colors = { success: '#16a34a', info: '#2563eb', warning: '#d97706', error: '#dc2626' };
+    const cleanMsg = String(msg || '').replace(/^[✓✔✕✖⚠️❌]\s*/u, '');
+    const iconName = (type === 'error' || type === 'warning') ? 'warning' : 'check';
     const toast = document.createElement('div');
     toast.style.cssText = `
         position:fixed; bottom:1.5rem; right:1.5rem; z-index:99999;
@@ -2528,8 +2532,9 @@ function showCTToast(msg, type = 'success') {
         padding:0.65rem 1.25rem; border-radius:10px; font-weight:700;
         font-size:0.85rem; box-shadow:0 8px 24px rgba(0,0,0,0.2);
         animation:ctSlideIn 0.25s ease; max-width:380px;
+        display:inline-flex; align-items:center; gap:0.45rem;
     `;
-    toast.textContent = msg;
+    toast.innerHTML = `<span style="display:inline-flex;flex-shrink:0;">${uiIcon(iconName, { size: 15, frame: false })}</span><span>${escCT(cleanMsg)}</span>`;
     document.body.appendChild(toast);
     setTimeout(() => {
         toast.style.animation = 'ctSlideOut 0.25s ease forwards';
@@ -2987,7 +2992,7 @@ function injectCTStyles() {
     align-items: center;
     gap: 0.25rem;
     padding: 0.16rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 7px;
     border: 1px solid #e2e8f0;
     background: #ffffff;
     color: #64748b;
@@ -3075,7 +3080,7 @@ function injectCTStyles() {
     background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 10px, #f1f5f9 10px, #f1f5f9 20px);
 }
 .ct-bg-thumb.is-broken::after {
-    content: "⚠ Background image could not be loaded. Replace or remove it.";
+    content: "Background image could not be loaded. Replace or remove it.";
     position: absolute;
     inset: 0;
     display: flex;

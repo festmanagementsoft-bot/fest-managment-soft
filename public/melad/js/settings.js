@@ -1,10 +1,12 @@
-import { db, storage, updateDashboardMetadata, invalidateTeamsCache, invalidateCategoriesCache, invalidateProgramsCache, getCachedCategories, getCachedPointsConfig, recalculateAllResultsPoints, invalidatePointsConfigCache, DEFAULT_GRADES, validateGradesConfig, syncPublicFestEntry, logAuditEvent } from './firebase.js';
+import { db, storage, updateDashboardMetadata, invalidateTeamsCache, invalidateCategoriesCache, invalidateProgramsCache, getCachedCategories, getCachedPointsConfig, recalculateAllResultsPoints, invalidatePointsConfigCache, DEFAULT_GRADES, validateGradesConfig, syncPublicFestEntry, logAuditEvent, createLogger } from './firebase.js';
+const log = createLogger('settings');
 import {
     collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import {
     ref, uploadBytes, getDownloadURL, deleteObject
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-storage.js";
+import { uiIcon } from './icon-registry.js';
 
 // ─────────────────────────────────────────────
 // View State & Cache
@@ -97,13 +99,13 @@ async function saveEventConfig() {
         logoValue = null;
     } else if (selectedLogoFile) {
         try {
-            showToast("⏳ Uploading logo to Firebase Storage...");
+            showToast("Uploading logo to Firebase Storage...");
             const storageRef = ref(storage, `institutes/${instId}/logo.png`);
             await uploadBytes(storageRef, selectedLogoFile);
             logoValue = await getDownloadURL(storageRef);
         } catch (uploadErr) {
             console.error("Firebase Storage Upload Error:", uploadErr);
-            showToast("❌ Failed to upload logo to Firebase Storage. Save cancelled.", "error");
+            showToast("Failed to upload logo to Firebase Storage. Save cancelled.", "error");
             return;
         }
     }
@@ -157,10 +159,10 @@ async function saveEventConfig() {
             `;
         }
 
-        showToast("✓ Event configuration saved successfully!");
+        showToast("Event configuration saved successfully!", "success");
     } catch (e) {
         console.error("Error saving event config:", e);
-        showToast("❌ Failed to save changes. Permission denied.");
+        showToast("Failed to save changes. Permission denied.", "error");
     }
 }
 
@@ -194,7 +196,7 @@ async function loadAndPurgeRecoveryBin() {
                 batch.delete(doc(db, "institutes", instId, "recoveryBin", id));
             });
             await batch.commit();
-            console.log(`Auto purged ${expiredIds.length} expired recovery records.`);
+            log.debug(`Auto purged ${expiredIds.length} expired recovery records.`);
         }
     } catch (e) {
         console.error("Error loading recovery bin:", e);
@@ -215,19 +217,19 @@ function renderSettingsLayout(container) {
             <div class="card settings-bottom-card" style="margin-top: 0; border-color: var(--border-color, #cbd5e1);">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
                     <div>
-                        <h3 style="margin:0; font-size:1.08rem; font-weight:800; color:var(--text-dark, #0f172a);">🌐 Public Website & Optional Modules</h3>
+                        <h3 style="margin:0; font-size:1.08rem; font-weight:800; color:var(--text-dark, #0f172a); display:flex; align-items:center; gap:0.5rem;">${uiIcon('globe', { size: 18 })} Public Website & Optional Modules</h3>
                         <p style="font-size:0.76rem; color:var(--text-muted, #64748b); margin:0.25rem 0 0 0;">Direct festival website link and optional check-in add-ons.</p>
                     </div>
                     <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                         <code style="padding:0.35rem 0.65rem; border-radius:8px; background:var(--bg-light, #f8fafc); border:1px solid var(--border-color, #cbd5e1); font-size:0.8rem; color:var(--primary, #16a34a); font-weight:700;">/${window.escapeHTML(publicSlug)}</code>
                         <button type="button" id="btnCopyPublicSlug" class="btn btn-secondary btn-sm">Copy URL</button>
-                        <a href="${publicUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Site ↗</a>
+                        <a href="${publicUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:0.35rem;">Open Site ${uiIcon('arrowRight', { size: 14, frame: false })}</a>
                     </div>
                 </div>
                 <hr style="margin:1rem 0; border:none; border-top:1px solid var(--border-color, #e2e8f0);" />
                 <label style="display:flex; align-items:center; justify-content:space-between; gap:1rem; cursor:pointer;">
                     <div>
-                        <div style="font-weight:700; font-size:0.9rem; color:var(--text-dark, #0f172a);">📱 QR Chest-Number Check-In (Optional)</div>
+                        <div style="font-weight:700; font-size:0.9rem; color:var(--text-dark, #0f172a); display:flex; align-items:center; gap:0.45rem;">${uiIcon('qr', { size: 16 })} QR Chest-Number Check-In (Optional)</div>
                         <div style="font-size:0.76rem; color:var(--text-muted, #64748b);">Off by default. Enable to show QR Badge & Stage Check-In in the navigation bar.</div>
                     </div>
                     <input type="checkbox" id="setEnableQrCheckin" ${qrEnabled ? 'checked' : ''} style="width:20px; height:20px; accent-color:var(--primary, #16a34a); cursor:pointer;" />
@@ -236,8 +238,8 @@ function renderSettingsLayout(container) {
 
             <!-- Event Information Card (Spans full width) -->
             <div class="card settings-bottom-card" style="margin-top: 0;">
-                <div class="settings-header-section" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1rem; border-bottom:1px solid var(--border-color, #cbd5e1); padding-bottom:0.75rem;">
-                    <span style="font-size:1.5rem;">⚙️</span>
+                <div class="settings-header-section" style="display:flex; align-items:center; gap:0.55rem; margin-bottom:1rem; border-bottom:1px solid var(--border-color, #cbd5e1); padding-bottom:0.75rem;">
+                    ${uiIcon('settings', { size: 20 })}
                     <h3 style="margin:0; font-size:1.15rem; font-weight:800; color:var(--text-dark, #0f172a);">Event Information</h3>
                 </div>
                 <p style="font-size:0.75rem; color:var(--text-muted, #64748b); margin-top:-0.5rem; margin-bottom:1.5rem;">Configure the public portal brand parameters and event metadata details.</p>
@@ -314,7 +316,7 @@ function renderSettingsLayout(container) {
                     </div>
 
                     <div style="display:flex; gap:0.75rem; border-top:1px solid #e2e8f0; padding-top:1rem; margin-top:0.5rem;">
-                        <button type="submit" class="btn btn-primary btn-sm" style="flex:1; font-weight:700;">✓ Save Changes</button>
+                        <button type="submit" class="btn btn-primary btn-sm" style="flex:1; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:0.4rem;">${uiIcon('check', { size: 15, frame: false })} Save Changes</button>
                         <button type="button" id="btnResetSettingsForm" class="btn btn-secondary btn-sm" style="font-weight:700;">Reset Form</button>
                     </div>
                 </form>
@@ -323,7 +325,7 @@ function renderSettingsLayout(container) {
             <!-- Management Settings Area -->
             <div class="settings-bottom-card" style="border: none !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; margin-top: 1rem; margin-bottom: 0.25rem;">
                 <h3 style="font-size:1.15rem; font-weight:800; color:#0f172a; margin:0; display:flex; align-items:center; gap:0.5rem;">
-                    🛠️ Management Settings
+                    ${uiIcon('sliders', { size: 18 })} Management Settings
                 </h3>
                 <p style="font-size:0.75rem; color:#64748b; margin:0.25rem 0 0 0;">Manage student entry limits and award-points allocation parameters.</p>
             </div>
@@ -331,8 +333,8 @@ function renderSettingsLayout(container) {
             <!-- Card 1: Student Participation Limits -->
             <div class="card settings-left-card" style="margin-top: 0; min-height: 140px; display:flex; flex-direction:column; justify-content:space-between;">
                 <div>
-                    <h3 style="font-size:1rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin:0;">
-                        🎯 Student Participation Limits
+                    <h3 style="font-size:1rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.45rem; margin:0;">
+                        ${uiIcon('programs', { size: 17 })} Student Participation Limits
                     </h3>
                     <p style="font-size:0.75rem; color:#64748b; margin-top:0.5rem; margin-bottom:1rem; line-height:1.4;">
                         Control how many programs a student can join. Customize default limits or set category and gender specific rules.
@@ -346,8 +348,8 @@ function renderSettingsLayout(container) {
             <!-- Card 2: Point Management -->
             <div class="card settings-right-card" style="margin-top: 0; min-height: 140px; display:flex; flex-direction:column; justify-content:space-between;">
                 <div>
-                    <h3 style="font-size:1rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin:0;">
-                        🏆 Point Management
+                    <h3 style="font-size:1rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.45rem; margin:0;">
+                        ${uiIcon('trophy', { size: 17 })} Point Management
                     </h3>
                     <p style="font-size:0.75rem; color:#64748b; margin-top:0.5rem; margin-bottom:1rem; line-height:1.4;">
                         Configure points awarded for each rank and grade level. Standings & leaderboards refresh automatically.
@@ -362,8 +364,8 @@ function renderSettingsLayout(container) {
             <div class="card settings-bottom-card" style="margin-top: 1rem; border: 1px solid #e2e8f0; background: #ffffff;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
                     <div>
-                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin:0;">
-                            💰 Finance Management
+                        <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.45rem; margin:0;">
+                            ${uiIcon('finance', { size: 17 })} Finance Management
                         </h3>
                         <p style="font-size:0.75rem; color:#64748b; margin:0.25rem 0 0 0;">
                             Record income, expenses, and print event financial reports.
@@ -399,7 +401,7 @@ function renderSettingsLayout(container) {
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                     <div>
                         <h4 style="font-size:0.9rem; font-weight:800; color:#92400e; margin:0 0 0.2rem 0; display:flex; align-items:center; gap:0.4rem;">
-                            🧪 Certificate Testing Mode
+                            ${uiIcon('command', { size: 16 })} Certificate Testing Mode
                         </h4>
                         <p style="font-size:0.72rem; color:#b45309; margin:0; font-style:italic; line-height:1.4;">
                             Testing Mode Only – This feature is currently under development.
@@ -417,12 +419,15 @@ function renderSettingsLayout(container) {
                         cursor: pointer;
                         transition: background 0.2s;
                         white-space: nowrap;
-                    ">🧪 Open Testing Mode</button>
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 0.35rem;
+                    ">${uiIcon('command', { size: 15, frame: false })} Open Testing Mode</button>
                 </div>
-                <p style="font-size:0.7rem; color:#92400e; margin:0; background:rgba(245,158,11,0.1); padding:0.4rem 0.75rem; border-radius:6px; border:1px solid #fcd34d;">
-                    ⚠️ <strong>Developer Note:</strong> Pre-Printed Smart Certificate System — 
+                <p style="font-size:0.7rem; color:#92400e; margin:0; background:rgba(245,158,11,0.1); padding:0.4rem 0.75rem; border-radius:6px; border:1px solid #fcd34d; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('warning', { size: 14, frame: false })} <span><strong>Developer Note:</strong> Pre-Printed Smart Certificate System — 
                     Independent testing module. All existing exports, certificate generation, 
-                    and data remain completely unaffected.
+                    and data remain completely unaffected.</span>
                 </p>
             </div>
 
@@ -436,7 +441,7 @@ function renderPointsManagementCardHTML() {
         <div class="card settings-bottom-card" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #cbd5e1; padding-bottom:0.75rem; margin-bottom:1rem;">
                 <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin:0;">
-                    ⚙️ Point Management
+                    ${uiIcon('settings', { size: 17 })} Point Management
                 </h3>
             </div>
             <p style="font-size:0.75rem; color:#64748b; margin-top:-0.5rem; margin-bottom:1.25rem;">
@@ -462,7 +467,7 @@ async function openPointManageModal() {
         modal.classList.add('hidden');
     };
 
-    modalTitle.textContent = "⚙️ Grade & Point Management System";
+    modalTitle.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('settings', { size: 18 })} Grade & Point Management System</span>`;
     modalBody.innerHTML = `
         <div style="text-align:center;padding:3rem;">
             <span class="spinner" style="display:inline-block;width:2rem;height:2rem;border-width:3px;border-top-color:transparent;"></span>
@@ -503,11 +508,11 @@ async function openPointManageModal() {
                         </td>
                         <td style="padding: 0.75rem 1rem; text-align:center;">
                             <div style="display:inline-flex; gap:0.4rem;">
-                                <button type="button" class="btn btn-secondary btn-sm btn-edit-grade" data-index="${idx}" style="padding:0.3rem 0.65rem; font-weight:700; font-size:0.75rem; border-radius:6px; cursor:pointer;">
-                                    ✏️ Edit
+                                <button type="button" class="btn btn-secondary btn-sm btn-edit-grade" data-index="${idx}" style="padding:0.3rem 0.65rem; font-weight:700; font-size:0.75rem; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;">
+                                    ${uiIcon('edit', { size: 13, frame: false })} Edit
                                 </button>
-                                <button type="button" class="btn btn-danger btn-sm btn-delete-grade" data-index="${idx}" style="padding:0.3rem 0.65rem; font-weight:700; font-size:0.75rem; border-radius:6px; background:#ef4444; color:#fff; border:none; cursor:pointer;">
-                                    🗑️ Delete
+                                <button type="button" class="btn btn-danger btn-sm btn-delete-grade" data-index="${idx}" style="padding:0.3rem 0.65rem; font-weight:700; font-size:0.75rem; border-radius:6px; background:#ef4444; color:#fff; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;">
+                                    ${uiIcon('trash', { size: 13, frame: false })} Delete
                                 </button>
                             </div>
                         </td>
@@ -569,7 +574,7 @@ async function openPointManageModal() {
                     <!-- Section 1: Rank / Place Points -->
                     <div style="margin-bottom: 1.75rem;">
                         <h4 style="margin:0 0 0.4rem 0; font-size:0.95rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem;">
-                            🏅 Position / Rank Points Configuration
+                            ${uiIcon('trophy', { size: 16 })} Position / Rank Points Configuration
                         </h4>
                         <p style="margin: 0 0 0.85rem 0; font-size: 0.8rem; color: #64748b; line-height: 1.4;">
                             Configure points awarded for 1st, 2nd, and 3rd place across Individual, Group, and General program types.
@@ -588,7 +593,7 @@ async function openPointManageModal() {
                                 </thead>
                                 <tbody>
                                     <tr style="border-bottom: 1px solid #f1f5f9;">
-                                        <td style="padding: 0.75rem 1rem; font-weight: 600; color: #475569;">🥇 1st Place</td>
+                                        <td style="padding: 0.75rem 1rem; font-weight: 700; color: #475569;"><span class="rank-pill-sq rank-1">#1</span> 1st Place</td>
                                         <td style="padding: 0.5rem 0.5rem; text-align:center;">
                                             <span class="points-mobile-label">Individual</span>
                                             <input type="number" min="0" class="form-input pt-input" id="pt_ind_first" value="${points.individual?.first ?? 10}" style="width:65px; text-align:center; padding:0.35rem;" />
@@ -607,7 +612,7 @@ async function openPointManageModal() {
                                         </td>
                                     </tr>
                                     <tr style="border-bottom: 1px solid #f1f5f9;">
-                                        <td style="padding: 0.75rem 1rem; font-weight: 600; color: #475569;">🥈 2nd Place</td>
+                                        <td style="padding: 0.75rem 1rem; font-weight: 700; color: #475569;"><span class="rank-pill-sq rank-2">#2</span> 2nd Place</td>
                                         <td style="padding: 0.5rem 0.5rem; text-align:center;">
                                             <span class="points-mobile-label">Individual</span>
                                             <input type="number" min="0" class="form-input pt-input" id="pt_ind_second" value="${points.individual?.second ?? 8}" style="width:65px; text-align:center; padding:0.35rem;" />
@@ -626,7 +631,7 @@ async function openPointManageModal() {
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td style="padding: 0.75rem 1rem; font-weight: 600; color: #475569;">🥉 3rd Place</td>
+                                        <td style="padding: 0.75rem 1rem; font-weight: 700; color: #475569;"><span class="rank-pill-sq rank-3">#3</span> 3rd Place</td>
                                         <td style="padding: 0.5rem 0.5rem; text-align:center;">
                                             <span class="points-mobile-label">Individual</span>
                                             <input type="number" min="0" class="form-input pt-input" id="pt_ind_third" value="${points.individual?.third ?? 6}" style="width:65px; text-align:center; padding:0.35rem;" />
@@ -654,14 +659,14 @@ async function openPointManageModal() {
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem; flex-wrap:wrap; gap:0.5rem;">
                             <div>
                                 <h4 style="margin:0; font-size:0.95rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem;">
-                                    🎓 Grade Management System
+                                    ${uiIcon('students', { size: 16 })} Grade Management System
                                 </h4>
                                 <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: #64748b;">
                                     Define customized grade tiers, mark range boundaries, and grade point allocations.
                                 </p>
                             </div>
                             <button type="button" id="btnAddNewGrade" class="btn btn-primary btn-sm" style="font-weight:700; font-size:0.8rem; padding:0.45rem 1rem; border-radius:6px; display:inline-flex; align-items:center; gap:0.35rem;">
-                                ➕ Add Grade
+                                ${uiIcon('plus', { size: 14, frame: false })} Add Grade
                             </button>
                         </div>
 
@@ -684,22 +689,22 @@ async function openPointManageModal() {
                     </div>
 
                     <!-- Recalculation Checkbox -->
-                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem; display: flex; align-items: flex-start; gap: 0.75rem;">
+                    <div style="background: var(--geo-surface-alt); border: 1px solid var(--geo-border); border-radius: 10px; padding: 1rem; margin-bottom: 1.25rem; display: flex; align-items: flex-start; gap: 0.75rem;">
                         <input type="checkbox" id="chkRecalculatePoints" style="margin-top: 0.2rem; cursor: pointer;" checked />
                         <div>
-                            <label for="chkRecalculatePoints" style="font-weight: 700; font-size: 13px; color: #1e293b; cursor: pointer; display: block; margin-bottom: 0.25rem;">
-                                🔄 Apply updated grade & point rules to all existing results?
+                            <label for="chkRecalculatePoints" style="font-weight: 700; font-size: 13px; color: var(--geo-ink); cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 0.25rem;">
+                                ${uiIcon('refresh', { size: 14, frame: false })} Apply updated grade &amp; point rules to all existing results?
                             </label>
-                            <p style="margin: 0; font-size: 11px; color: #64748b; line-height: 1.4;">
-                                Highly Recommended. When enabled, points & automatic grades across all historical program results will be dynamically recalculated to reflect your new rules.
+                            <p style="margin: 0; font-size: 11px; color: var(--geo-ink-muted); line-height: 1.4;">
+                                Highly Recommended. When enabled, points &amp; automatic grades across all historical program results will be dynamically recalculated to reflect your new rules.
                             </p>
                         </div>
                     </div>
 
                     <!-- Bottom Buttons -->
-                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
-                        <button class="btn btn-secondary" id="btnCancelPoints" style="padding: 0.5rem 1rem; font-size: 12px; font-weight: 700; color: #475569; background: transparent; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;">Cancel</button>
-                        <button class="btn btn-primary" id="btnSavePoints" style="padding: 0.5rem 1.25rem; font-size: 12px; font-weight: 700; color: #ffffff; background: #4f46e5; border: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">Save Rules</button>
+                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--geo-border); padding-top: 1rem;">
+                        <button class="btn btn-secondary" id="btnCancelPoints" style="padding: 0.5rem 1rem; font-size: 12px; font-weight: 700; cursor: pointer;">Cancel</button>
+                        <button class="btn btn-primary" id="btnSavePoints" style="padding: 0.5rem 1.25rem; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">Save Rules</button>
                     </div>
                 </div>
             `;
@@ -841,7 +846,7 @@ async function openPointManageModal() {
                     console.error("Error saving point rules to server:", err);
                     const isNetworkErr = err.message && (err.message.includes('offline') || err.message.includes('fetch') || err.message.includes('network') || err.code === 'unavailable');
                     if (isNetworkErr) {
-                        window.showToast?.("⚠️ Saved rules locally! Server sync pending connection restore.", "warning");
+                        window.showToast?.("Saved rules locally! Server sync pending connection restore.", "warning");
                         if (modalEl) modalEl.classList.remove('modal-large');
                         modal.classList.add('hidden');
                     } else {
@@ -875,10 +880,10 @@ function openGradeFormModal(existingGrade, onSaveCallback) {
     overlay.innerHTML = `
         <div style="background:#ffffff; border-radius:12px; width:100%; max-width:440px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04); overflow:hidden;">
             <div style="padding:1.25rem 1.5rem; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
-                <h3 style="margin:0; font-size:1.1rem; font-weight:800; color:#0f172a;">
-                    ${isEdit ? '✏️ Edit Grade' : '➕ Add Grade'}
+                <h3 style="margin:0; font-size:1.1rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.45rem;">
+                    ${isEdit ? `${uiIcon('edit', { size: 16 })} Edit Grade` : `${uiIcon('plus', { size: 16 })} Add Grade`}
                 </h3>
-                <button type="button" id="btnCloseGradeForm" style="background:none; border:none; font-size:1.25rem; color:#64748b; cursor:pointer;">✕</button>
+                <button type="button" id="btnCloseGradeForm" style="background:none; border:none; color:#64748b; cursor:pointer; display:inline-flex; align-items:center;">${uiIcon('close', { size: 16, frame: false })}</button>
             </div>
             
             <div style="padding:1.25rem 1.5rem;">
@@ -987,10 +992,10 @@ function renderLimitsCardHTML() {
         <div class="card settings-bottom-card" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                 <div>
-                    <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.4rem; margin:0;">
-                        🎯 Student Participation Limits
+                    <h3 style="font-size:1.05rem; font-weight:800; color:var(--geo-ink); display:flex; align-items:center; gap:0.45rem; margin:0;">
+                        ${uiIcon('sliders', { size: 18 })} Student Participation Limits
                     </h3>
-                    <p style="font-size:0.75rem; color:#64748b; margin:0.25rem 0 0 0;">
+                    <p style="font-size:0.75rem; color:var(--geo-ink-muted); margin:0.25rem 0 0 0;">
                         Control how many programs a student can join.
                     </p>
                 </div>
@@ -1008,7 +1013,7 @@ function openLimitsManageModal() {
     const modalEl = modal.querySelector('.modal');
     if (modalEl) modalEl.classList.add('modal-large');
 
-    modalTitle.textContent = "🎯 Student Participation Limits";
+    modalTitle.textContent = "Student Participation Limits";
 
     const limits = localConfig.participationLimits || { enabled: false, defaults: {}, rules: [] };
     const isEnabled = limits.enabled === true;
@@ -1032,16 +1037,16 @@ function openLimitsManageModal() {
             </div>
             <p style="font-size:0.75rem; color:#64748b; margin-top:-0.5rem; margin-bottom:1.25rem;">
                 Optionally control how many programs each student can participate in. Set one common limit for everyone, or add specific rules for selected categories and genders.
-                <span style="display:block; margin-top:0.35rem; color:var(--pw-primary, #6366f1); font-weight:600;">
-                    ℹ️ Note: If no limit is configured, participation is Unlimited (No Limit).
+                <span style="display:flex; align-items:center; gap:0.35rem; margin-top:0.35rem; color:var(--geo-accent-ink); font-weight:600;">
+                    ${uiIcon('warning', { size: 13, frame: false })} Note: If no limit is configured, participation is Unlimited (No Limit).
                 </span>
             </p>
 
             <div id="limitsConfigSection" style="${isEnabled ? 'display:block;' : 'display:none;'}">
                 <div class="limits-responsive-grid" style="display:grid; grid-template-columns: 1fr 1.2fr; gap:1.5rem; align-items:start; width:100%;">
                     <!-- Left: Default Limits form -->
-                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:1.25rem; box-shadow:inset 0 1px 2px rgba(0,0,0,0.025);">
-                        <h4 style="margin:0 0 1rem 0; font-size:0.8rem; font-weight:700; color:#475569; letter-spacing:0.5px; text-transform:uppercase; border-bottom:1px solid #e2e8f0; padding-bottom:0.5rem;">
+                    <div style="background:var(--geo-surface-alt); border:1px solid var(--geo-border); border-radius:12px; padding:1.25rem;">
+                        <h4 style="margin:0 0 1rem 0; font-size:0.8rem; font-weight:700; color:var(--geo-ink-muted); letter-spacing:0.5px; text-transform:uppercase; border-bottom:1px solid var(--geo-border); padding-bottom:0.5rem;">
                             DEFAULT LIMITS FOR EVERYONE
                         </h4>
                         <form id="frmDefaultLimits" style="display:flex; flex-direction:column; gap:0.85rem;">
@@ -1163,10 +1168,10 @@ async function saveParticipationLimits(limitsData) {
 
         localConfig.participationLimits = limitsData;
         window.currentEventDetails = localConfig;
-        showToast("✓ Participation limits updated successfully!");
+        showToast("Participation limits updated successfully!", "success");
     } catch (e) {
         console.error("Error saving participation limits:", e);
-        showToast("❌ Failed to save participation limits. Permission denied.");
+        showToast("Failed to save participation limits. Permission denied.", "error");
     }
 }
 
@@ -1179,8 +1184,8 @@ function renderSpecificRulesList() {
     if (rules.length === 0) {
         container.innerHTML = `
             <div style="text-align:center; padding:2rem 1rem; color:#94a3b8; border:1.5px dashed #e2e8f0; border-radius:12px;">
-                <span style="font-size:1.75rem; display:block; margin-bottom:0.25rem;">📝</span>
-                <span style="font-size:0.78rem; font-weight:600; color:#64748b;">No specific rules added</span>
+                <span style="display:inline-flex; margin-bottom:0.4rem;">${uiIcon('programs', { size: 28 })}</span>
+                <span style="font-size:0.78rem; font-weight:600; color:#64748b; display:block;">No specific rules added</span>
                 <p style="font-size:0.72rem; margin:0.15rem 0 0 0; color:#94a3b8;">Click "+ Add Specific Rule" to set limit overrides for categories or genders.</p>
             </div>
         `;
@@ -1467,7 +1472,7 @@ function renderRecoveryBinList() {
     if (recoveryBinItems.length === 0) {
         container.innerHTML = `
             <div style="text-align:center; padding:2rem 1rem; color:#64748b;">
-                <span style="font-size:2.5rem; display:block; margin-bottom:0.5rem; opacity:0.5;">🗑</span>
+                <span style="display:inline-flex; margin-bottom:0.5rem; opacity:0.65;">${uiIcon('trash', { size: 32 })}</span>
                 <h4 style="font-weight:700; color:#475569; margin:0 0 0.25rem 0;">Trash is empty</h4>
                 <p style="font-size:0.8rem; margin:0;">No deleted data documents currently stored in recovery.</p>
             </div>
@@ -1511,12 +1516,12 @@ function renderRecoveryBinList() {
 
         // Determine label name
         let detailName = "Doc ID: " + item.originalId;
-        if (item.type === 'student') detailName = `🎓 ${item.data?.name || 'Unnamed'} (#${item.data?.chestNumber || '—'})`;
-        else if (item.type === 'team') detailName = `👥 ${item.data?.name || 'Unnamed Team'}`;
-        else if (item.type === 'category') detailName = `🏷️ ${item.data?.name || 'Unnamed Category'}`;
-        else if (item.type === 'program') detailName = `📝 ${item.data?.programName || 'Unnamed Program'}`;
-        else if (item.type === 'result') detailName = `🏆 Result for program ID: ${item.data?.programId || '—'}`;
-        else if (item.type === 'registration') detailName = `👤 Registered student: ${item.data?.studentName || '—'}`;
+        if (item.type === 'student') detailName = `Student: ${item.data?.name || 'Unnamed'} (#${item.data?.chestNumber || '—'})`;
+        else if (item.type === 'team') detailName = `Team: ${item.data?.name || 'Unnamed Team'}`;
+        else if (item.type === 'category') detailName = `Category: ${item.data?.name || 'Unnamed Category'}`;
+        else if (item.type === 'program') detailName = `Program: ${item.data?.programName || 'Unnamed Program'}`;
+        else if (item.type === 'result') detailName = `Result for program ID: ${item.data?.programId || '—'}`;
+        else if (item.type === 'registration') detailName = `Registered student: ${item.data?.studentName || '—'}`;
 
         let badgeColor = '#64748b';
         if (item.type === 'student') badgeColor = '#6366f1';
@@ -1576,14 +1581,14 @@ function bindFormEvents() {
 
             // Validate file format (PNG only)
             if (file.type !== 'image/png' && !file.name.toLowerCase().endsWith('.png')) {
-                showToast("❌ Please select a valid PNG image file.");
+                showToast("Please select a valid PNG image file.", "error");
                 logoInput.value = '';
                 return;
             }
 
             // Validate file size (Max 2MB)
             if (file.size > 2 * 1024 * 1024) {
-                showToast("❌ Logo file size must be less than 2MB.");
+                showToast("Logo file size must be less than 2MB.", "error");
                 logoInput.value = '';
                 return;
             }
@@ -1599,7 +1604,7 @@ function bindFormEvents() {
                 }
                 if (removeBtn) removeBtn.style.display = 'inline-block';
                 if (uploadBtn) uploadBtn.textContent = 'Replace Logo';
-                showToast("✓ Logo selected! Click 'Save Changes' to apply.");
+                showToast("Logo selected! Click 'Save Changes' to apply.", "success");
             };
             reader.readAsDataURL(file);
         };
@@ -1684,7 +1689,7 @@ function bindFormEvents() {
         const publicSlug = window.currentInstituteDetails?.publicSlug || window.currentInstituteId || 'fest';
         const publicUrl = `${window.location.origin}/${encodeURIComponent(publicSlug)}`;
         navigator.clipboard.writeText(publicUrl);
-        showToast("✓ Public festival link copied!");
+        showToast("Public festival link copied!", "success");
     });
 
     const qrCheckbox = document.getElementById('setEnableQrCheckin');
@@ -1704,11 +1709,11 @@ function bindFormEvents() {
                     window.syncQrNavVisibility(enabled);
                 }
                 logAuditEvent(instId, 'TOGGLE_QR_CHECKIN', 'metadata', { enableQrCheckin: enabled });
-                showToast(enabled ? "✓ QR Check-In module enabled in sidebar." : "QR Check-In module hidden.");
+                showToast(enabled ? "QR Check-In module enabled in sidebar." : "QR Check-In module hidden.", enabled ? "success" : "");
             } catch (err) {
                 console.error("Failed toggling QR Check-In:", err);
                 qrCheckbox.checked = !enabled;
-                showToast("❌ Failed to update QR Check-In setting.");
+                showToast("Failed to update QR Check-In setting.", "error");
             }
         };
     }
@@ -1766,14 +1771,14 @@ async function triggerRestore(binId) {
         } catch (metaErr) {
             console.warn("Failed to update dashboard metadata after restore:", metaErr);
         }
-        showToast("✓ Document restored successfully!");
+        showToast("Document restored successfully!", "success");
 
         // Refresh List
         await loadAndPurgeRecoveryBin();
         renderRecoveryBinList();
     } catch (e) {
         console.error("Failed to restore record:", e);
-        showToast("❌ Restore failed.");
+        showToast("Restore failed.", "error");
     }
 }
 
@@ -1789,35 +1794,45 @@ async function triggerPurge(binId) {
 
     try {
         await deleteDoc(doc(db, "institutes", instId, "recoveryBin", binId));
-        showToast("✓ Record permanently deleted.");
+        showToast("Record permanently deleted.", "success");
 
         // Refresh List
         await loadAndPurgeRecoveryBin();
         renderRecoveryBinList();
     } catch (e) {
         console.error("Failed to purge record:", e);
-        showToast("❌ Purge failed.");
+        showToast("Purge failed.", "error");
     }
 }
 
 // ─────────────────────────────────────────────
 // Toast Notification Helper
 // ─────────────────────────────────────────────
-function showToast(msg) {
+function showToast(msg, type = '') {
     const container = document.getElementById('toastContainer');
     if (!container) return;
 
+    const rawMsg = String(msg || '');
+    const resolvedType = type || (rawMsg.startsWith('✓') || rawMsg.startsWith('✅')
+        ? 'success'
+        : (rawMsg.startsWith('❌') ? 'error' : (rawMsg.startsWith('⚠️') ? 'warning' : '')));
+    const cleanMsg = rawMsg.replace(/^[✓✅❌ℹ️⚠️⏳🔒🔓🧑‍⚖️📤📝⚡]\s*/u, '');
+    const iconHtml = resolvedType === 'success'
+        ? uiIcon('check', { size: 15, frame: false })
+        : (resolvedType === 'error' || resolvedType === 'warning'
+            ? uiIcon('warning', { size: 15, frame: false })
+            : '');
+
     const t = document.createElement('div');
-    t.className = `toast ${msg.startsWith('✓') ? 'success' : (msg.startsWith('❌') ? 'error' : '')}`;
+    t.className = `toast ${resolvedType}`;
     t.style.position = 'relative';
     t.style.bottom = 'auto';
     t.style.right = 'auto';
 
-    // Auto strip tick indicators for text string
     t.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.5rem; justify-content:space-between; width:100%;">
-            <span>${window.escapeHTML(msg)}</span>
-            <button style="background:transparent; border:none; color:inherit; font-size:1rem; cursor:pointer;" onclick="this.parentElement.parentElement.remove()">&times;</button>
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">${iconHtml}${window.escapeHTML(cleanMsg)}</span>
+            <button style="background:transparent; border:none; color:inherit; cursor:pointer; display:inline-flex; align-items:center;" onclick="this.parentElement.parentElement.remove()">${uiIcon('close', { size: 14, frame: false })}</button>
         </div>
     `;
 
@@ -1855,7 +1870,7 @@ async function setupFinanceLinkUI(instId) {
                     <div style="font-size:0.75rem; font-weight:700; color:#475569;">Public Finance Link</div>
                     <div style="display:flex; align-items:center; gap:0.5rem;">
                         <input type="text" readonly value="${linkUrl}" style="flex:1; padding:0.4rem; font-size:0.75rem; border:1px solid #cbd5e1; border-radius:0.25rem; background:#ffffff; color:#0f172a;">
-                        <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${linkUrl}'); window.showToast('✓ Link copied');" style="padding:0.4rem 0.75rem; font-weight:600;">Copy</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${linkUrl}'); window.showToast('Link copied', 'success');" style="padding:0.4rem 0.75rem; font-weight:600;">Copy</button>
                     </div>
                 </div>
                 <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
@@ -1894,11 +1909,11 @@ async function generateFinanceLink(instId) {
             financeAccessToken: token
         });
         
-        showToast("✓ Link generated");
+        showToast("Link generated", "success");
         setupFinanceLinkUI(instId);
     } catch (e) {
         console.error("Error generating finance link:", e);
-        showToast("❌ Failed to generate link.");
+        showToast("Failed to generate link.", "error");
     }
 }
 
@@ -1927,11 +1942,11 @@ window.revokeFinanceLink = async function(instId, currentToken) {
         await updateDoc(doc(db, "institutes", instId), {
             financeAccessToken: null
         });
-        showToast("✓ Link revoked");
+        showToast("Link revoked", "success");
         setupFinanceLinkUI(instId);
     } catch (e) {
         console.error("Error revoking finance link:", e);
-        showToast("❌ Failed to revoke link.");
+        showToast("Failed to revoke link.", "error");
     }
 }
 

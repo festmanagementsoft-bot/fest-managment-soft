@@ -263,8 +263,15 @@ export default function LoginPage() {
                   maxLogos={1}
                 />
               ) : (
-                <div className="flex h-[60px] w-[60px] items-center justify-center rounded-2xl bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white shadow-lg shadow-violet-500/25">
-                  <ShieldCheck className="h-7 w-7" />
+                <div className="flex h-[60px] w-[60px] items-center justify-center overflow-hidden rounded-2xl bg-[#06130F] ring-1 ring-emerald-500/35 shadow-lg shadow-emerald-950/25">
+                  <img
+                    src="/assets/fms-logo.svg"
+                    alt="FMS"
+                    width="60"
+                    height="60"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
                 </div>
               )}
             </div>

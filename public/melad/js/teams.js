@@ -1,4 +1,5 @@
 import { db, updateDashboardMetadata, migrateParticipantCounts, migrateTeamMemberCounts, invalidateTeamsCache, invalidateStudentsCache, invalidateProgramsCache, cleanupOrphanedTeamData, getCachedPrograms, getCachedProgramOverview, setCachedProgramOverview, invalidateProgramOverviewCache, syncTeamNameGlobally } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 
 
 import {
@@ -46,8 +47,8 @@ export function initTeamsView(container, topActions) {
 
     // Right-aligned header action buttons
     topActions.innerHTML = `
-        <button class="btn btn-secondary" id="btnGoCategories" style="margin-right: 0.5rem; font-weight:600;">🏷️ Categories / Classes</button>
-        <button class="btn btn-primary" id="btnCreateTeam">+ Create Team</button>
+        <button class="btn btn-secondary" id="btnGoCategories" style="margin-right: 0.5rem; font-weight:600; display:inline-flex; align-items:center; gap:6px;">${uiIcon('tag', { size: 16, frame: false })} Categories / Classes</button>
+        <button class="btn btn-primary" id="btnCreateTeam" style="display:inline-flex; align-items:center; gap:6px;">${uiIcon('plus', { size: 16, frame: false })} Create Team</button>
     `;
 
     // Dynamic container scaffolding
@@ -137,13 +138,11 @@ function renderTeamsUI() {
         tableContainer.innerHTML = `
             <div class="teams-empty-state">
                 <div class="teams-empty-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
-                    </svg>
+                    ${uiIcon('teams', { size: 36 })}
                 </div>
                 <h3>No teams created yet</h3>
                 <p>Get started by creating your first competition team.</p>
-                <button class="btn btn-primary" id="btnCreateTeamEmpty" style="margin-top:0.75rem;">+ Create Team</button>
+                <button class="btn btn-primary" id="btnCreateTeamEmpty" style="margin-top:0.75rem; display:inline-flex; align-items:center; gap:6px;">${uiIcon('plus', { size: 16, frame: false })} Create Team</button>
             </div>
         `;
         const btnEmpty = document.getElementById("btnCreateTeamEmpty");
@@ -190,19 +189,18 @@ function renderTeamsUI() {
                 ${window.escapeHTML(team.description || "No description")}
             </div>
             <div class="team-members-cell">
-                <span class="team-members-badge">
-                    👥 ${membersLabel}
+                <span class="team-members-badge" style="display:inline-flex; align-items:center; gap:6px;">
+                    ${uiIcon('students', { size: 14, frame: false })} ${membersLabel}
                 </span>
             </div>
             <div class="team-actions-cell">
                 <div class="actions-dropdown-container">
-                    <button class="btn-action-icon btn-action-more dots-btn team-dots-btn" 
+                    <button class="row-icon-btn team-dots-btn" 
                         data-id="${teamId}"
                         data-name="${window.escapeHTML(team.name)}"
-                        data-desc="${window.escapeHTML(team.description || "")}">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                        </svg>
+                        data-desc="${window.escapeHTML(team.description || "")}"
+                        aria-label="Team actions">
+                        ${uiIcon('more', { size: 17, frame: false })}
                     </button>
                 </div>
             </div>
@@ -389,10 +387,10 @@ function renderProgramAssignmentOverview() {
     `;
 
     // TEAM CARDS (Cards 2, 3, 4...)
-    const teamIcons = ['🔵', '🟢', '🟣', '🟠', '🔴', '🟤', '🟡', '🔷'];
+    const teamColors = ['#059669', '#0D9488', '#2563EB', '#D97706', '#DC2626', '#7C3AED', '#0EA5E9', '#475569'];
 
     localTeams.forEach((team, index) => {
-        const teamIcon = teamIcons[index % teamIcons.length];
+        const teamSwatch = teamColors[index % teamColors.length];
 
         // Unique programs count covered by this team (combine both team.id and team.name lookups)
         const coveredSet = new Set();
@@ -426,7 +424,7 @@ function renderProgramAssignmentOverview() {
             <div class="overview-card team-summary-card">
                 <div class="overview-card-header">
                     <span class="overview-team-name" title="${window.escapeHTML(team.name)}">
-                        <span class="team-dot-icon">${teamIcon}</span> ${window.escapeHTML(team.name)}
+                        <span class="team-dot-icon" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${teamSwatch};margin-right:4px;"></span> ${window.escapeHTML(team.name)}
                     </span>
                     <span class="team-pct-label" style="color: ${statusColor}; font-weight: 800; font-size: 1.15rem; font-family: 'Outfit', sans-serif;">
                         ${pct}%
@@ -725,14 +723,14 @@ function openTeamDropdown(btn) {
     const desc = btn.dataset.desc;
 
     dropdown.innerHTML = `
-        <button class="dropdown-item btn-edit-team" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            ✏️ Edit
+        <button class="dropdown-item btn-edit-team">
+            ${uiIcon('edit', { size: 15, frame: false })} <span>Edit</span>
         </button>
-        <button class="dropdown-item btn-leader-access" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            🔑 Leader Access
+        <button class="dropdown-item btn-leader-access">
+            ${uiIcon('key', { size: 15, frame: false })} <span>Leader Access</span>
         </button>
-        <button class="dropdown-item btn-delete-team text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#dc2626; text-align:left; cursor:pointer;">
-            🗑️ Delete
+        <button class="dropdown-item btn-delete-team text-danger">
+            ${uiIcon('trash', { size: 15, frame: false })} <span>Delete</span>
         </button>
     `;
 
@@ -829,7 +827,7 @@ function openLeaderAccessModal(teamId, teamName) {
                 <h4 style="margin:0 0 0.5rem 0; font-size:1rem; color:#1e293b;">${window.escapeHTML(teamName)}</h4>
                 <div style="font-size:0.8rem; color:#64748b; display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
                     <div>Institute: <strong>${window.escapeHTML(instName)}</strong></div>
-                    <div>Students: <strong>👥 ${memberCount}</strong></div>
+                    <div>Students: <strong>${memberCount}</strong></div>
                 </div>
             </div>
 
@@ -856,17 +854,17 @@ function openLeaderAccessModal(teamId, teamName) {
                     <label class="form-label" style="font-weight:600; font-size:0.85rem; color:#475569;">Leader Portal Access Link</label>
                     <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
                         <input type="text" id="leaderPortalUrl" class="form-input" readonly value="${token ? portalUrl : 'Not Generated Yet'}" style="font-family:monospace; font-size:0.75rem; flex:1; background:#f1f5f9; cursor:text;">
-                        <button class="btn btn-secondary" id="btnCopyLeaderUrl" style="padding:0 1rem; font-size:0.8rem; font-weight:600;">📋 Copy</button>
+                        <button class="btn btn-secondary" id="btnCopyLeaderUrl" style="padding:0 1rem; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px;">${uiIcon('copy', { size: 14, frame: false })} Copy</button>
                     </div>
                 </div>
                 <div style="display:flex; gap:0.5rem; margin-top:0.75rem;">
-                    <button class="btn btn-secondary w-full" id="btnOpenLeaderUrl" style="font-size:0.8rem; font-weight:600;" ${token ? '' : 'disabled'}>🌐 Open Portal</button>
-                    <button class="btn btn-secondary w-full text-danger" id="btnRegenerateLeaderToken" style="font-size:0.8rem; font-weight:600; color:#dc2626; border-color:rgba(220,38,38,0.2);" ${token ? '' : 'disabled'}>🔄 Regenerate Link</button>
+                    <button class="btn btn-secondary w-full" id="btnOpenLeaderUrl" style="font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:5px;" ${token ? '' : 'disabled'}>${uiIcon('globe', { size: 14, frame: false })} Open Portal</button>
+                    <button class="btn btn-secondary w-full text-danger" id="btnRegenerateLeaderToken" style="font-size:0.8rem; font-weight:600; color:#dc2626; border-color:rgba(220,38,38,0.2); display:inline-flex; align-items:center; justify-content:center; gap:5px;" ${token ? '' : 'disabled'}>${uiIcon('refresh', { size: 14, frame: false })} Regenerate Link</button>
                 </div>
             </div>
 
             <div class="pw-summary-panel" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:1rem; margin-bottom:1.5rem; margin-top:1rem;">
-                <h5 style="margin:0 0 0.5rem 0; font-size:0.8rem; text-transform:uppercase; color:#15803d; letter-spacing:0.5px;">📋 Permission Summary</h5>
+                <h5 style="margin:0 0 0.5rem 0; font-size:0.8rem; text-transform:uppercase; color:#15803d; letter-spacing:0.5px; display:flex; align-items:center; gap:6px;">${uiIcon('shield', { size: 15, frame: false })} Permission Summary</h5>
                 <ul style="margin:0; padding-left:1.2rem; font-size:0.75rem; color:#166534; line-height:1.4;">
                     <li>Leader can register team students into eligible programs.</li>
                     <li>Leader can view, add, edit, or remove participant assignments for this team only.</li>

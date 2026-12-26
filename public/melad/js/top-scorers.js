@@ -1,4 +1,5 @@
 import { db, computeDenseRanking, getCachedCategories, getNormalizedCategoryFilterOptions, resolveProgramScoringType } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 import {
     collection, getDocs, onSnapshot
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -57,7 +58,7 @@ export async function initTopScorersView(container, topActions) {
     };
 
     topActions.innerHTML = `
-        <button class="btn btn-secondary" id="btnBackToResults" style="font-weight:600;">← Back to Results</button>
+        <button class="btn btn-secondary" id="btnBackToResults" style="font-weight:600; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('chevronLeft', { size: 15 })} Back to Results</button>
     `;
     document.getElementById('btnBackToResults')?.addEventListener('click', () => window.navigateTo('results'));
 
@@ -82,7 +83,7 @@ export async function initTopScorersView(container, topActions) {
             <!-- Filters Toolbar -->
             <div class="top-scorers-filter-toolbar">
                 <div class="filter-item ts-search-wrapper">
-                    <input type="text" id="tsSearchInput" class="form-input filter-input" placeholder="🔍 Search by chest or name..." />
+                    <input type="text" id="tsSearchInput" class="form-input filter-input" placeholder="Search by chest or name..." />
                 </div>
                 <div class="filter-item ts-cat-wrapper">
                     <select id="tsCatFilter" class="form-input filter-select">${catOptions}</select>
@@ -115,8 +116,8 @@ export async function initTopScorersView(container, topActions) {
                 
                 <!-- Card 1: Vocal of the Fest -->
                 <div class="card" style="padding:1.25rem; border-color:#c7d2fe; background:linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); display:flex; flex-direction:column; gap:0.4rem; position:relative; overflow:hidden;">
-                    <span style="font-size:2rem; position:absolute; right:0.5rem; top:0.5rem; opacity:0.18;">🎤</span>
-                    <div style="font-size:0.72rem; font-weight:700; color:#4338ca; text-transform:uppercase; letter-spacing:0.05em;">🏆 Vocal of the Fest</div>
+                    <span style="position:absolute; right:0.75rem; top:0.75rem; opacity:0.22; color:#4338ca;">${uiIcon('mic', { size: 30 })}</span>
+                    <div style="font-size:0.72rem; font-weight:700; color:#4338ca; text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:0.35rem;">${uiIcon('trophy', { size: 14 })} Vocal of the Fest</div>
                     <div id="cardVocalBody" style="margin-top:0.25rem;">
                         <span style="color:#64748b; font-size:0.85rem; font-style:italic;">No stage points recorded.</span>
                     </div>
@@ -124,8 +125,8 @@ export async function initTopScorersView(container, topActions) {
 
                 <!-- Card 2: Pen of the Fest -->
                 <div class="card" style="padding:1.25rem; border-color:#fed7aa; background:linear-gradient(135deg, #fff7ed 0%, #ffffff 100%); display:flex; flex-direction:column; gap:0.4rem; position:relative; overflow:hidden;">
-                    <span style="font-size:2rem; position:absolute; right:0.5rem; top:0.5rem; opacity:0.18;">🖋️</span>
-                    <div style="font-size:0.72rem; font-weight:700; color:#c2410c; text-transform:uppercase; letter-spacing:0.05em;">🏆 Pen of the Fest</div>
+                    <span style="position:absolute; right:0.75rem; top:0.75rem; opacity:0.22; color:#c2410c;">${uiIcon('edit', { size: 30 })}</span>
+                    <div style="font-size:0.72rem; font-weight:700; color:#c2410c; text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:0.35rem;">${uiIcon('trophy', { size: 14 })} Pen of the Fest</div>
                     <div id="cardPenBody" style="margin-top:0.25rem;">
                         <span style="color:#64748b; font-size:0.85rem; font-style:italic;">No off-stage points recorded.</span>
                     </div>
@@ -133,23 +134,23 @@ export async function initTopScorersView(container, topActions) {
 
                 <!-- Card 3: Total Participants -->
                 <div class="card" style="padding:1.25rem; border-color:#cbd5e1; display:flex; flex-direction:column; gap:0.2rem; justify-content:center;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em;">👥 Total Participants</div>
-                    <h2 style="font-size:2rem; font-weight:850; margin:0.25rem 0 0 0; color:#1e293b;" id="cardTotalPart">0</h2>
+                    <div style="font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:0.35rem;">${uiIcon('users', { size: 14 })} Total Participants</div>
+                    <h2 class="tabular-nums" style="font-size:2rem; font-weight:850; margin:0.25rem 0 0 0; color:#1e293b;" id="cardTotalPart">0</h2>
                     <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Scoring individual contestants</span>
                 </div>
 
                 <!-- Card 4: Highest Score -->
                 <div class="card" style="padding:1.25rem; border-color:#cbd5e1; display:flex; flex-direction:column; gap:0.2rem; justify-content:center;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em;">⭐ Highest Score</div>
-                    <h2 style="font-size:2rem; font-weight:850; margin:0.25rem 0 0 0; color:#1e293b;" id="cardHighScore">0 pts</h2>
+                    <div style="font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:0.35rem;">${uiIcon('star', { size: 14 })} Highest Score</div>
+                    <h2 class="tabular-nums" style="font-size:2rem; font-weight:850; margin:0.25rem 0 0 0; color:#1e293b;" id="cardHighScore">0 pts</h2>
                     <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Contestant record score</span>
                 </div>
             </div>
 
             <!-- Standings Table Card -->
             <div class="card" style="padding:1.25rem; border-color:#cbd5e1; width:100%; box-shadow:0 1px 3px rgba(0,0,0,0.05); min-height:0; display:flex; flex-direction:column;">
-                <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0; margin-bottom:1rem; display:flex; align-items:center; gap:0.4rem;">
-                    🏆 Contenders Rankings
+                <h3 style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0; margin-bottom:1rem; display:flex; align-items:center; gap:0.5rem;">
+                    ${uiIcon('trophy', { size: 22, frame: true })} Contenders Rankings
                 </h3>
                 <div style="overflow-x:auto; background:#fff; border:1px solid #e2e8f0; border-radius:12px; width:100%;" id="tsTableContainer">
                     <!-- Table dynamically loaded -->
@@ -470,7 +471,7 @@ function renderContendersList() {
     if (filtered.length === 0) {
         container.innerHTML = `
             <div class="empty-state" style="padding:3rem 1.25rem;">
-                <div class="empty-state-icon">🏆</div>
+                <div class="empty-state-icon">${uiIcon('trophy', { size: 32, frame: true })}</div>
                 <h3>No top scorers available yet.</h3>
                 <p style="color:#64748b;">Try adjusting filters or publishing results.</p>
             </div>
@@ -511,10 +512,10 @@ function renderContendersList() {
             </thead>
             <tbody>
                 ${filtered.map(c => {
-                    let rankHTML = `Rank #${c.rank}`;
-                    if (c.rank === 1) rankHTML = '<span style="font-size:1.1rem;">🥇</span> #1';
-                    else if (c.rank === 2) rankHTML = '<span style="font-size:1.1rem;">🥈</span> #2';
-                    else if (c.rank === 3) rankHTML = '<span style="font-size:1.1rem;">🥉</span> #3';
+                    let rankHTML = `<span class="tabular-nums">#${c.rank}</span>`;
+                    if (c.rank === 1) rankHTML = '<span class="badge tabular-nums" style="background:rgba(245,158,11,0.16); color:#b45309; border:1px solid rgba(245,158,11,0.35);">#1 Gold</span>';
+                    else if (c.rank === 2) rankHTML = '<span class="badge tabular-nums" style="background:rgba(100,116,139,0.14); color:#475569; border:1px solid rgba(100,116,139,0.3);">#2 Silver</span>';
+                    else if (c.rank === 3) rankHTML = '<span class="badge tabular-nums" style="background:rgba(217,119,6,0.14); color:#9a3412; border:1px solid rgba(217,119,6,0.3);">#3 Bronze</span>';
 
                     const displayedPoints = filters.stage === 'Stage' ? c.stagePoints 
                                          : (filters.stage === 'Off Stage' ? c.offStagePoints : c.totalPoints);

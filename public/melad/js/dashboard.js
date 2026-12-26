@@ -1,5 +1,7 @@
-import { auth, db, updateDashboardMetadata, getCachedTeams, getCachedCategories, getCachedPrograms, getCachedStudentsMap, setCachedStudents } from './firebase.js';
+import { auth, db, updateDashboardMetadata, getCachedTeams, getCachedCategories, getCachedPrograms, getCachedStudentsMap, setCachedStudents, createLogger } from './firebase.js';
+const log = createLogger('dashboard');
 import { getUserProfile, validateInstituteAccess, logoutUser, safeSessionClear } from './auth.js';
+import { uiIcon } from './icon-registry.js';
 import { onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
 import { doc, getDoc, collection, query, where, getCountFromServer, onSnapshot, updateDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
@@ -394,7 +396,7 @@ function renderWorkspaceTabs() {
         return `
             <button type="button" class="workspace-tab ${isActive ? 'active' : ''}" data-tab-view="${window.escapeHTML(viewKey)}">
                 <span>${window.escapeHTML(label)}</span>
-                ${closable ? `<span class="workspace-tab-close" data-close-tab="${window.escapeHTML(viewKey)}" title="Close tab">&times;</span>` : ''}
+                ${closable ? `<span class="workspace-tab-close" data-close-tab="${window.escapeHTML(viewKey)}" title="Close tab" aria-label="Close ${window.escapeHTML(label)} tab">${uiIcon('close', { size: 12, frame: false })}</span>` : ''}
             </button>
         `;
     }).join('');
@@ -683,30 +685,35 @@ function setupNavigation() {
     function openSidebarDrawer() {
         if (sidebar) sidebar.classList.add('open');
         if (sidebarOverlay) sidebarOverlay.classList.add('active');
+        if (mobileMenuBtn) mobileMenuBtn.setAttribute('aria-expanded', 'true');
         document.body.style.overflow = 'hidden';
     }
 
     function closeSidebarDrawer() {
         if (sidebar) sidebar.classList.remove('open');
         if (sidebarOverlay) sidebarOverlay.classList.remove('active');
+        if (mobileMenuBtn) mobileMenuBtn.setAttribute('aria-expanded', 'false');
         document.body.style.overflow = '';
     }
 
-    if (mobileMenuBtn) {
+    if (mobileMenuBtn && !mobileMenuBtn.dataset.drawerBound) {
+        mobileMenuBtn.dataset.drawerBound = '1';
         mobileMenuBtn.addEventListener('click', (e) => {
             e.preventDefault();
             openSidebarDrawer();
         });
     }
 
-    if (closeSidebarBtn) {
+    if (closeSidebarBtn && !closeSidebarBtn.dataset.drawerBound) {
+        closeSidebarBtn.dataset.drawerBound = '1';
         closeSidebarBtn.addEventListener('click', (e) => {
             e.preventDefault();
             closeSidebarDrawer();
         });
     }
 
-    if (sidebarOverlay) {
+    if (sidebarOverlay && !sidebarOverlay.dataset.drawerBound) {
+        sidebarOverlay.dataset.drawerBound = '1';
         sidebarOverlay.addEventListener('click', closeSidebarDrawer);
     }
 
@@ -858,7 +865,7 @@ function checkAndShowExpiryWarning() {
         `;
 
         banner.innerHTML = `
-            <span style="font-size: 1.25rem;">⚠️</span>
+            <span style="display:inline-flex;align-items:center;">${uiIcon('warning', { size: 22 })}</span>
             <div style="flex: 1;">
                 Subscription Warning: Your institute's subscription will expire in <strong style="color: #ea580c;">${daysRemaining} day${daysRemaining > 1 ? 's' : ''}</strong>. 
                 Please contact the Super Admin to renew.
@@ -884,7 +891,7 @@ window.showToast = function (message, type = 'success') {
     toast.className = `toast ${type}`;
     toast.innerHTML = `
         <span class="toast-message">${message}</span>
-        <button class="toast-close">&times;</button>
+        <button class="toast-close" aria-label="Dismiss notification">${uiIcon('close', { size: 13, frame: false })}</button>
     `;
     container.appendChild(toast);
 
@@ -1022,21 +1029,24 @@ function updateCharts(teamLabels, teamData, catLabels, catData) {
     toggleChartEmptyState('radarContainer', isTeamEmpty);
     toggleChartEmptyState('barContainer', isCatEmpty);
 
-    const labelTextCol = getCssThemeToken('--text-dark', '#0a140f');
-    const mutedTextCol = getCssThemeToken('--text-muted', '#4b6356');
-    const cardBgCol = getCssThemeToken('--bg-card', '#ffffff');
+    const labelTextCol = getCssThemeToken('--geo-ink', '#0B120E');
+    const mutedTextCol = getCssThemeToken('--geo-ink-muted', '#4C6054');
+    const cardBgCol = getCssThemeToken('--geo-surface', '#FFFFFF');
+    const accentPrimary = getCssThemeToken('--geo-accent', '#059669');
+    const accentHover = getCssThemeToken('--geo-accent-hover', '#047857');
+    const accentTint = getCssThemeToken('--geo-accent-tint', '#A7F3D0');
 
     // Modern Bar Chart (Participants by Team)
     const ctxRadar = document.getElementById('chartTeamsRadar')?.getContext('2d');
 
     const gradients = [];
     const gradientStops = [
-        { start: '#15803d', end: '#4ade80' },
-        { start: '#059669', end: '#34d399' },
+        { start: accentPrimary, end: accentTint },
+        { start: accentHover, end: accentPrimary },
         { start: '#0d9488', end: '#2dd4bf' },
         { start: '#16a34a', end: '#86efac' },
-        { start: '#047857', end: '#6ee7b7' },
-        { start: '#0ea5e9', end: '#38bdf8' }
+        { start: '#0284c7', end: '#38bdf8' },
+        { start: '#059669', end: '#6ee7b7' }
     ];
 
     if (ctxRadar) {
@@ -1324,10 +1334,10 @@ function recalculateDashboard() {
         } else {
             newHTML = sortedTeams.map(({ name, points }, idx) => {
                 let rankHTML = `${idx + 1}`;
-                if (idx === 0) rankHTML = '<span class="leaderboard-badge gold-medal">🥇 Gold</span>';
-                else if (idx === 1) rankHTML = '<span class="leaderboard-badge silver-medal">🥈 Silver</span>';
-                else if (idx === 2) rankHTML = '<span class="leaderboard-badge bronze-medal">🥉 Bronze</span>';
-                else rankHTML = `<span style="font-weight: 700; color: var(--text-muted); font-size: 0.85rem;">#${idx + 1}</span>`;
+                if (idx === 0) rankHTML = '<span class="leaderboard-badge gold-medal">#1 Gold</span>';
+                else if (idx === 1) rankHTML = '<span class="leaderboard-badge silver-medal">#2 Silver</span>';
+                else if (idx === 2) rankHTML = '<span class="leaderboard-badge bronze-medal">#3 Bronze</span>';
+                else rankHTML = `<span style="font-weight: 700; color: var(--text-muted); font-size: 0.85rem; font-family: var(--geo-font-mono);">#${idx + 1}</span>`;
 
                 return `
                     <tr style="border-bottom:1px solid var(--border-color); transition: all 0.2s;">
@@ -1335,7 +1345,7 @@ function recalculateDashboard() {
                         <td style="padding:0.85rem 0.5rem; font-weight:700; color:var(--text-dark); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                             ${window.escapeHTML(name)}
                         </td>
-                        <td style="padding:0.85rem 0.5rem; text-align:right; font-weight:800; color:var(--primary);">
+                        <td style="padding:0.85rem 0.5rem; text-align:right; font-weight:800; color:var(--primary); font-family:var(--geo-font-mono); font-variant-numeric:tabular-nums;">
                             ${points} pts
                         </td>
                     </tr>
@@ -1349,15 +1359,23 @@ function recalculateDashboard() {
         }
     }
 
-    // 3. Public Result Portal Status Update
+    // 3. Public Result Portal Status & Bento Readiness Update
     const publishedCount = metadataCache.publishedResultsCount || 0;
     const hasPublished = publishedCount > 0;
+    const readinessPct = totalCompetitions > 0 ? Math.min(100, Math.round((publishedCount / totalCompetitions) * 100)) : 0;
+    const readinessEl = document.getElementById('statReadinessHero');
+    const readinessTextEl = document.getElementById('dashHeroPublishedText');
+    const readinessFillEl = document.getElementById('dashHeroProgressFill');
+    if (readinessEl) readinessEl.textContent = `${readinessPct}%`;
+    if (readinessTextEl) readinessTextEl.textContent = `${publishedCount} of ${totalCompetitions} programs published`;
+    if (readinessFillEl) readinessFillEl.style.width = `${readinessPct}%`;
+
     const statusEl = document.getElementById('portalStatus');
 
     if (statusEl) {
         const newStatusHTML = hasPublished 
-            ? `<span style="color:var(--primary); font-weight:700; display:flex; align-items:center; gap:4px;">✓ Public Portal Active (${publishedCount} results)</span>`
-            : `<span style="color:#f59e0b; font-weight:700; display:flex; align-items:center; gap:4px;">⚠ No Published Results</span>`;
+            ? `<span style="color:var(--geo-accent-ink); font-weight:700; display:inline-flex; align-items:center; gap:6px;">${uiIcon('check', { size: 16, frame: false })} Public Portal Active (${publishedCount} results)</span>`
+            : `<span style="color:var(--geo-warning); font-weight:700; display:inline-flex; align-items:center; gap:6px;">${uiIcon('warning', { size: 16, frame: false })} No Published Results</span>`;
             
         if (statusEl.dataset.lastHTML !== newStatusHTML) {
             statusEl.innerHTML = newStatusHTML;
@@ -1388,84 +1406,76 @@ async function initDashboardOverview(container, topActions) {
     clearDashboardListeners();
     topActions.innerHTML = '';
 
-    // Render HTML Scaffolding containing 6 top cards with exactly ONE premium SVG icon each and NO duplicate icons
     container.innerHTML = `
         <div class="dashboard-overview-container">
             
-            <!-- 6 Top Summary Cards Grid -->
-            <div class="dashboard-summary-cards">
-                
-                <!-- Card 👥 PARTICIPANTS -->
-                <div class="card stat-card-premium">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span class="stat-title">Students</span>
-                        <div class="stat-card-icon-container" style="background: rgba(124, 58, 237, 0.08);">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="color:#7C3AED;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z" />
-                            </svg>
+            <!-- Asymmetric Bento Telemetry Header -->
+            <div class="bento-telemetry-shell">
+                <div class="bento-hero-card">
+                    <div class="bento-hero-top">
+                        <div>
+                            <p class="bento-kicker">Results Readiness</p>
+                            <h2 class="bento-hero-metric" id="statReadinessHero">0%</h2>
                         </div>
+                        ${uiIcon('results', { size: 34 })}
                     </div>
-                    <h2 class="stat-value" id="statStudents">-</h2>
-                    <span class="stat-desc" id="statStudentsDesc">Enrolled students</span>
+                    <div class="bento-hero-sub">
+                        <span id="dashHeroPublishedText" style="font-family:var(--geo-font-mono);font-weight:700;color:var(--geo-accent-ink);">0 of 0 programs published</span>
+                    </div>
+                    <div class="bento-progress-track" aria-hidden="true">
+                        <div class="bento-progress-fill" id="dashHeroProgressFill" style="width:0%;"></div>
+                    </div>
                 </div>
 
-                <!-- Card 🏆 COMPETITIONS -->
-                <div class="card stat-card-premium">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span class="stat-title">Programs</span>
-                        <div class="stat-card-icon-container" style="background: rgba(124, 58, 237, 0.08);">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="color:#7c3aed;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.504-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 0a7.454 7.454 0 0 0 .981 3.172M8.312 14.375a6.002 6.002 0 0 1-2.813-5.326m13.002 0a6.002 6.002 0 0 1-2.813 5.326M5.499 9.049a3.75 3.75 0 0 1 2.812-4.673M18.501 9.049a3.75 3.75 0 0 0-2.812-4.673M12 2.25A2.25 2.25 0 0 0 9.75 4.5v1.25a2.25 2.25 0 0 0 4.5 0V4.5A2.25 2.25 0 0 0 12 2.25z" />
-                            </svg>
+                <div class="bento-mini-grid">
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Students</span>
+                            ${uiIcon('students', { size: 24 })}
+                        </div>
+                        <p class="bento-tile-value" id="statStudents">-</p>
+                        <span class="bento-tile-foot" id="statStudentsDesc">Enrolled students</span>
+                    </div>
+
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Programs</span>
+                            ${uiIcon('programs', { size: 24 })}
+                        </div>
+                        <p class="bento-tile-value" id="statCompetitions">-</p>
+                        <div class="bento-tile-foot">
+                            <span id="statCompetitionsDesc" style="display:block;">Active events</span>
+                            <span id="statCompetitionsTypes" style="display:block; opacity:0.85; margin-top:2px;">-</span>
                         </div>
                     </div>
-                    <h2 class="stat-value" id="statCompetitions">-</h2>
-                    <span class="stat-desc" id="statCompetitionsDesc" style="display: block;">Active events</span>
-                    <span class="stat-desc" id="statCompetitionsTypes" style="display: block; font-size: 11px; margin-top: 2px; opacity: 0.85; white-space: normal !important; line-height: 1.2;">-</span>
-                </div>
 
-                <!-- Card 👥 TEAMS -->
-                <div class="card stat-card-premium">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span class="stat-title">Teams</span>
-                        <div class="stat-card-icon-container" style="background: rgba(234, 88, 12, 0.08);">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="color:#ea580c;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
-                            </svg>
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Teams</span>
+                            ${uiIcon('teams', { size: 24 })}
                         </div>
+                        <p class="bento-tile-value" id="statTeams">-</p>
+                        <span class="bento-tile-foot">Participating divisions</span>
                     </div>
-                    <h2 class="stat-value" id="statTeams">-</h2>
-                    <span class="stat-desc">Participating divisions</span>
-                </div>
 
-                <!-- Card 📄 CATEGORIES -->
-                <div class="card stat-card-premium">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span class="stat-title">Categories</span>
-                        <div class="stat-card-icon-container" style="background: rgba(16, 185, 129, 0.08);">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="color:#10b981;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581a2.25 2.25 0 0 0 3.182 0l4.318-4.318a2.25 2.25 0 0 0 0-3.182L11.16 3.659A2.25 2.25 0 0 0 9.568 3ZM6 7.5h.008v.008H6V7.5Z" />
-                            </svg>
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Categories</span>
+                            ${uiIcon('tag', { size: 24 })}
                         </div>
+                        <p class="bento-tile-value" id="statCategories">-</p>
+                        <span class="bento-tile-foot">Student groups</span>
                     </div>
-                    <h2 class="stat-value" id="statCategories">-</h2>
-                    <span class="stat-desc">Student groups</span>
-                </div>
 
-                <!-- Card 🧑‍⚖️ JUDGES -->
-                <div class="card stat-card-premium">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span class="stat-title">Judges</span>
-                        <div class="stat-card-icon-container" style="background: rgba(100, 116, 139, 0.08);">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="color:#64748b;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 22h8M16 17v5M5 13l3.5-3.5M3 15l3.5-3.5M6 10l8.5 8.5-3 3-8.5-8.5 3-3ZM14.5 5.5l4 4-2.5 2.5-4-4 2.5-2.5Z" />
-                            </svg>
+                    <div class="bento-stat-tile">
+                        <div class="bento-tile-head">
+                            <span class="bento-tile-label">Judges</span>
+                            ${uiIcon('judges', { size: 24 })}
                         </div>
+                        <p class="bento-tile-value" id="statJudges">-</p>
+                        <span class="bento-tile-foot">Assigned evaluators</span>
                     </div>
-                    <h2 class="stat-value" id="statJudges">-</h2>
-                    <span class="stat-desc">Assigned evaluators</span>
                 </div>
-
             </div>
 
             <!-- Two-Column Main Analytics Grid Area -->
@@ -1473,11 +1483,9 @@ async function initDashboardOverview(container, topActions) {
                 
                 <!-- Left Column: Dynamic Charts -->
                 <div class="charts-section">
-                    
-                    <!-- Card: Participants by Team (Bar Chart) -->
                     <div class="card chart-card" id="radarContainer">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg>
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.55rem; font-family:var(--geo-font-display);">
+                            ${uiIcon('chart', { size: 20 })}
                             Participants By Team
                         </h3>
                         <div class="chart-container">
@@ -1485,36 +1493,32 @@ async function initDashboardOverview(container, topActions) {
                         </div>
                     </div>
 
-                    <!-- Card: Participants by Category (Doughnut Chart) -->
                     <div class="card chart-card" id="barContainer">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 13.875v-.75ZM3 19.125c0-.621.504-1.125 1.125-1.125h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 19.875v-.75ZM3 7.125C3 6.504 3.504 6 4.125 6h15.75c.621 0 1.125.504 1.125 1.125v.75c0 .621-.504 1.125-1.125 1.125H4.125A1.125 1.125 0 0 1 3 7.875v-.75Z" /></svg>
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.55rem; font-family:var(--geo-font-display);">
+                            ${uiIcon('tag', { size: 20 })}
                             Participants By Category
                         </h3>
                         <div class="chart-container">
                             <canvas id="chartCatsBar"></canvas>
                         </div>
                     </div>
-
                 </div>
 
                 <!-- Right Column: Leaderboard -->
                 <div class="leaderboard-section">
-                    
-                    <!-- Team Leaderboard Card -->
-                    <div class="card" style="padding:1.75rem; border-radius:20px;">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:0.2rem; display:flex; align-items:center; gap:0.5rem; font-family:'Outfit',sans-serif;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.2rem; height:1.2rem; color:var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.504-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 0a7.454 7.454 0 0 0 .981 3.172M8.312 14.375a6.002 6.002 0 0 1-2.813-5.326m13.002 0a6.002 6.002 0 0 1-2.813 5.326M5.499 9.049a3.75 3.75 0 0 1 2.812-4.673M18.501 9.049a3.75 3.75 0 0 0-2.812-4.673M12 2.25A2.25 2.25 0 0 0 9.75 4.5v1.25a2.25 2.25 0 0 0 4.5 0V4.5A2.25 2.25 0 0 0 12 2.25z" /></svg>
+                    <div class="card" style="padding:1.5rem; border-radius:22px;">
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark); margin-top:0; margin-bottom:0.2rem; display:flex; align-items:center; gap:0.55rem; font-family:var(--geo-font-display);">
+                            ${uiIcon('trophy', { size: 20 })}
                             Team Leaderboard
                         </h3>
                         <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:1rem; font-weight:500;">Standings aggregated from published results.</p>
                         <div style="overflow-x:auto;">
-                            <table style="width:100%; border-collapse:collapse; font-size:0.875rem;">
+                            <table class="premium-table" style="min-width:100%; font-size:0.875rem;">
                                 <thead>
-                                    <tr style="border-bottom:2px solid var(--border-color); text-align:left; background:var(--bg-main);">
-                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; width:70px; text-align:center; font-size:0.7rem; letter-spacing:0.04em;">RANK</th>
-                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; font-size:0.7rem; letter-spacing:0.04em;">TEAM NAME</th>
-                                        <th style="padding:0.6rem 0.5rem; color:var(--text-muted); font-weight:700; text-align:right; width:80px; font-size:0.7rem; letter-spacing:0.04em;">POINTS</th>
+                                    <tr>
+                                        <th style="width:78px; text-align:center;">Rank</th>
+                                        <th>Team Name</th>
+                                        <th style="text-align:right; width:90px;">Points</th>
                                     </tr>
                                 </thead>
                                 <tbody id="leaderboardBody">
@@ -1523,75 +1527,78 @@ async function initDashboardOverview(container, topActions) {
                             </table>
                         </div>
                     </div>
-
                 </div>
 
             </div>
 
-            <!-- Official Poster Portal Card (Full Width) -->
-            <div class="card public-portal-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 260px;">
-                        <h3 class="card-title" style="color: var(--primary); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
-                            🌐 Result Poster Portal
+            <!-- Bento Public Portal Strips -->
+            <div class="bento-portal-grid">
+                <div class="bento-portal-card public-portal-card">
+                    <div>
+                        <h3 class="card-title" style="color:var(--geo-accent-ink); font-weight:800; font-family:var(--geo-font-display); display:flex; align-items:center; gap:0.55rem; font-size:1.08rem; margin:0 0 0.45rem;">
+                            ${uiIcon('globe', { size: 22 })}
+                            <span>Result Poster Portal</span>
                         </h3>
-                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0.5rem; line-height: 1.5; font-weight: 500;">
-                            Create high-resolution competition result posters and publish live festival standings.
+                        <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 0.65rem; line-height:1.5;">
+                            Create competition result posters and publish live festival standings.
                         </p>
-                        <div id="portalStatus" style="font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center;">
+                        <div id="portalStatus" style="font-size:0.82rem; font-weight:700; display:inline-flex; align-items:center;">
                             <span class="spinner-sm"></span> Checking status...
                         </div>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary" id="dashOpenPortal" style="font-weight: 700;">
-                            🌐 Open Portal
+                    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" id="dashOpenPortal" style="font-weight:700; display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('globe', { size: 16, frame: false })}
+                            <span>Open Portal</span>
                         </button>
                     </div>
                 </div>
-            </div>
 
-            <!-- Public Results Hub Card (Full Width) -->
-            <div class="card public-hub-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 260px;">
-                        <h3 class="card-title" style="color: var(--primary); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
-                            📱 Public Results Hub ${publicSlug ? `<span class="badge badge-neutral" style="font-size:0.72rem;">/${window.escapeHTML(publicSlug)}</span>` : ''}
+                <div class="bento-portal-card public-hub-card">
+                    <div>
+                        <h3 class="card-title" style="color:var(--geo-accent-ink); font-weight:800; font-family:var(--geo-font-display); display:flex; align-items:center; gap:0.55rem; font-size:1.08rem; margin:0 0 0.45rem; flex-wrap:wrap;">
+                            ${uiIcon('phone', { size: 22 })}
+                            <span>Public Results Hub</span>
+                            ${publicSlug ? `<span class="badge badge-neutral" style="font-size:0.72rem; font-family:var(--geo-font-mono);">/${window.escapeHTML(publicSlug)}</span>` : ''}
                         </h3>
-                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0; line-height: 1.5; font-weight: 500;">
-                            View official results, announcements, schedule, team standings, and category rankings.
+                        <p style="font-size:0.84rem; color:var(--text-muted); margin:0; line-height:1.5;">
+                            Official results, announcements, schedule, team standings, and category rankings.
                         </p>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary" id="dashCopyHubLink">
-                            🔗 Copy Link
+                    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" id="dashCopyHubLink" style="display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('copy', { size: 15, frame: false })}
+                            <span>Copy Link</span>
                         </button>
-                        <a href="https://wa.me/?text=${waHubMessage}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="dashWhatsAppHub" style="text-decoration: none;">
-                            📤 Share WhatsApp
+                        <a href="https://wa.me/?text=${waHubMessage}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" id="dashWhatsAppHub" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('share', { size: 15, frame: false })}
+                            <span>WhatsApp</span>
                         </a>
-                        <button type="button" class="btn btn-primary" id="dashOpenPublicHub">
-                            📱 Open Public Page
+                        <button type="button" class="btn btn-primary" id="dashOpenPublicHub" style="display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('phone', { size: 15, frame: false })}
+                            <span>Open Hub</span>
                         </button>
                     </div>
                 </div>
-            </div>
 
-            <!-- Live Championship Display Card (Full Width) -->
-            <div class="card live-display-card liquid-glass" style="padding: 1.75rem; margin-top: 1rem;">
-                <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 260px;">
-                        <h3 class="card-title" style="color: var(--text-dark); font-weight: 800; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; margin-bottom: 0.45rem;">
-                            📺 Live Championship Display
+                <div class="bento-portal-card live-display-card">
+                    <div>
+                        <h3 class="card-title" style="color:var(--text-dark); font-weight:800; font-family:var(--geo-font-display); display:flex; align-items:center; gap:0.55rem; font-size:1.08rem; margin:0 0 0.45rem;">
+                            ${uiIcon('tv', { size: 22 })}
+                            <span>Live Championship Display</span>
                         </h3>
-                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0; line-height: 1.5; font-weight: 500;">
-                            Show live championship standings on TV, LED screen, and projector.
+                        <p style="font-size:0.84rem; color:var(--text-muted); margin:0; line-height:1.5;">
+                            Broadcast live championship standings on TV, LED screen, and stage projector.
                         </p>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary" id="dashCopyLiveLink">
-                            🔗 Copy Display Link
+                    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" id="dashCopyLiveLink" style="display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('copy', { size: 15, frame: false })}
+                            <span>Copy Link</span>
                         </button>
-                        <button type="button" class="btn btn-primary" id="dashOpenLiveDisplay">
-                            📺 Open Live Display
+                        <button type="button" class="btn btn-primary" id="dashOpenLiveDisplay" style="display:inline-flex; align-items:center; gap:6px;">
+                            ${uiIcon('tv', { size: 15, frame: false })}
+                            <span>Open Display</span>
                         </button>
                     </div>
                 </div>
@@ -1607,7 +1614,7 @@ async function initDashboardOverview(container, topActions) {
     // Bind Public Results Hub Actions
     document.getElementById('dashCopyHubLink').onclick = () => {
         navigator.clipboard.writeText(publicHubUrl).then(() => {
-            window.showToast("✓ Public Results Hub link copied!");
+            window.showToast("Public Results Hub link copied!");
         });
     };
     document.getElementById('dashOpenPublicHub').onclick = () => window.open(publicHubUrl, '_blank');
@@ -1617,7 +1624,7 @@ async function initDashboardOverview(container, topActions) {
     const liveDisplayUrl = `${origin}/pages/live-display.html?id=${instId}`;
     document.getElementById('dashCopyLiveLink').onclick = () => {
         navigator.clipboard.writeText(liveDisplayUrl).then(() => {
-            window.showToast("✓ Display link copied successfully.");
+            window.showToast("Display link copied successfully.");
         });
     };
     document.getElementById('dashOpenLiveDisplay').onclick = () => window.open(liveDisplayUrl, '_blank');
@@ -1729,7 +1736,7 @@ async function initDashboardOverview(container, topActions) {
                     (metadataCache.studentsCount > 0 && catTotal === 0);
 
                 if (needsSelfHealing) {
-                    console.log("Self-healing dashboard metadata triggered due to legacy data or mismatch...");
+                    log.debug("Self-healing dashboard metadata triggered due to legacy data or mismatch...");
                     await updateDashboardMetadata(instId).catch(e => console.error("Self-healing failed:", e));
                 }
             } else {
@@ -1742,6 +1749,12 @@ async function initDashboardOverview(container, topActions) {
         });
         dbUnsubscribes.push(metaUnsub);
     } catch (err) {
-        console.error("Error launching database aggregates listener:", err);
+        console.error("Error launching metadata live listener on dashboard:", err);
+    }
+    if (!window._festThemeChartBound) {
+        window._festThemeChartBound = true;
+        window.addEventListener('fest-theme-changed', () => {
+            if (metadataCache) recalculateDashboard();
+        });
     }
 }

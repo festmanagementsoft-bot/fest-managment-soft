@@ -1,8 +1,9 @@
-import { db } from './firebase.js';
+import { db, sanitizeFinancePayload } from './firebase.js';
 import {
     collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { safeSessionGet } from './auth.js';
+import { uiIcon } from './icon-registry.js';
 
 // Global memory clean-up handle
 let unsubFinance = null;
@@ -137,14 +138,14 @@ function renderPageSkeleton(container) {
                     </button>
                 </div>
                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    <button type="button" id="btnPrintFinanceReport" class="btn btn-secondary btn-sm" style="font-weight:700;">
-                        🖨️ Print
+                    <button type="button" id="btnPrintFinanceReport" class="btn btn-secondary btn-sm" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('printer', { size: 15, frame: false })} Print
                     </button>
-                    <button type="button" id="btnPdfFinanceReport" class="btn btn-secondary btn-sm" style="font-weight:700;">
-                        📄 PDF
+                    <button type="button" id="btnPdfFinanceReport" class="btn btn-secondary btn-sm" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('programs', { size: 15, frame: false })} PDF
                     </button>
-                    <button type="button" id="btnExportFinanceExcel" class="btn btn-secondary btn-sm" style="font-weight:700;">
-                        📊 Excel
+                    <button type="button" id="btnExportFinanceExcel" class="btn btn-secondary btn-sm" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('chart', { size: 15, frame: false })} Excel
                     </button>
                 </div>
             </div>
@@ -302,10 +303,10 @@ function renderRecentRecordsTable() {
 
     if (localRecords.length === 0) {
         container.innerHTML = `
-            <div style="text-align:center; padding:3rem 1rem; color:#94a3b8;">
-                <div style="font-size:2rem; margin-bottom:0.5rem;">📝</div>
-                <div style="font-weight:700; color:#64748b;">No records added yet</div>
-                <div style="font-size:0.8rem; margin-top:0.25rem;">Click + Add Income or + Add Expense to get started.</div>
+            <div style="text-align:center; padding:3rem 1rem; color:var(--geo-ink-muted);">
+                <div style="margin-bottom:0.6rem; display:inline-flex;">${uiIcon('finance', { size: 32 })}</div>
+                <div style="font-weight:700; color:var(--geo-ink);">No records added yet</div>
+                <div style="font-size:0.8rem; margin-top:0.25rem;">Click Add Income or Add Expense to get started.</div>
             </div>
         `;
         return;
@@ -314,7 +315,7 @@ function renderRecentRecordsTable() {
     let html = `
         <table style="width:100%; border-collapse:collapse; text-align:left; font-size:0.88rem;">
             <thead>
-                <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; color:#475569;">
+                <tr style="background:var(--geo-surface-alt); border-bottom:1px solid var(--geo-border); color:var(--geo-ink-muted);">
                     <th style="padding:0.6rem 0.75rem;">Date</th>
                     <th style="padding:0.6rem 0.75rem;">Type</th>
                     <th style="padding:0.6rem 0.75rem;">Category / Source</th>
@@ -572,8 +573,9 @@ async function saveRecord(data) {
 
     try {
         const colRef = collection(db, "institutes", instId, "finance_records");
+        const cleanData = sanitizeFinancePayload(data);
         await addDoc(colRef, {
-            ...data,
+            ...cleanData,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
@@ -591,8 +593,9 @@ async function updateRecord(docId, data) {
 
     try {
         const docRef = doc(db, "institutes", instId, "finance_records", docId);
+        const cleanData = sanitizeFinancePayload(data);
         await updateDoc(docRef, {
-            ...data,
+            ...cleanData,
             updatedAt: serverTimestamp()
         });
     } catch (e) {

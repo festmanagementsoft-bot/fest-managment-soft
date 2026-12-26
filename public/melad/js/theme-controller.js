@@ -1,10 +1,14 @@
 /**
- * Shared Theme Controller + Liquid Glass SVG Filter Injector
- * Supports 'system' (default), 'light' (Green & White), and 'dark' (Green & Black).
+ * Shared Theme Controller + Tactile Geometric Toggle + View Transitions
+ * Supports 'system' (default), 'light' (Pure White + Emerald), and 'dark' (Obsidian + Emerald).
+ * Zero emoji icons — uses crisp monoline geometric vector glyphs.
  */
 
 const THEME_STORAGE_KEY = 'fest_theme_mode';
 const VALID_MODES = new Set(['system', 'light', 'dark']);
+
+const SUN_SVG = `<svg data-ui-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="var(--geo-accent)" fill-opacity="0.24" stroke="none"/><circle cx="12" cy="12" r="3.6"/><path d="M12 4.2V5.8M12 18.2V19.8M4.2 12H5.8M18.2 12H19.8M6.5 6.5L7.7 7.7M16.3 16.3L17.5 17.5M17.5 6.5L16.3 7.7M7.7 16.3L6.5 17.5"/></svg>`;
+const MOON_SVG = `<svg data-ui-icon="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.4 14.2A6.6 6.6 0 0 1 9.8 5.6A6.8 6.8 0 1 0 18.4 14.2Z" fill="var(--geo-accent)" fill-opacity="0.24" stroke="none"/><path d="M18.4 14.2A6.6 6.6 0 0 1 9.8 5.6A6.8 6.8 0 1 0 18.4 14.2Z"/></svg>`;
 
 export function getStoredThemeMode() {
     try {
@@ -42,19 +46,33 @@ export function applyThemeMode(mode = getStoredThemeMode()) {
         body.classList.toggle('dark-polarity', polarity === 'dark');
     }
 
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+        metaTheme.setAttribute('content', polarity === 'dark' ? '#060A08' : '#F8FAF9');
+    }
+
     document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
-        const nextLabel = polarity === 'dark' ? 'Light' : 'Dark';
+        const isDark = polarity === 'dark';
+        const nextLabel = isDark ? 'Light' : 'Dark';
         const iconSpan = btn.querySelector('[data-theme-icon]');
         const textSpan = btn.querySelector('[data-theme-label]');
         if (iconSpan) {
-            iconSpan.textContent = polarity === 'dark' ? '☀️' : '🌙';
+            iconSpan.innerHTML = isDark ? SUN_SVG : MOON_SVG;
         }
         if (textSpan) {
             textSpan.textContent = nextLabel;
         }
+        if (btn.classList.contains('geo-theme-switch')) {
+            btn.setAttribute('role', 'switch');
+            btn.setAttribute('aria-checked', String(isDark));
+        }
         btn.setAttribute('aria-label', `Switch to ${nextLabel} mode`);
-        btn.setAttribute('title', `Theme: ${safeMode === 'system' ? `System (${polarity})` : polarity} — click to toggle`);
+        btn.setAttribute('title', `Appearance: ${safeMode === 'system' ? `System (${polarity})` : polarity} — click to switch`);
     });
+
+    try {
+        window.dispatchEvent(new CustomEvent('fest-theme-changed', { detail: { mode: safeMode, polarity } }));
+    } catch (_) { }
 
     return { mode: safeMode, polarity };
 }
@@ -73,43 +91,49 @@ export function toggleThemePolarity() {
     return setThemeMode(next);
 }
 
-export function injectLiquidGlassFilter() {
-    if (typeof document === 'undefined' || !document.body) return;
-    if (document.getElementById('liquid-glass-svg-defs')) return;
+/* Zero-warp glass relies purely on CSS specular rims — no dead SVG filter injected */
 
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('id', 'liquid-glass-svg-defs');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('width', '0');
-    svg.setAttribute('height', '0');
-    svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;overflow:hidden;';
-
-    svg.innerHTML = `
-        <defs>
-            <filter id="liquid-glass-filter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.012 0.016" numOctaves="2" seed="3" result="noise" />
-                <feDisplacementMap in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" />
-            </filter>
-        </defs>
-    `;
-    document.body.prepend(svg);
+export function upgradeThemeButtonsToGeometric() {
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+        if (btn.querySelector('.geo-theme-switch-thumb')) return;
+        btn.classList.add('geo-theme-switch');
+        btn.setAttribute('role', 'switch');
+        btn.innerHTML = `
+            <span class="geo-theme-switch-thumb" aria-hidden="true"></span>
+            <span class="geo-theme-switch-slot" data-slot="light" aria-hidden="true">${SUN_SVG}</span>
+            <span class="geo-theme-switch-slot" data-slot="dark" aria-hidden="true">${MOON_SVG}</span>
+        `;
+    });
 }
 
 export function createThemeToggleButton(extraClass = '') {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `theme-toggle-btn ${extraClass}`.trim();
+    btn.className = `geo-theme-switch ${extraClass}`.trim();
     btn.setAttribute('data-theme-toggle', 'true');
-    btn.innerHTML = `<span data-theme-icon aria-hidden="true">🌙</span><span data-theme-label>Dark</span>`;
+    btn.setAttribute('role', 'switch');
+    btn.innerHTML = `
+        <span class="geo-theme-switch-thumb" aria-hidden="true"></span>
+        <span class="geo-theme-switch-slot" data-slot="light" aria-hidden="true">${SUN_SVG}</span>
+        <span class="geo-theme-switch-slot" data-slot="dark" aria-hidden="true">${MOON_SVG}</span>
+    `;
     btn.addEventListener('click', () => {
         toggleThemePolarity();
     });
     return btn;
 }
 
+export function registerPwaShell() {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw-app.js', { scope: '/', updateViaCache: 'none' })
+            .then((reg) => { reg.update().catch(() => undefined); })
+            .catch(() => undefined);
+    });
+}
+
 export function bindThemeControls() {
-    injectLiquidGlassFilter();
+    upgradeThemeButtonsToGeometric();
     document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
         if (btn.dataset.themeBound === '1') return;
         btn.dataset.themeBound = '1';
@@ -128,10 +152,11 @@ if (typeof window !== 'undefined') {
         getStoredThemeMode,
         resolveEffectivePolarity,
         bindThemeControls,
-        injectLiquidGlassFilter
+        createThemeToggleButton
     };
 
     applyThemeMode(getStoredThemeMode());
+    registerPwaShell();
 
     if (window.matchMedia) {
         const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -144,6 +169,12 @@ if (typeof window !== 'undefined') {
             mq.addEventListener('change', onChange);
         }
     }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === THEME_STORAGE_KEY) {
+            applyThemeMode(getStoredThemeMode());
+        }
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', bindThemeControls);

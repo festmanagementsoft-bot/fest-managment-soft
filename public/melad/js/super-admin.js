@@ -5,7 +5,10 @@ import {
     serverTimestamp, updateDoc, setDoc, query, where
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { getUserProfile, logoutUser, safeSessionClear, ensureBootstrapAdminAccess } from './auth.js';
-import { slugifyFestName, escapeHTML, safeJsonParse } from './core-utils.js';
+import { slugifyFestName, escapeHTML, safeJsonParse, DEFAULT_PLATFORM_HOME, resolvePlatformHomeConfig, resolveUiEngineConfig } from './core-utils.js?v=4';
+import { setPlatformUiDefaults } from './ui-engine.js';
+import { optimisticMutate, initCommandPalette, showActionToast, runWithViewTransition, openInspector, closeInspector } from './speed-engine.js';
+import { uiIcon } from './icon-registry.js';
 
 const SIDEBAR_COLLAPSE_KEY = 'melad_sidebar_collapsed';
 const PRIMARY_SUPER_ADMIN_EMAIL = 'festmanagementsoft@gmail.com';
@@ -35,9 +38,11 @@ onAuthStateChanged(auth, async (user) => {
                 loadInstitutes();
                 loadPendingAdmins();
                 loadUsers();
+                loadPlatformHomeSettings();
+                bindSuperAdminCommandPalette();
             }
             const initialHash = (window.location.hash || '').replace('#', '');
-            if (initialHash === 'pending' || initialHash === 'users') {
+            if (initialHash === 'pending' || initialHash === 'users' || initialHash === 'home') {
                 showSection(initialHash);
             }
         } else {
@@ -92,7 +97,7 @@ function showToast(message, type = 'success') {
     closeBtn.type = 'button';
     closeBtn.className = 'toast-close';
     closeBtn.setAttribute('aria-label', 'Dismiss notification');
-    closeBtn.innerHTML = '&times;';
+    closeBtn.innerHTML = uiIcon('close', { size: 14, frame: false });
 
     toast.appendChild(msgSpan);
     toast.appendChild(closeBtn);
@@ -114,6 +119,10 @@ document.getElementById('navInstitutes')?.addEventListener('click', (e) => {
     e.preventDefault();
     showSection('institutes');
 });
+document.getElementById('navHome')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showSection('home');
+});
 document.getElementById('navPending')?.addEventListener('click', (e) => {
     e.preventDefault();
     showSection('pending');
@@ -130,6 +139,13 @@ document.querySelectorAll('[data-sa-nav]').forEach(link => {
     });
 });
 
+document.querySelectorAll('.topbar-dock-pill[data-sa-dock]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        showSection(btn.getAttribute('data-sa-dock'));
+    });
+});
+
 function openAddFestivalModal() {
     addInstituteForm.reset();
     const slugEl = document.getElementById('addPublicSlug');
@@ -142,33 +158,44 @@ function showSection(section) {
     const isInstitutes = section === 'institutes';
     const isPending = section === 'pending';
     const isUsers = section === 'users';
+    const isHome = section === 'home';
 
-    document.getElementById('sectionInstitutes')?.classList.toggle('hidden', !isInstitutes);
-    document.getElementById('sectionPending')?.classList.toggle('hidden', !isPending);
-    document.getElementById('sectionUsers')?.classList.toggle('hidden', !isUsers);
+    runWithViewTransition(() => {
+        document.getElementById('sectionInstitutes')?.classList.toggle('hidden', !isInstitutes);
+        document.getElementById('sectionPending')?.classList.toggle('hidden', !isPending);
+        document.getElementById('sectionUsers')?.classList.toggle('hidden', !isUsers);
+        document.getElementById('sectionHome')?.classList.toggle('hidden', !isHome);
 
-    const topbarActions = document.getElementById('topbarActions');
-    if (topbarActions) {
-        topbarActions.innerHTML = isInstitutes
-            ? `<button class="btn btn-primary" id="openAddModalBtn">+ New Festival</button>`
-            : '';
-        document.getElementById('openAddModalBtn')?.addEventListener('click', openAddFestivalModal);
-    }
+        const topbarActions = document.getElementById('topbarActions');
+        if (topbarActions) {
+            topbarActions.innerHTML = isInstitutes
+                ? `<button class="btn btn-primary" id="openAddModalBtn" style="display:inline-flex;align-items:center;gap:6px;">${uiIcon('plus', { size: 16, frame: false })}<span>New Festival</span></button>`
+                : '';
+            document.getElementById('openAddModalBtn')?.addEventListener('click', openAddFestivalModal);
+        }
 
-    const titleMap = {
-        institutes: 'Hosted Festivals & Institutes',
-        pending: 'Pending Google Requests',
-        users: 'Users & Role Access'
-    };
-    const pageTitle = document.getElementById('pageTitle');
-    if (pageTitle) pageTitle.textContent = titleMap[section] || 'Super Admin';
+        const titleMap = {
+            institutes: 'Hosted Festivals & Institutes',
+            home: 'Home Screen Control Center',
+            pending: 'Pending Google Requests',
+            users: 'Users & Role Access'
+        };
+        const pageTitle = document.getElementById('pageTitle');
+        if (pageTitle) pageTitle.textContent = titleMap[section] || 'Super Admin';
 
-    document.getElementById('navInstitutes')?.classList.toggle('active', isInstitutes);
-    document.getElementById('navPending')?.classList.toggle('active', isPending);
-    document.getElementById('navUsers')?.classList.toggle('active', isUsers);
-    document.querySelectorAll('[data-sa-nav]').forEach(el => {
-        el.classList.toggle('active', el.getAttribute('data-sa-nav') === section);
+        document.getElementById('navInstitutes')?.classList.toggle('active', isInstitutes);
+        document.getElementById('navHome')?.classList.toggle('active', isHome);
+        document.getElementById('navPending')?.classList.toggle('active', isPending);
+        document.getElementById('navUsers')?.classList.toggle('active', isUsers);
+        document.querySelectorAll('[data-sa-nav]').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-sa-nav') === section);
+        });
+        document.querySelectorAll('.topbar-dock-pill[data-sa-dock]').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-sa-dock') === section);
+        });
     });
+
+    if (isHome) renderHomePreview();
 
     if (window.location.hash !== `#${section}`) {
         history.replaceState(null, '', `#${section}`);
@@ -280,12 +307,17 @@ function refreshKpis() {
     const kpiTotal = document.getElementById('kpiTotalInsts');
     const kpiActive = document.getElementById('kpiActiveInsts');
     const kpiUsers = document.getElementById('kpiUsersCount');
-    if (kpiTotal) kpiTotal.textContent = allInstitutes.length;
-    if (kpiActive) {
-        const activeCount = allInstitutes.filter(i => i.status === 'active' && !i.isExpired).length;
-        kpiActive.textContent = activeCount;
-    }
+    const pctEl = document.getElementById('saActivePct');
+    const fillEl = document.getElementById('saHeroProgressFill');
+    const totalCount = allInstitutes.length;
+    const activeCount = allInstitutes.filter(i => i.status === 'active' && !i.isExpired).length;
+    const activePct = totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 0;
+
+    if (kpiTotal) kpiTotal.textContent = totalCount;
+    if (kpiActive) kpiActive.textContent = activeCount;
     if (kpiUsers) kpiUsers.textContent = allUsers.length;
+    if (pctEl) pctEl.textContent = `${activePct}%`;
+    if (fillEl) fillEl.style.width = `${activePct}%`;
 }
 
 function initInstitutesControls() {
@@ -444,6 +476,8 @@ function loadInstitutes() {
         updateDistrictFilterOptions();
         refreshKpis();
         applyFiltersAndRender();
+        populateHomeFeaturedDropdown();
+        renderHomePreview();
         if (allUsers.length > 0) renderUsersTable();
     }, (error) => {
         console.error('Error loading institutes:', error);
@@ -507,7 +541,7 @@ function applyFiltersAndRender() {
     if (filtered.length === 0) {
         tableBody.innerHTML = `
             <tr>
-                <td colspan="7" style="text-align: center; padding: 2.5rem 1rem;">
+                <td colspan="8" style="text-align: center; padding: 2.5rem 1rem;">
                     <h4 style="margin: 0; font-size: 1rem;">No matching festivals found</h4>
                     <p style="margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--text-muted);">Try adjusting search terms or create a new festival.</p>
                 </td>
@@ -537,7 +571,7 @@ function applyFiltersAndRender() {
                 <td>
                     <div class="inst-row-title">${escapeHTML(inst.name)}</div>
                     <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:2px;">
-                        <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link">/${escapeHTML(inst.publicSlug)} ↗</a>
+                        <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link">/${escapeHTML(inst.publicSlug)} ${uiIcon('arrowRight', { size: 12, frame: false })}</a>
                         <span style="font-size:0.72rem; color:var(--text-muted);" class="mono">ID: ${escapeHTML(inst.id)}</span>
                     </div>
                 </td>
@@ -546,22 +580,47 @@ function applyFiltersAndRender() {
                 <td><span class="mono" style="font-size:0.8rem;">${createdStr}</span></td>
                 <td><span class="mono" style="font-size:0.8rem;">${expiryStr}</span></td>
                 <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
+                <td>
+                    <button
+                        type="button"
+                        class="geo-switch geo-switch-sm toggle-home-vis-btn"
+                        role="switch"
+                        aria-checked="${publicFestHiddenMap.get(inst.publicSlug) ? 'false' : 'true'}"
+                        data-id="${escapeHTML(inst.id)}"
+                        data-slug="${escapeHTML(inst.publicSlug)}"
+                        data-name="${escapeHTML(inst.name)}"
+                        data-status="${escapeHTML(inst.status)}"
+                        title="${publicFestHiddenMap.get(inst.publicSlug) ? 'Hidden from home screen (direct link still works)' : 'Visible on home screen when directory is enabled'}"
+                    ><span class="geo-switch-knob"></span></button>
+                </td>
                 <td style="text-align: right;">
-                    <div class="action-dropdown">
-                        <button class="dropdown-trigger" aria-label="Actions">⋮</button>
-                        <div class="dropdown-menu">
-                            <button class="dropdown-item view-inst-btn" data-id="${escapeHTML(inst.id)}">👁️ View Details</button>
-                            <a class="dropdown-item" href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener">🌐 Open Public Site</a>
-                            <button class="dropdown-item edit-inst-btn" data-id="${escapeHTML(inst.id)}" data-all='${editPayload}'>✏️ Edit Festival</button>
-                            <button class="dropdown-item login-inst-btn" data-id="${escapeHTML(inst.id)}" data-name="${escapeHTML(inst.name)}">🔑 Open Fest Workspace</button>
-                            <button class="dropdown-item toggle-status-btn" data-id="${escapeHTML(inst.id)}" data-status="${escapeHTML(inst.status)}">
-                                ${inst.status === 'active' ? '⏸ Deactivate' : '▶ Activate'}
+                    <div style="display:inline-flex; align-items:center; justify-content:flex-end; gap:0.35rem;">
+                        <button type="button" class="row-icon-btn btn-sa-inspect" data-id="${escapeHTML(inst.id)}" title="Inspect festival details" aria-label="Inspect ${escapeHTML(inst.name)}">
+                            ${uiIcon('eye', { size: 15 })}
+                        </button>
+                        <div class="action-dropdown">
+                            <button class="row-icon-btn dropdown-trigger" aria-label="More actions for ${escapeHTML(inst.name)}">
+                                ${uiIcon('more', { size: 16 })}
                             </button>
-                            <button class="dropdown-item delete-inst-btn text-danger" data-id="${escapeHTML(inst.id)}">🗑 Delete Festival</button>
+                            <div class="dropdown-menu">
+                                <button class="dropdown-item view-inst-btn" data-id="${escapeHTML(inst.id)}">${uiIcon('eye', { size: 15 })} Inspect Details</button>
+                                <a class="dropdown-item" href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener">${uiIcon('globe', { size: 15 })} Open Public Site</a>
+                                <button class="dropdown-item edit-inst-btn" data-id="${escapeHTML(inst.id)}" data-all='${editPayload}'>${uiIcon('edit', { size: 15 })} Edit Festival</button>
+                                <button class="dropdown-item login-inst-btn" data-id="${escapeHTML(inst.id)}" data-name="${escapeHTML(inst.name)}">${uiIcon('bolt', { size: 15 })} Open Fest Workspace</button>
+                                <button class="dropdown-item toggle-status-btn" data-id="${escapeHTML(inst.id)}" data-status="${escapeHTML(inst.status)}">
+                                    ${uiIcon(inst.status === 'active' ? 'lock' : 'check', { size: 15 })} ${inst.status === 'active' ? 'Deactivate' : 'Activate'}
+                                </button>
+                                <button class="dropdown-item delete-inst-btn text-danger" data-id="${escapeHTML(inst.id)}">${uiIcon('trash', { size: 15 })} Delete Festival</button>
+                            </div>
                         </div>
                     </div>
                 </td>
             `;
+            tr.style.cursor = 'pointer';
+            tr.addEventListener('click', (ev) => {
+                if (ev.target.closest('a, button, .action-dropdown, .geo-switch')) return;
+                openViewInstituteModal(inst.id);
+            });
             tableBody.appendChild(tr);
         });
     }
@@ -571,7 +630,8 @@ function applyFiltersAndRender() {
         paginationControls.innerHTML = '';
         const prevBtn = document.createElement('button');
         prevBtn.className = 'page-btn';
-        prevBtn.textContent = '◀';
+        prevBtn.setAttribute('aria-label', 'Previous page');
+        prevBtn.innerHTML = uiIcon('chevronLeft', { size: 14 });
         prevBtn.disabled = currentPage === 1;
         prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; applyFiltersAndRender(); } };
         paginationControls.appendChild(prevBtn);
@@ -589,7 +649,8 @@ function applyFiltersAndRender() {
 
         const nextBtn = document.createElement('button');
         nextBtn.className = 'page-btn';
-        nextBtn.textContent = '▶';
+        nextBtn.setAttribute('aria-label', 'Next page');
+        nextBtn.innerHTML = uiIcon('chevronRight', { size: 14 });
         nextBtn.disabled = currentPage === totalPages;
         nextBtn.onclick = () => { if (currentPage < totalPages) { currentPage++; applyFiltersAndRender(); } };
         paginationControls.appendChild(nextBtn);
@@ -598,13 +659,52 @@ function applyFiltersAndRender() {
     bindInstituteRowActions();
 }
 
+function closeOpenRowDropdowns() {
+    document.querySelectorAll('.dropdown-menu.show').forEach(m => {
+        m.classList.remove('show');
+        m.style.position = '';
+        m.style.top = '';
+        m.style.left = '';
+        m.style.right = '';
+        m.style.zIndex = '';
+    });
+}
+
+if (!window.__saDropdownBound) {
+    window.__saDropdownBound = true;
+    document.addEventListener('click', () => closeOpenRowDropdowns());
+    window.addEventListener('resize', () => closeOpenRowDropdowns());
+    window.addEventListener('scroll', () => closeOpenRowDropdowns(), true);
+}
+
 function bindInstituteRowActions() {
     document.querySelectorAll('.dropdown-trigger').forEach(trigger => {
         trigger.addEventListener('click', (e) => {
             e.stopPropagation();
-            const menu = e.target.closest('.action-dropdown').querySelector('.dropdown-menu');
-            document.querySelectorAll('.dropdown-menu.show').forEach(m => { if (m !== menu) m.classList.remove('show'); });
-            menu.classList.toggle('show');
+            const menu = trigger.closest('.action-dropdown')?.querySelector('.dropdown-menu');
+            if (!menu) return;
+            const willOpen = !menu.classList.contains('show');
+            closeOpenRowDropdowns();
+            if (!willOpen) return;
+            menu.classList.add('show');
+            menu.style.position = 'fixed';
+            menu.style.zIndex = '99999';
+            menu.style.right = 'auto';
+            const rect = trigger.getBoundingClientRect();
+            const menuW = Math.max(menu.offsetWidth || 200, 195);
+            const menuH = menu.offsetHeight || 220;
+            const left = Math.max(12, Math.min(rect.right - menuW, window.innerWidth - menuW - 12));
+            const openUp = rect.bottom + menuH + 12 > window.innerHeight && rect.top > menuH + 12;
+            const top = openUp ? Math.max(12, rect.top - menuH - 6) : Math.min(window.innerHeight - menuH - 12, rect.bottom + 6);
+            menu.style.left = `${Math.round(left)}px`;
+            menu.style.top = `${Math.round(top)}px`;
+        });
+    });
+
+    document.querySelectorAll('.btn-sa-inspect').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openViewInstituteModal(btn.getAttribute('data-id'));
         });
     });
 
@@ -629,6 +729,73 @@ function bindInstituteRowActions() {
             e.stopPropagation();
             e.target.closest('.dropdown-menu')?.classList.remove('show');
             loginAsAdmin(btn.getAttribute('data-id'), btn.getAttribute('data-name'));
+        });
+    });
+
+    document.querySelectorAll('.toggle-home-vis-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const slug = btn.getAttribute('data-slug');
+            const instId = btn.getAttribute('data-id');
+            const name = btn.getAttribute('data-name') || slug;
+            const status = btn.getAttribute('data-status') || 'active';
+            if (!slug) return;
+
+            const wasHidden = publicFestHiddenMap.get(slug) === true;
+            const nextHidden = !wasHidden;
+            const prevFeatured = homeSettingsState.featuredSlug;
+            const clearedFeatured = nextHidden && prevFeatured === slug;
+
+            optimisticMutate({
+                label: nextHidden ? `${name} hidden from home screen` : `${name} shown on home screen`,
+                apply: () => {
+                    publicFestHiddenMap.set(slug, nextHidden);
+                    btn.setAttribute('aria-checked', String(!nextHidden));
+                    if (clearedFeatured) homeSettingsState.featuredSlug = '';
+                    populateHomeFeaturedDropdown();
+                    renderHomePreview();
+                },
+                revert: () => {
+                    publicFestHiddenMap.set(slug, wasHidden);
+                    btn.setAttribute('aria-checked', String(!wasHidden));
+                    if (clearedFeatured) homeSettingsState.featuredSlug = prevFeatured;
+                    populateHomeFeaturedDropdown();
+                    renderHomePreview();
+                },
+                commit: async () => {
+                    await setDoc(doc(db, 'publicFests', slug), {
+                        slug,
+                        instituteId: instId,
+                        name,
+                        status: status === 'active' ? 'active' : 'inactive',
+                        hiddenFromHome: nextHidden,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                    if (clearedFeatured && auth.currentUser) {
+                        const uiDefaults = resolveUiEngineConfig(homeSettingsState);
+                        await setDoc(doc(db, 'config', 'platformHome'), {
+                            showHostedCount: homeSettingsState.showHostedCount,
+                            showHostedDirectory: homeSettingsState.showHostedDirectory,
+                            heroTitle: homeSettingsState.heroTitle,
+                            heroSubtitle: homeSettingsState.heroSubtitle,
+                            aboutSummary: homeSettingsState.aboutSummary,
+                            featuredSlug: '',
+                            accentPreset: uiDefaults.accentPreset,
+                            glassBlurPx: uiDefaults.glassBlurPx,
+                            specularLevel: uiDefaults.specularLevel,
+                            ambientOrbs: uiDefaults.ambientOrbs,
+                            updatedBy: auth.currentUser.uid,
+                            updatedAt: serverTimestamp()
+                        });
+                    }
+                },
+                undoCommit: async () => {
+                    await setDoc(doc(db, 'publicFests', slug), {
+                        hiddenFromHome: wasHidden,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                }
+            });
         });
     });
 
@@ -659,10 +826,6 @@ function bindInstituteRowActions() {
 async function openViewInstituteModal(instId) {
     const inst = allInstitutes.find(item => item.id === instId);
     if (!inst) return;
-    const viewModal = document.getElementById('viewModal');
-    const viewBody = document.getElementById('viewModalBody');
-    const quickEditBtn = document.getElementById('viewEditQuickBtn');
-    if (!viewModal || !viewBody) return;
 
     let badgeClass = inst.status === 'active' ? 'badge-active' : 'badge-inactive';
     let statusLabel = inst.status === 'active' ? 'Active' : 'Inactive';
@@ -673,87 +836,100 @@ async function openViewInstituteModal(instId) {
 
     const expiryStr = inst.expiryDate ? inst.expiryDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'No Expiry Set';
     const createdStr = inst.createdAt && inst.createdAt.getTime() > 0 ? inst.createdAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+    const expiryRawStr = inst.expiryDate ? inst.expiryDate.toISOString().split('T')[0] : '';
 
-    viewBody.innerHTML = `
-        <div style="display:flex; flex-direction:column; gap:1.1rem;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; border-radius:16px; border:1px solid var(--border-color); background:var(--bg-main); flex-wrap:wrap;">
-                <div>
+    const bodyHTML = `
+        <div style="display:flex; flex-direction:column; gap:1rem;">
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:0.85rem; padding:1rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-main); flex-wrap:wrap;">
+                <div style="min-width:0;">
                     <span class="badge badge-active" style="margin-bottom:0.35rem;">${escapeHTML(inst.type)}</span>
-                    <h2 style="margin:0; font-size:1.25rem; font-weight:800;">${escapeHTML(inst.name)}</h2>
-                    <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link">/${escapeHTML(inst.publicSlug)} ↗</a>
+                    <h3 style="margin:0; font-size:1.15rem; font-weight:800; color:var(--text-dark);">${escapeHTML(inst.name)}</h3>
+                    <a href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" class="slug-pill-link" style="margin-top:0.25rem; display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('globe', { size: 13 })} /${escapeHTML(inst.publicSlug)}</a>
                 </div>
                 <span class="badge ${badgeClass}">${statusLabel}</span>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
-                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+            <div style="display:grid; grid-template-columns:1fr; gap:0.65rem;">
+                <div style="padding:0.8rem 0.95rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-card);">
                     <div class="sa-kpi-label">Institute ID</div>
-                    <div class="mono" style="font-weight:700; margin-top:4px;">${escapeHTML(inst.id)}</div>
+                    <div class="mono" style="font-weight:700; font-size:0.82rem; margin-top:4px; word-break:break-all;">${escapeHTML(inst.id)}</div>
                 </div>
-                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+                <div style="padding:0.8rem 0.95rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-card);">
                     <div class="sa-kpi-label">Primary Admin / Contact</div>
-                    <div style="font-weight:700; margin-top:4px;">${escapeHTML(inst.teacherName)} (${escapeHTML(inst.teacherEmail)})</div>
+                    <div style="font-weight:700; font-size:0.86rem; margin-top:4px;">${escapeHTML(inst.teacherName)} (${escapeHTML(inst.teacherEmail)})</div>
                 </div>
-                <div style="padding:0.9rem; border-radius:14px; border:1px solid var(--border-color); background:var(--bg-card);">
+                <div style="padding:0.8rem 0.95rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-card);">
                     <div class="sa-kpi-label">Created / Expiry</div>
-                    <div class="mono" style="font-weight:700; margin-top:4px;">${createdStr} → ${expiryStr}</div>
+                    <div class="mono tabular-nums" style="font-weight:700; font-size:0.82rem; margin-top:4px;">${createdStr} &rarr; ${expiryStr}</div>
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:0.65rem; text-align:center;">
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800; color:var(--primary);" id="statStudents">…</div>
+            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0.55rem; text-align:center;">
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800; color:var(--primary);" id="inspStatStudents">…</div>
                     <div class="sa-kpi-label">Students</div>
                 </div>
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statPrograms">…</div>
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800;" id="inspStatPrograms">…</div>
                     <div class="sa-kpi-label">Programs</div>
                 </div>
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statTeams">…</div>
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800;" id="inspStatTeams">…</div>
                     <div class="sa-kpi-label">Teams</div>
                 </div>
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statCategories">…</div>
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800;" id="inspStatCategories">…</div>
                     <div class="sa-kpi-label">Categories</div>
                 </div>
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800;" id="statJudges">…</div>
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800;" id="inspStatJudges">…</div>
                     <div class="sa-kpi-label">Judges</div>
                 </div>
-                <div style="padding:0.75rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
-                    <div class="mono" style="font-size:1.2rem; font-weight:800; color:var(--primary);" id="statResults">…</div>
+                <div style="padding:0.75rem 0.5rem; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-main);">
+                    <div class="mono tabular-nums" style="font-size:1.15rem; font-weight:800; color:var(--primary);" id="inspStatResults">…</div>
                     <div class="sa-kpi-label">Published</div>
                 </div>
             </div>
         </div>
     `;
 
-    if (quickEditBtn) {
-        quickEditBtn.onclick = () => {
-            viewModal.classList.add('hidden');
-            const expiryRawStr = inst.expiryDate ? inst.expiryDate.toISOString().split('T')[0] : '';
-            openEditInstituteModal({
-                target: {
-                    closest: () => null,
-                    getAttribute: (attr) => {
-                        if (attr === 'data-id') return inst.id;
-                        if (attr === 'data-all') {
-                            return JSON.stringify({
-                                name: inst.name,
-                                type: inst.type,
-                                publicSlug: inst.publicSlug,
-                                expiryDate: expiryRawStr
-                            });
-                        }
-                        return null;
-                    }
-                }
-            });
-        };
-    }
+    const footerHTML = `
+        <button type="button" class="btn btn-primary btn-sm" id="inspOpenWorkspaceBtn" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('bolt', { size: 14 })} Open Workspace</button>
+        <a class="btn btn-secondary btn-sm" href="/${encodeURIComponent(inst.publicSlug)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:0.35rem; text-decoration:none;">${uiIcon('globe', { size: 14 })} Public Site</a>
+        <button type="button" class="btn btn-secondary btn-sm" id="inspQuickEditBtn" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 14 })} Edit Details</button>
+    `;
 
-    viewModal.classList.remove('hidden');
+    openInspector({
+        title: inst.name,
+        bodyHTML,
+        footerHTML,
+        onMount: ({ footEl, close }) => {
+            footEl.querySelector('#inspOpenWorkspaceBtn')?.addEventListener('click', () => {
+                close();
+                loginAsAdmin(inst.id, inst.name);
+            });
+            footEl.querySelector('#inspQuickEditBtn')?.addEventListener('click', () => {
+                close();
+                openEditInstituteModal({
+                    target: {
+                        closest: () => null,
+                        getAttribute: (attr) => {
+                            if (attr === 'data-id') return inst.id;
+                            if (attr === 'data-all') {
+                                return JSON.stringify({
+                                    name: inst.name,
+                                    type: inst.type,
+                                    publicSlug: inst.publicSlug,
+                                    expiryDate: expiryRawStr
+                                });
+                            }
+                            return null;
+                        }
+                    }
+                });
+            });
+        }
+    });
 
     try {
         const metaRef = doc(db, 'institutes', instId, 'metadata', 'dashboard');
@@ -763,12 +939,16 @@ async function openViewInstituteModal(instId) {
             metaSnap = await getDoc(metaRef);
         }
         const meta = metaSnap.exists() ? metaSnap.data() : {};
-        document.getElementById('statStudents').textContent = meta.studentsCount ?? 0;
-        document.getElementById('statPrograms').textContent = meta.programsCount ?? 0;
-        document.getElementById('statJudges').textContent = meta.judgesCount ?? 0;
-        document.getElementById('statTeams').textContent = meta.teamsCount ?? 0;
-        document.getElementById('statCategories').textContent = meta.categoriesCount ?? 0;
-        document.getElementById('statResults').textContent = meta.publishedResultsCount ?? 0;
+        const setTxt = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = val;
+        };
+        setTxt('inspStatStudents', meta.studentsCount ?? 0);
+        setTxt('inspStatPrograms', meta.programsCount ?? 0);
+        setTxt('inspStatJudges', meta.judgesCount ?? 0);
+        setTxt('inspStatTeams', meta.teamsCount ?? 0);
+        setTxt('inspStatCategories', meta.categoriesCount ?? 0);
+        setTxt('inspStatResults', meta.publishedResultsCount ?? 0);
     } catch (err) {
         console.error('Error loading festival metadata:', err);
     }
@@ -928,7 +1108,7 @@ function loadPendingAdmins() {
         if (snapshot.empty) {
             grid.innerHTML = `
                 <div class="empty-state" style="margin-top:1.5rem;">
-                    <div class="empty-state-icon">✅</div>
+                    <div class="empty-state-icon">${uiIcon('check', { size: 32, frame: true })}</div>
                     <h3>All Clear</h3>
                     <p>No pending Google access requests at this time.</p>
                 </div>
@@ -1361,24 +1541,35 @@ const closeSidebarBtn = document.getElementById('closeSidebarBtn');
 function openSidebarDrawer() {
     sidebar?.classList.add('open');
     sidebarOverlay?.classList.add('active');
+    mobileMenuBtn?.setAttribute('aria-expanded', 'true');
     document.body.style.overflow = 'hidden';
 }
 
 function closeSidebarDrawer() {
     sidebar?.classList.remove('open');
     sidebarOverlay?.classList.remove('active');
+    mobileMenuBtn?.setAttribute('aria-expanded', 'false');
     document.body.style.overflow = '';
 }
 
-mobileMenuBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openSidebarDrawer();
-});
-closeSidebarBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeSidebarDrawer();
-});
-sidebarOverlay?.addEventListener('click', closeSidebarDrawer);
+if (mobileMenuBtn && !mobileMenuBtn.dataset.drawerBound) {
+    mobileMenuBtn.dataset.drawerBound = '1';
+    mobileMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSidebarDrawer();
+    });
+}
+if (closeSidebarBtn && !closeSidebarBtn.dataset.drawerBound) {
+    closeSidebarBtn.dataset.drawerBound = '1';
+    closeSidebarBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeSidebarDrawer();
+    });
+}
+if (sidebarOverlay && !sidebarOverlay.dataset.drawerBound) {
+    sidebarOverlay.dataset.drawerBound = '1';
+    sidebarOverlay.addEventListener('click', closeSidebarDrawer);
+}
 document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
     item.addEventListener('click', closeSidebarDrawer);
 });
@@ -1392,3 +1583,251 @@ window.addEventListener('resize', () => {
         closeSidebarDrawer();
     }
 });
+// ─────────────────────────────────────────────
+// Super Admin Home Screen Control Center
+// ─────────────────────────────────────────────
+let homeSettingsState = { ...DEFAULT_PLATFORM_HOME };
+const publicFestHiddenMap = new Map();
+let homeControlsBound = false;
+
+function syncHomeFormFields() {
+    const cToggle = document.getElementById('toggleShowHostedCount');
+    const dToggle = document.getElementById('toggleShowHostedDirectory');
+    const tInput = document.getElementById('homeHeroTitle');
+    const sInput = document.getElementById('homeHeroSubtitle');
+    const aInput = document.getElementById('homeAboutSummary');
+    const fSelect = document.getElementById('homeFeaturedSlug');
+    const blurInput = document.getElementById('homeGlassBlurPx');
+    const blurVal = document.getElementById('homeGlassBlurValue');
+    const orbsToggle = document.getElementById('toggleHomeAmbientOrbs');
+
+    if (cToggle) cToggle.setAttribute('aria-checked', String(homeSettingsState.showHostedCount));
+    if (dToggle) dToggle.setAttribute('aria-checked', String(homeSettingsState.showHostedDirectory));
+    if (tInput) tInput.value = homeSettingsState.heroTitle || '';
+    if (sInput) sInput.value = homeSettingsState.heroSubtitle || '';
+    if (aInput) aInput.value = homeSettingsState.aboutSummary || '';
+
+    const ui = resolveUiEngineConfig(homeSettingsState);
+    document.querySelectorAll('[data-home-accent]').forEach(btn => {
+        const active = btn.dataset.homeAccent === ui.accentPreset;
+        btn.setAttribute('aria-checked', String(active));
+        btn.style.borderColor = active ? 'var(--geo-accent)' : 'var(--geo-border-strong)';
+        btn.style.background = active ? 'var(--geo-accent-soft)' : 'var(--geo-surface)';
+        btn.style.color = active ? 'var(--geo-accent-ink)' : 'var(--geo-ink)';
+    });
+    document.querySelectorAll('[data-home-specular]').forEach(btn => {
+        const active = btn.dataset.homeSpecular === ui.specularLevel;
+        btn.setAttribute('aria-checked', String(active));
+        btn.style.borderColor = active ? 'var(--geo-accent)' : 'var(--geo-border-strong)';
+        btn.style.background = active ? 'var(--geo-accent-soft)' : 'var(--geo-surface)';
+        btn.style.color = active ? 'var(--geo-accent-ink)' : 'var(--geo-ink)';
+    });
+    if (blurInput) blurInput.value = String(ui.glassBlurPx);
+    if (blurVal) blurVal.textContent = `${ui.glassBlurPx}px`;
+    if (orbsToggle) orbsToggle.setAttribute('aria-checked', String(ui.ambientOrbs));
+
+    populateHomeFeaturedDropdown();
+    if (fSelect) fSelect.value = homeSettingsState.featuredSlug || '';
+    renderHomePreview();
+}
+
+function populateHomeFeaturedDropdown() {
+    const fSelect = document.getElementById('homeFeaturedSlug');
+    if (!fSelect) return;
+    const prev = homeSettingsState.featuredSlug || '';
+    fSelect.innerHTML = `<option value="">None (no spotlight card)</option>`;
+    allInstitutes
+        .filter(inst => inst.status === 'active' && publicFestHiddenMap.get(inst.publicSlug) !== true)
+        .forEach(inst => {
+            const opt = document.createElement('option');
+            opt.value = inst.publicSlug;
+            opt.textContent = `${inst.name} (/${inst.publicSlug})`;
+            fSelect.appendChild(opt);
+        });
+    fSelect.value = Array.from(fSelect.options).some(o => o.value === prev) ? prev : '';
+}
+
+function renderHomePreview() {
+    const modeLabel = document.getElementById('homePreviewModeLabel');
+    const titleEl = document.getElementById('previewHeroTitle');
+    const subEl = document.getElementById('previewHeroSubtitle');
+    const aboutEl = document.getElementById('previewAboutText');
+    const countBox = document.getElementById('previewCountBox');
+    const countNum = document.getElementById('previewCountNum');
+    const featBox = document.getElementById('previewFeaturedBox');
+    const featName = document.getElementById('previewFeaturedName');
+    const dirBox = document.getElementById('previewDirBox');
+    const previewFrame = document.getElementById('homePreviewFrame');
+
+    const visibleCount = allInstitutes.filter(i => i.status === 'active' && publicFestHiddenMap.get(i.publicSlug) !== true).length;
+    if (titleEl) titleEl.textContent = homeSettingsState.heroTitle || DEFAULT_PLATFORM_HOME.heroTitle;
+    if (subEl) subEl.textContent = homeSettingsState.heroSubtitle || DEFAULT_PLATFORM_HOME.heroSubtitle;
+    if (aboutEl) aboutEl.textContent = homeSettingsState.aboutSummary || DEFAULT_PLATFORM_HOME.aboutSummary;
+    if (countBox) countBox.classList.toggle('hidden', !homeSettingsState.showHostedCount);
+    if (countNum) countNum.textContent = String(visibleCount);
+    if (dirBox) dirBox.classList.toggle('hidden', !homeSettingsState.showHostedDirectory);
+
+    const ui = resolveUiEngineConfig(homeSettingsState);
+    if (previewFrame) {
+        previewFrame.setAttribute('data-ui-accent', ui.accentPreset);
+        previewFrame.setAttribute('data-ui-specular', ui.specularLevel);
+        previewFrame.setAttribute('data-ui-orbs', ui.ambientOrbs ? 'on' : 'off');
+        previewFrame.style.setProperty('--ui-glass-blur', `${ui.glassBlurPx}px`);
+        previewFrame.style.backgroundImage = ui.ambientOrbs
+            ? 'radial-gradient(circle at 12% 14%, var(--geo-accent-soft) 0%, transparent 48%), radial-gradient(circle at 88% 82%, var(--geo-accent-soft) 0%, transparent 46%)'
+            : 'none';
+        previewFrame.style.boxShadow = ui.specularLevel === 'crisp'
+            ? 'inset 0 1px 0 rgba(255,255,255,0.45), 0 0 0 1px var(--geo-border-strong)'
+            : ui.specularLevel === 'subtle'
+                ? 'inset 0 1px 0 rgba(255,255,255,0.22)'
+                : 'none';
+    }
+
+    const featMatch = allInstitutes.find(i => i.publicSlug === homeSettingsState.featuredSlug && publicFestHiddenMap.get(i.publicSlug) !== true && i.status === 'active');
+    if (featBox) featBox.classList.toggle('hidden', !featMatch);
+    if (featName && featMatch) featName.textContent = `${featMatch.name} · /${featMatch.publicSlug}`;
+
+    if (modeLabel) {
+        if (homeSettingsState.showHostedDirectory && homeSettingsState.showHostedCount) modeLabel.textContent = 'Showcase (Count + List)';
+        else if (homeSettingsState.showHostedDirectory) modeLabel.textContent = 'Directory Only';
+        else if (homeSettingsState.showHostedCount) modeLabel.textContent = 'Count Only';
+        else modeLabel.textContent = 'Private / About Mode';
+    }
+}
+
+function bindHomeControlEvents() {
+    if (homeControlsBound) return;
+    homeControlsBound = true;
+
+    const cToggle = document.getElementById('toggleShowHostedCount');
+    const dToggle = document.getElementById('toggleShowHostedDirectory');
+    const tInput = document.getElementById('homeHeroTitle');
+    const sInput = document.getElementById('homeHeroSubtitle');
+    const aInput = document.getElementById('homeAboutSummary');
+    const fSelect = document.getElementById('homeFeaturedSlug');
+    const blurInput = document.getElementById('homeGlassBlurPx');
+    const orbsToggle = document.getElementById('toggleHomeAmbientOrbs');
+    const saveBtn = document.getElementById('saveHomeSettingsBtn');
+
+    cToggle?.addEventListener('click', () => {
+        homeSettingsState.showHostedCount = !homeSettingsState.showHostedCount;
+        cToggle.setAttribute('aria-checked', String(homeSettingsState.showHostedCount));
+        renderHomePreview();
+    });
+    dToggle?.addEventListener('click', () => {
+        homeSettingsState.showHostedDirectory = !homeSettingsState.showHostedDirectory;
+        dToggle.setAttribute('aria-checked', String(homeSettingsState.showHostedDirectory));
+        renderHomePreview();
+    });
+    tInput?.addEventListener('input', () => { homeSettingsState.heroTitle = tInput.value.slice(0, 90); renderHomePreview(); });
+    sInput?.addEventListener('input', () => { homeSettingsState.heroSubtitle = sInput.value.slice(0, 240); renderHomePreview(); });
+    aInput?.addEventListener('input', () => { homeSettingsState.aboutSummary = aInput.value.slice(0, 400); renderHomePreview(); });
+    fSelect?.addEventListener('change', () => { homeSettingsState.featuredSlug = fSelect.value; renderHomePreview(); });
+
+    document.querySelectorAll('[data-home-accent]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            homeSettingsState.accentPreset = btn.dataset.homeAccent;
+            syncHomeFormFields();
+        });
+    });
+    document.querySelectorAll('[data-home-specular]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            homeSettingsState.specularLevel = btn.dataset.homeSpecular;
+            syncHomeFormFields();
+        });
+    });
+    blurInput?.addEventListener('input', () => {
+        const clamped = Math.max(0, Math.min(28, Math.round(Number(blurInput.value) || 0)));
+        homeSettingsState.glassBlurPx = clamped;
+        const blurVal = document.getElementById('homeGlassBlurValue');
+        if (blurVal) blurVal.textContent = `${clamped}px`;
+        renderHomePreview();
+    });
+    orbsToggle?.addEventListener('click', () => {
+        homeSettingsState.ambientOrbs = !homeSettingsState.ambientOrbs;
+        orbsToggle.setAttribute('aria-checked', String(homeSettingsState.ambientOrbs));
+        renderHomePreview();
+    });
+
+    saveBtn?.addEventListener('click', async () => {
+        if (!auth.currentUser) return;
+        const heroTitle = (homeSettingsState.heroTitle || '').trim() || DEFAULT_PLATFORM_HOME.heroTitle;
+        const ui = resolveUiEngineConfig(homeSettingsState);
+        const payload = {
+            showHostedCount: homeSettingsState.showHostedCount === true,
+            showHostedDirectory: homeSettingsState.showHostedDirectory === true,
+            heroTitle: heroTitle.slice(0, 90),
+            heroSubtitle: (homeSettingsState.heroSubtitle || '').trim().slice(0, 240),
+            aboutSummary: (homeSettingsState.aboutSummary || '').trim().slice(0, 400),
+            featuredSlug: slugifyFestName(homeSettingsState.featuredSlug || '').slice(0, 64),
+            accentPreset: ui.accentPreset,
+            glassBlurPx: ui.glassBlurPx,
+            specularLevel: ui.specularLevel,
+            ambientOrbs: ui.ambientOrbs,
+            updatedBy: auth.currentUser.uid,
+            updatedAt: serverTimestamp()
+        };
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving…';
+        try {
+            await setDoc(doc(db, 'config', 'platformHome'), payload);
+            setPlatformUiDefaults(ui);
+            try {
+                localStorage.removeItem('geo_swr_v1_platform_home');
+                localStorage.removeItem('geo_swr_v1_platform_home_cfg');
+            } catch (_) { }
+            showActionToast('Home & UI Engine defaults saved', { durationMs: 3200 });
+        } catch (err) {
+            console.error('Failed to save platformHome:', err);
+            showActionToast(err?.message || 'Could not save home settings', { isError: true });
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Home Settings';
+        }
+    });
+}
+
+function loadPlatformHomeSettings() {
+    bindHomeControlEvents();
+    onSnapshot(doc(db, 'config', 'platformHome'), (snap) => {
+        homeSettingsState = resolvePlatformHomeConfig(snap.exists() ? snap.data() : null);
+        setPlatformUiDefaults(homeSettingsState);
+        syncHomeFormFields();
+    }, () => {
+        homeSettingsState = { ...DEFAULT_PLATFORM_HOME };
+        syncHomeFormFields();
+    });
+
+    onSnapshot(collection(db, 'publicFests'), (snap) => {
+        publicFestHiddenMap.clear();
+        snap.forEach(d => {
+            const data = d.data();
+            if (data) publicFestHiddenMap.set(d.id, data.hiddenFromHome === true);
+        });
+        applyFiltersAndRender();
+        populateHomeFeaturedDropdown();
+        renderHomePreview();
+    }, () => { });
+}
+
+function bindSuperAdminCommandPalette() {
+    initCommandPalette(() => {
+        const items = [
+            { label: 'Festivals & Institutes', group: 'Section', keywords: 'sites list', run: () => showSection('institutes') },
+            { label: 'Home Screen Control Center', group: 'Section', keywords: 'visibility toggle featured hide count', run: () => showSection('home') },
+            { label: 'Pending Google Requests', group: 'Section', keywords: 'approve inbox', run: () => showSection('pending') },
+            { label: 'Users & Role Access', group: 'Section', keywords: 'teacher admin promote', run: () => showSection('users') },
+            { label: 'Create New Festival Website', group: 'Action', keywords: 'add new', run: () => openAddFestivalModal() },
+            { label: 'Open Live Public Home (/)', group: 'Link', keywords: 'preview directory', run: () => window.open('/', '_blank', 'noopener') }
+        ];
+        allInstitutes.forEach(inst => {
+            items.push({
+                label: `Open ${inst.name}`,
+                group: `/${inst.publicSlug}`,
+                keywords: `${inst.teacherPlace} ${inst.teacherEmail}`,
+                run: () => loginAsAdmin(inst.id, inst.name)
+            });
+        });
+        return items;
+    });
+}

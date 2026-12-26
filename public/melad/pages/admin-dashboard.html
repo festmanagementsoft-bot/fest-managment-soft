@@ -26,16 +26,18 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#F8FAF9">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/dashboard.css">
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css">
+    <link rel="stylesheet" href="/css/ui-engine.css">
     <link rel="stylesheet" href="/css/participants-workflow.css">
     <link rel="stylesheet" href="/css/certificate.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <style>
         body.standalone-mode .sidebar,
         body.standalone-mode .bottom-nav,
@@ -44,7 +46,10 @@
         body.standalone-mode .menu-btn,
         body.standalone-mode .workspace-tab-bar,
         body.standalone-mode #btnOpenCmdPalette,
-        body.standalone-mode #btnCopySharedLink {
+        body.standalone-mode #btnCopySharedLink,
+        body.standalone-mode .geo-speed-bar,
+        body.standalone-mode .geo-floating-dock,
+        body.standalone-mode .geo-dual-rail {
             display: none !important;
         }
         body.standalone-mode .main-content {
@@ -65,32 +70,6 @@
             gap: 0.5rem;
             flex-wrap: wrap;
         }
-        .cmd-trigger-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.42rem 0.72rem;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-main);
-            color: var(--text-dark);
-            font-size: 0.78rem;
-            font-weight: 700;
-            cursor: pointer;
-            min-height: 36px;
-        }
-        .cmd-trigger-btn kbd {
-            font-size: 0.68rem;
-            padding: 0.1rem 0.35rem;
-            border-radius: 5px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-muted);
-            font-family: ui-monospace, SFMono-Regular, monospace;
-        }
-        @media (max-width: 768px) {
-            .cmd-trigger-label, .cmd-trigger-kbd { display: none; }
-        }
     </style>
 </head>
 
@@ -98,84 +77,91 @@
 
     <aside class="sidebar" id="adminSidebar">
         <div class="sidebar-brand">
-            <div class="sidebar-brand-text">
-                <h2 id="instituteNameHeader" style="margin:0; font-size:1rem; font-weight:800; color:var(--text-dark);">Fest Workspace</h2>
+            <div style="display:flex; align-items:center; gap:0.6rem; min-width:0;">
+                <span class="geo-prism-mark" aria-hidden="true" style="width:32px;height:32px;">
+                    <img src="/assets/fms-logo.svg" alt="FMS" width="32" height="32" referrerpolicy="no-referrer" />
+                </span>
+                <div class="sidebar-brand-text" style="min-width:0;">
+                    <h2 id="instituteNameHeader" style="margin:0; font-size:0.95rem; font-weight:800; color:var(--text-dark); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Fest Workspace</h2>
+                </div>
             </div>
-            <div style="display:flex; align-items:center; gap:0.35rem;">
-                <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle compact sidebar" aria-label="Toggle compact sidebar">⇄</button>
-                <button type="button" class="close-sidebar-btn" id="closeSidebarBtn" aria-label="Close Menu">&times;</button>
+            <div style="display:flex; align-items:center; gap:0.35rem; flex-shrink:0;">
+                <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle compact sidebar" aria-label="Toggle compact sidebar">
+                    <span data-ui-glyph="chevronLeft" data-size="16" data-frame="false"></span>
+                </button>
+                <button type="button" class="close-sidebar-btn" id="closeSidebarBtn" aria-label="Close Menu"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
         </div>
         <nav class="sidebar-nav">
             <div class="sidebar-section-label">Overview</div>
             <a href="#dashboard" class="nav-item active" data-view="dashboard" title="Dashboard">
-                <span class="icon">📊</span>
+                <span class="icon" data-ui-glyph="dashboard" data-size="22"></span>
                 <span class="nav-label">Dashboard</span>
             </a>
             <a href="#announcements" class="nav-item" data-view="announcements" title="Announcements & Notices">
-                <span class="icon">📢</span>
+                <span class="icon" data-ui-glyph="megaphone" data-size="22"></span>
                 <span class="nav-label">Announcements</span>
             </a>
 
             <div class="sidebar-section-label">Operations</div>
             <a href="#teams" class="nav-item" data-view="teams" title="Teams & Categories">
-                <span class="icon">👥</span>
-                <span class="nav-label">Teams & Categories</span>
+                <span class="icon" data-ui-glyph="teams" data-size="22"></span>
+                <span class="nav-label">Teams &amp; Categories</span>
             </a>
             <a href="#students" class="nav-item" data-view="students" title="Students & Bulk Import">
-                <span class="icon">🎓</span>
+                <span class="icon" data-ui-glyph="students" data-size="22"></span>
                 <span class="nav-label">Students</span>
             </a>
             <a href="#programs" class="nav-item" data-view="programs" title="Programs">
-                <span class="icon">📝</span>
+                <span class="icon" data-ui-glyph="programs" data-size="22"></span>
                 <span class="nav-label">Programs</span>
             </a>
             <a href="#judges" class="nav-item" data-view="judges" title="Judges">
-                <span class="icon">🧑‍⚖️</span>
+                <span class="icon" data-ui-glyph="judges" data-size="22"></span>
                 <span class="nav-label">Judges</span>
             </a>
             <a href="#mark-entry" class="nav-item" data-view="mark-entry" title="Mark Entry">
-                <span class="icon">🖋️</span>
+                <span class="icon" data-ui-glyph="marks" data-size="22"></span>
                 <span class="nav-label">Mark Entry</span>
             </a>
             <a href="#results" class="nav-item" data-view="results" title="Results & Batch Publish">
-                <span class="icon">🏆</span>
+                <span class="icon" data-ui-glyph="results" data-size="22"></span>
                 <span class="nav-label">Results</span>
             </a>
             <a href="#top-scorers" class="nav-item" data-view="top-scorers" title="Top Scorers">
-                <span class="icon">🥇</span>
+                <span class="icon" data-ui-glyph="star" data-size="22"></span>
                 <span class="nav-label">Top Scorers</span>
             </a>
             <a href="#schedule" class="nav-item" data-view="schedule" title="Schedule & Conflicts">
-                <span class="icon">📅</span>
+                <span class="icon" data-ui-glyph="schedule" data-size="22"></span>
                 <span class="nav-label">Schedule</span>
             </a>
 
-            <div class="sidebar-section-label">Tools & Logs</div>
+            <div class="sidebar-section-label">Tools &amp; Logs</div>
             <a href="#qr-checkin" class="nav-item hidden" id="navQrCheckin" data-view="qr-checkin" title="Green-Room QR Check-In">
-                <span class="icon">📷</span>
+                <span class="icon" data-ui-glyph="qr" data-size="22"></span>
                 <span class="nav-label">QR Check-In</span>
             </a>
             <a href="#exports" class="nav-item" data-view="exports" title="Exports & Certificates">
-                <span class="icon">📤</span>
+                <span class="icon" data-ui-glyph="exports" data-size="22"></span>
                 <span class="nav-label">Exports</span>
             </a>
             <a href="#finance" class="nav-item" data-view="finance" title="Finance">
-                <span class="icon">💰</span>
+                <span class="icon" data-ui-glyph="finance" data-size="22"></span>
                 <span class="nav-label">Finance</span>
             </a>
             <a href="#audit-backup" class="nav-item" data-view="audit-backup" title="Audit Logs & Backups">
-                <span class="icon">🛡️</span>
-                <span class="nav-label">Audit & Backup</span>
+                <span class="icon" data-ui-glyph="shield" data-size="22"></span>
+                <span class="nav-label">Audit &amp; Backup</span>
             </a>
             <a href="#settings" class="nav-item" data-view="settings" title="Settings">
-                <span class="icon">⚙️</span>
+                <span class="icon" data-ui-glyph="settings" data-size="22"></span>
                 <span class="nav-label">Settings</span>
             </a>
 
             <hr style="border:0; border-top:1px solid var(--border-color); margin:0.75rem 0;">
             <a href="#" class="nav-item" id="logoutBtn" title="Sign Out">
-                <span class="icon">🚪</span>
+                <span class="icon" data-ui-glyph="logout" data-size="22"></span>
                 <span class="nav-label">Logout</span>
             </a>
         </nav>
@@ -183,33 +169,54 @@
 
     <main class="main-content">
         <!-- Impersonation Banner (Super Admin Only) -->
-        <div id="impersonationBanner" class="hidden" style="background: linear-gradient(135deg, #15803d, #16a34a); color: white; padding: 0.6rem 1.25rem; display: flex; align-items: center; justify-content: space-between; font-size: 0.88rem; font-weight: 600; z-index: 1000; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 0.5rem;">
+        <div id="impersonationBanner" class="hidden" style="position: relative; background: linear-gradient(135deg, var(--geo-accent-hover, #047857), var(--geo-accent, #059669)); color: white; padding: 0.65rem 1.25rem; border-radius: 16px; margin: 12px 18px 0; display: flex; align-items: center; justify-content: space-between; font-size: 0.86rem; font-weight: 600; z-index: 1; box-sizing: border-box; flex-wrap: wrap; gap: 0.5rem;">
             <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 1.15rem;">👁️</span>
+                <span data-ui-glyph="eye" data-size="20" data-frame="false" style="display:inline-flex;"></span>
                 <span>Super Admin Viewing: <strong id="impersonatedInstName">[Festival]</strong></span>
             </div>
-            <button type="button" id="returnToSuperAdminBtn" style="background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.45); border-radius: 8px; padding: 0.4rem 0.9rem; font-weight: 700; cursor: pointer; font-size: 0.8rem;">
-                ← Return to Super Admin
+            <button type="button" id="returnToSuperAdminBtn" style="background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.45); border-radius: 8px; padding: 0.4rem 0.9rem; font-weight: 700; cursor: pointer; font-size: 0.8rem; display:inline-flex; align-items:center; gap:6px;">
+                <span data-ui-glyph="chevronLeft" data-size="14" data-frame="false" style="display:inline-flex;"></span>
+                <span>Return to Super Admin</span>
             </button>
         </div>
 
         <header class="topbar">
             <div class="topbar-left">
-                <button type="button" class="menu-btn" id="mobileMenuBtn" aria-label="Open Menu">☰</button>
+                <button type="button" class="menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="adminSidebar">
+                    <span data-ui-glyph="menu" data-size="22" data-frame="false"></span>
+                </button>
                 <h1 class="page-title" id="pageTitle">Dashboard Overview</h1>
             </div>
+            <nav class="topbar-center-dock" aria-label="Quick command dock">
+                <button type="button" class="topbar-dock-pill active" data-dock-view="dashboard">
+                    <span data-ui-glyph="dashboard" data-size="15" data-frame="false"></span>
+                    <span>Overview</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-dock-view="students">
+                    <span data-ui-glyph="students" data-size="15" data-frame="false"></span>
+                    <span>Students</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-dock-view="mark-entry">
+                    <span data-ui-glyph="marks" data-size="15" data-frame="false"></span>
+                    <span>Marks</span>
+                </button>
+                <button type="button" class="topbar-dock-pill" data-dock-view="results">
+                    <span data-ui-glyph="results" data-size="15" data-frame="false"></span>
+                    <span>Results</span>
+                </button>
+            </nav>
             <div class="topbar-right-controls">
-                <div class="topbar-actions" id="topbarActions"></div>
-                <button type="button" class="cmd-trigger-btn" id="btnOpenCmdPalette" title="Quick Jump & Bulk Actions (Ctrl+K)">
-                    <span>🔍</span>
+                <button type="button" class="cmd-trigger-btn" id="btnOpenCmdPalette" title="Quick Jump & Actions (Ctrl+K)">
+                    <span data-ui-glyph="search" data-size="15" data-frame="false"></span>
                     <span class="cmd-trigger-label">Quick Jump</span>
                     <kbd class="cmd-trigger-kbd">Ctrl+K</kbd>
                 </button>
-                <button type="button" class="theme-toggle-btn" data-theme-toggle>
-                    <span data-theme-icon aria-hidden="true">🌙</span>
-                    <span data-theme-label>Dark</span>
+                <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle theme">
+                    <span data-theme-icon aria-hidden="true"></span>
+                    <span data-theme-label>Theme</span>
                 </button>
             </div>
+            <div class="topbar-actions" id="topbarActions"></div>
         </header>
 
         <!-- Multi-Tasking Workspace Tab Strip -->
@@ -223,7 +230,7 @@
         <div class="modal liquid-glass liquid-glass-lens">
             <div class="modal-header">
                 <h3 id="dynamicModalTitle">Modal Title</h3>
-                <button type="button" class="close-modal" id="closeDynamicModalBtn">&times;</button>
+                <button type="button" class="close-modal" id="closeDynamicModalBtn" aria-label="Close"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
             <div class="modal-body" id="dynamicModalBody"></div>
         </div>
@@ -233,7 +240,7 @@
     <div class="cmd-palette-overlay hidden" id="cmdPaletteOverlay" role="dialog" aria-modal="true" aria-label="Quick command palette">
         <div class="cmd-palette-box liquid-glass liquid-glass-lens">
             <div class="cmd-palette-input-wrap">
-                <span style="font-size:1.1rem;">⚡</span>
+                <span data-ui-glyph="command" data-size="18" style="display:inline-flex;align-items:center;"></span>
                 <input type="text" id="cmdPaletteInput" class="cmd-palette-input" placeholder="Jump to any section, action, student, or program..." autocomplete="off">
                 <button type="button" id="closeCmdPaletteBtn" class="btn btn-secondary btn-sm" style="padding:0.25rem 0.6rem; font-size:0.75rem;">Esc</button>
             </div>
@@ -247,22 +254,22 @@
     <!-- Toast Container -->
     <div id="toastContainer" class="toast-container"></div>
 
-    <!-- Bottom Navigation (Mobile Only) -->
+    <!-- Bottom Navigation (Mobile One UI Thumb Dock) -->
     <nav class="bottom-nav">
         <a href="#dashboard" class="bottom-nav-item active" data-view="dashboard">
-            <span class="icon">📊</span><span class="label">Home</span>
+            <span class="icon" data-ui-glyph="dashboard" data-size="20"></span><span class="label">Home</span>
         </a>
         <a href="#students" class="bottom-nav-item" data-view="students">
-            <span class="icon">🎓</span><span class="label">Students</span>
+            <span class="icon" data-ui-glyph="students" data-size="20"></span><span class="label">Students</span>
         </a>
         <a href="#mark-entry" class="bottom-nav-item" data-view="mark-entry">
-            <span class="icon">🖋️</span><span class="label">Marks</span>
+            <span class="icon" data-ui-glyph="marks" data-size="20"></span><span class="label">Marks</span>
         </a>
         <a href="#results" class="bottom-nav-item" data-view="results">
-            <span class="icon">🏆</span><span class="label">Results</span>
+            <span class="icon" data-ui-glyph="results" data-size="20"></span><span class="label">Results</span>
         </a>
         <a href="#" class="bottom-nav-item" id="btnMoreMenu">
-            <span class="icon">⋯</span><span class="label">More</span>
+            <span class="icon" data-ui-glyph="more" data-size="20"></span><span class="label">More</span>
         </a>
     </nav>
 
@@ -272,34 +279,34 @@
         <div class="more-drawer-header">
             <h3>Workspace Menu</h3>
             <div style="display:flex; align-items:center; gap:0.5rem;">
-                <button type="button" class="theme-toggle-btn" data-theme-toggle style="min-height:36px; padding:0.35rem 0.65rem;">
-                    <span data-theme-icon aria-hidden="true">🌙</span>
-                    <span data-theme-label>Dark</span>
-                </button>
-                <button type="button" class="close-drawer close-modal" id="closeDrawerBtn">&times;</button>
+                <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle theme"></button>
+                <button type="button" class="close-drawer close-modal" id="closeDrawerBtn" aria-label="Close"><span data-ui-glyph="close" data-size="16" data-frame="false"></span></button>
             </div>
         </div>
         <div class="more-drawer-body">
-            <a href="#teams" class="drawer-item" data-view="teams"><span class="icon">👥</span> Teams & Categories</a>
-            <a href="#programs" class="drawer-item" data-view="programs"><span class="icon">📝</span> Programs</a>
-            <a href="#judges" class="drawer-item" data-view="judges"><span class="icon">🧑‍⚖️</span> Judges</a>
-            <a href="#top-scorers" class="drawer-item" data-view="top-scorers"><span class="icon">🥇</span> Top Scorers</a>
-            <a href="#schedule" class="drawer-item" data-view="schedule"><span class="icon">📅</span> Schedule</a>
-            <a href="#announcements" class="drawer-item" data-view="announcements"><span class="icon">📢</span> Announcements</a>
-            <a href="#qr-checkin" class="drawer-item hidden" id="drawerQrCheckin" data-view="qr-checkin"><span class="icon">📷</span> QR Check-In</a>
-            <a href="#exports" class="drawer-item" data-view="exports"><span class="icon">📤</span> Exports</a>
-            <a href="#finance" class="drawer-item" data-view="finance"><span class="icon">💰</span> Finance</a>
-            <a href="#audit-backup" class="drawer-item" data-view="audit-backup"><span class="icon">🛡️</span> Audit & Backup</a>
-            <a href="#settings" class="drawer-item" data-view="settings"><span class="icon">⚙️</span> Settings</a>
+            <a href="#teams" class="drawer-item" data-view="teams"><span data-ui-glyph="teams" data-size="18"></span> Teams &amp; Categories</a>
+            <a href="#programs" class="drawer-item" data-view="programs"><span data-ui-glyph="programs" data-size="18"></span> Programs</a>
+            <a href="#judges" class="drawer-item" data-view="judges"><span data-ui-glyph="judges" data-size="18"></span> Judges</a>
+            <a href="#top-scorers" class="drawer-item" data-view="top-scorers"><span data-ui-glyph="star" data-size="18"></span> Top Scorers</a>
+            <a href="#schedule" class="drawer-item" data-view="schedule"><span data-ui-glyph="schedule" data-size="18"></span> Schedule</a>
+            <a href="#announcements" class="drawer-item" data-view="announcements"><span data-ui-glyph="megaphone" data-size="18"></span> Announcements</a>
+            <a href="#qr-checkin" class="drawer-item hidden" id="drawerQrCheckin" data-view="qr-checkin"><span data-ui-glyph="qr" data-size="18"></span> QR Check-In</a>
+            <a href="#exports" class="drawer-item" data-view="exports"><span data-ui-glyph="exports" data-size="18"></span> Exports</a>
+            <a href="#finance" class="drawer-item" data-view="finance"><span data-ui-glyph="finance" data-size="18"></span> Finance</a>
+            <a href="#audit-backup" class="drawer-item" data-view="audit-backup"><span data-ui-glyph="shield" data-size="18"></span> Audit &amp; Backup</a>
+            <a href="#settings" class="drawer-item" data-view="settings"><span data-ui-glyph="settings" data-size="18"></span> Settings</a>
             <hr>
-            <a href="#" class="drawer-item text-danger" id="logoutDrawerBtn"><span class="icon">🚪</span> Logout</a>
+            <a href="#" class="drawer-item text-danger" id="logoutDrawerBtn"><span data-ui-glyph="logout" data-size="18"></span> Logout</a>
         </div>
     </div>
 
     <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module" src="/js/ui-engine.js"></script>
+    <script type="module" src="/js/speed-engine.js"></script>
     <script type="module" src="/js/firebase.js"></script>
     <script type="module" src="/js/auth.js"></script>
     <script type="module" src="/js/dashboard.js"></script>
+    <script type="module" src="/js/admin-os.js"></script>
 </body>
 
 </html>

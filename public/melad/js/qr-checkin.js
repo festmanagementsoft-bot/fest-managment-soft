@@ -1,5 +1,6 @@
 import { db, getCachedPrograms, getCachedStudentsMap, getCachedTeams, logAuditEvent } from './firebase.js';
 import { collection, doc, getDocs, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { uiIcon } from './icon-registry.js';
 
 export async function initQrCheckinView(container, topActions) {
     const instId = window.currentInstituteId;
@@ -48,8 +49,8 @@ export async function initQrCheckinView(container, topActions) {
         <div class="card" style="padding:1.25rem; margin-bottom:1rem;">
             <form id="qrCheckinForm" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
                 <input type="text" id="qrChestInput" class="form-input" style="flex:1; min-width:210px;" placeholder="Type chest number or student name & press Enter..." autofocus>
-                <button type="submit" class="btn btn-primary btn-sm">✓ Mark Reported</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btnToggleQrCamera">📷 Scan Camera</button>
+                <button type="submit" class="btn btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('check', { size: 15, frame: false })} Mark Reported</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnToggleQrCamera" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('qr', { size: 15, frame: false })} Scan Camera</button>
             </form>
             <div id="qrCameraPreviewBox" class="hidden" style="margin-top:0.85rem;">
                 <video id="qrCameraVideo" autoplay playsinline style="width:100%; max-width:360px; border-radius:12px; border:1px solid var(--border-color);"></video>

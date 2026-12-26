@@ -15,7 +15,6 @@ import {
     writeBatch,
     serverTimestamp,
     increment,
-    collectionGroup,
     runTransaction
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
@@ -302,42 +301,57 @@ function initDashboardFilters(eligiblePrograms) {
     }
 }
 
+async function fetchTeamParticipantDocs(targetTeamId) {
+    const docs = [];
+    const batchSize = 10;
+    for (let i = 0; i < allPrograms.length; i += batchSize) {
+        const chunk = allPrograms.slice(i, i + batchSize);
+        const snaps = await Promise.all(
+            chunk.map(async (p) => {
+                try {
+                    const partRef = collection(db, "institutes", instId, "programs", p.id, "participants");
+                    const q = query(partRef, where("teamId", "==", targetTeamId));
+                    const snap = await getDocs(q);
+                    return snap.docs.map(d => ({ doc: d, programId: p.id }));
+                } catch (_) {
+                    return [];
+                }
+            })
+        );
+        for (const list of snaps) docs.push(...list);
+    }
+    return docs;
+}
+
 async function refreshTeamParticipants() {
     teamParticipants = [];
     programParticipantsMap.clear();
 
-    // Query collectionGroup participants for our team only
     try {
-        const q = query(collectionGroup(db, "participants"), where("teamId", "==", teamId));
-        const snap = await getDocs(q);
-        
-        snap.forEach(d => {
+        const entries = await fetchTeamParticipantDocs(teamId);
+        entries.forEach(({ doc: d, programId }) => {
             const data = d.data();
-            // Securely filter to match our current institute path
-            if (d.ref.path.startsWith(`institutes/${instId}/`)) {
-                const pathTokens = d.ref.path.split('/');
-                const pId = data.programId || pathTokens[3];
-                if (!pId) return;
+            const pId = data.programId || programId;
+            if (!pId) return;
 
-                teamParticipants.push({ id: d.id, programId: pId, ...data });
+            teamParticipants.push({ id: d.id, programId: pId, ...data });
 
-                if (!programParticipantsMap.has(pId)) {
-                    programParticipantsMap.set(pId, new Set());
-                }
+            if (!programParticipantsMap.has(pId)) {
+                programParticipantsMap.set(pId, new Set());
+            }
 
-                if (data.type === 'individual' && data.studentId) {
-                    programParticipantsMap.get(pId).add(data.studentId);
-                } else if (data.type === 'group' && Array.isArray(data.groups)) {
-                    data.groups.forEach(g => {
-                        if (Array.isArray(g.members)) {
-                            g.members.forEach(m => {
-                                if (m.studentId) {
-                                    programParticipantsMap.get(pId).add(m.studentId);
-                                }
-                            });
-                        }
-                    });
-                }
+            if (data.type === 'individual' && data.studentId) {
+                programParticipantsMap.get(pId).add(data.studentId);
+            } else if (data.type === 'group' && Array.isArray(data.groups)) {
+                data.groups.forEach(g => {
+                    if (Array.isArray(g.members)) {
+                        g.members.forEach(m => {
+                            if (m.studentId) {
+                                programParticipantsMap.get(pId).add(m.studentId);
+                            }
+                        });
+                    }
+                });
             }
         });
     } catch (err) {
@@ -523,49 +537,44 @@ async function openProgramAssignment(prog) {
         const allProgs = allPrograms;
         const programsMap = new Map(allProgs.map(p => [p.id, p]));
 
-        // Fetch team registrations across all programs to detect duplicate assignments
-        const cgQuery = query(collectionGroup(db, "participants"), where("teamId", "==", teamId));
-        const cgSnap = await getDocs(cgQuery);
-        cgSnap.forEach(d => {
+        // Fetch team registrations across this institute's programs only
+        const teamEntries = await fetchTeamParticipantDocs(teamId);
+        teamEntries.forEach(({ doc: d, programId }) => {
             const data = d.data();
-            if (d.ref.path.startsWith(`institutes/${instId}/`)) {
-                const pathTokens = d.ref.path.split('/');
-                const pId = data.programId || pathTokens[3];
-                if (!pId) return;
+            const pId = data.programId || programId;
+            if (!pId) return;
 
-                const program = programsMap.get(pId);
-                if (!program) return;
-                const pName = (program.programNumber ? `[#${program.programNumber}] ` : '') + (program.programName || 'Unknown Program');
-                const progType = (program.programType || program.type || 'individual').toLowerCase();
+            const program = programsMap.get(pId);
+            if (!program) return;
+            const pName = (program.programNumber ? `[#${program.programNumber}] ` : '') + (program.programName || 'Unknown Program');
 
-                if (data.type === 'individual' && data.studentId) {
-                    const sId = data.studentId;
-                    if (!registrationsMap.has(sId)) registrationsMap.set(sId, new Set());
-                    registrationsMap.get(sId).add(pName);
-                } else if (data.type === 'group' && Array.isArray(data.groups)) {
-                    data.groups.forEach(g => {
-                        const gName = g.name || 'Unnamed Group';
-                        const mCount = g.members?.length || 0;
-                        if (Array.isArray(g.members)) {
-                            g.members.forEach(m => {
-                                const sId = m.studentId;
-                                if (sId) {
-                                    if (!registrationsMap.has(sId)) registrationsMap.set(sId, new Set());
-                                    registrationsMap.get(sId).add(`${pName} (${gName})`);
-                                    
-                                    if (pId === prog.id) {
-                                        studentGroupsMap.set(sId, {
-                                            groupName: gName,
-                                            teamName: data.teamName || 'Other Team',
-                                            memberCount: mCount,
-                                            members: g.members || []
-                                        });
-                                    }
+            if (data.type === 'individual' && data.studentId) {
+                const sId = data.studentId;
+                if (!registrationsMap.has(sId)) registrationsMap.set(sId, new Set());
+                registrationsMap.get(sId).add(pName);
+            } else if (data.type === 'group' && Array.isArray(data.groups)) {
+                data.groups.forEach(g => {
+                    const gName = g.name || 'Unnamed Group';
+                    const mCount = g.members?.length || 0;
+                    if (Array.isArray(g.members)) {
+                        g.members.forEach(m => {
+                            const sId = m.studentId;
+                            if (sId) {
+                                if (!registrationsMap.has(sId)) registrationsMap.set(sId, new Set());
+                                registrationsMap.get(sId).add(`${pName} (${gName})`);
+
+                                if (pId === prog.id) {
+                                    studentGroupsMap.set(sId, {
+                                        groupName: gName,
+                                        teamName: data.teamName || 'Other Team',
+                                        memberCount: mCount,
+                                        members: g.members || []
+                                    });
                                 }
-                            });
-                        }
-                    });
-                }
+                            }
+                        });
+                    }
+                });
             }
         });
 

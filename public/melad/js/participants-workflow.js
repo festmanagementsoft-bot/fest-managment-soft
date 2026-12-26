@@ -14,6 +14,7 @@ import {
     increment,
     collectionGroup
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { uiIcon } from './icon-registry.js';
 
 function debounce(fn, ms) {
     let t = null;
@@ -99,7 +100,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         <div class="pw-header-left">
           <div class="pw-breadcrumb">Admin Panel · Programs · Add Students</div>
           <div class="pw-header-title-row">
-            <h2 class="pw-title">👥 ${window.escapeHTML(progName)}</h2>
+            <h2 class="pw-title" style="display:flex; align-items:center; gap:0.5rem;">${uiIcon('teams', { size: 22 })} ${window.escapeHTML(progName)}</h2>
           </div>
           <div class="pw-header-meta-row">
             <span class="pw-meta-item">Category: <strong id="pwHeaderCategoryLabel">Loading...</strong></span>
@@ -116,11 +117,11 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
           <div class="pw-header-status-row">
             <span class="pw-badge-compact pw-badge-team" id="pwHeaderTeamBadge" style="display: none;">Team: —</span>
             <span class="pw-badge-compact pw-badge-selected-count" id="pwHeaderSelectedCountBadge" style="display: none;">Selected: 0</span>
-            <span class="pw-badge-compact pw-badge-registered" id="pwHeaderParticipantCount">👥 0 Participants</span>
+            <span class="pw-badge-compact pw-badge-registered" id="pwHeaderParticipantCount" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('teams', { size: 13, frame: false })} 0 Participants</span>
           </div>
         </div>
         <div class="pw-header-right">
-          <button class="btn btn-secondary" id="pwBackBtn">← Back to Programs</button>
+          <button class="btn btn-secondary" id="pwBackBtn" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('chevronLeft', { size: 14, frame: false })} Back to Programs</button>
         </div>
       </div>
 
@@ -132,11 +133,11 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
           <aside class="pw-panel">
             <div class="pw-panel-header">
               <div class="pw-panel-title">
-                <span>🎓 Student List</span>
+                <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('students', { size: 16 })} Student List</span>
                 <span id="pwStudentsCountLabel" style="font-size: 0.72rem; color: var(--pw-slate-500); font-weight: 600;">Total: 0</span>
               </div>
               <div class="pw-search-wrapper">
-                <span class="pw-search-icon">🔍</span>
+                <span class="pw-search-icon" style="display:inline-flex; align-items:center;">${uiIcon('search', { size: 14, frame: false })}</span>
                 <input type="text" id="pwStudentSearch" class="pw-search-input" placeholder="Search by name, chest #... (Ctrl+F)" disabled />
               </div>
               <div style="display:flex; gap:0.5rem;">
@@ -160,15 +161,15 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
           <!-- 2. CENTER PANEL: Selected & Selection Summary -->
           <aside class="pw-panel">
             <div class="pw-panel-header" style="gap: 0.5rem;">
-              <div class="pw-panel-title">🏢 Choose Team</div>
+              <div class="pw-panel-title" style="display:flex; align-items:center; gap:0.4rem;">${uiIcon('teams', { size: 16 })} Choose Team</div>
               <!-- Compact segmented button group with nav arrows -->
               <div class="pw-team-selector-wrapper">
                 <button type="button" class="pw-team-nav-btn prev" id="pwTeamNavPrev" aria-label="Scroll left" disabled title="Scroll left">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                  ${uiIcon('chevronLeft', { size: 14, frame: false })}
                 </button>
                 <div class="pw-segments" id="pwTeamList"></div>
                 <button type="button" class="pw-team-nav-btn next" id="pwTeamNavNext" aria-label="Scroll right" title="Scroll right">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                  ${uiIcon('chevronRight', { size: 14, frame: false })}
                 </button>
               </div>
             </div>
@@ -176,7 +177,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             <div class="pw-panel-body">
               <div class="pw-selection-buffer-card is-empty">
                 <div class="pw-panel-title">
-                  <span>👥 Selected Students</span>
+                  <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('teams', { size: 15 })} Selected Students</span>
                   <span class="pw-badge-compact pw-badge-registered" id="pwSelectedCountBadge">0</span>
                 </div>
                 
@@ -186,7 +187,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
               
               <!-- Registration Constraints Summary -->
               <div class="pw-summary-panel">
-                <div class="pw-panel-title" style="font-size: 0.78rem; text-transform: uppercase;">📋 Registration Summary</div>
+                <div class="pw-panel-title" style="font-size: 0.78rem; text-transform: uppercase; display:flex; align-items:center; gap:0.35rem;">${uiIcon('programs', { size: 14 })} Registration Summary</div>
                 <div class="pw-summary-metrics">
                   <div class="pw-metric-card">
                     <span class="pw-metric-label">Selected Count</span>
@@ -220,7 +221,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                   <div class="pw-mobile-save-info" style="display: none;">
                     <span class="pw-mobile-save-count" id="pwFooterSelectedCount">0</span> selected
                   </div>
-                  <button class="btn btn-primary" id="pwSaveParticipantsBtn" disabled style="width:100%; font-weight:700; min-height:38px;">💾 Save Participants</button>
+                  <button class="btn btn-primary" id="pwSaveParticipantsBtn" disabled style="width:100%; font-weight:700; min-height:38px; display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">${uiIcon('check', { size: 15, frame: false })} Save Participants</button>
                 </div>
                 <div class="pw-save-status" id="pwSaveStatus" aria-live="polite" style="margin-top: 0.5rem; font-size:0.72rem; color:var(--pw-slate-500); text-align:center;"></div>
               `}
@@ -231,7 +232,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
           <main class="pw-panel" id="pwRightPanel">
             <div class="pw-panel-header" id="pwRightPanelHeader" style="cursor: pointer;">
               <div class="pw-panel-title">
-                <span id="pwRightPanelTitleText">${isGroupEvent ? '📂 Registered Groups' : '📋 Assigned Participants'}</span>
+                <span id="pwRightPanelTitleText" style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('programs', { size: 16 })} ${isGroupEvent ? 'Registered Groups' : 'Assigned Participants'}</span>
                 <span id="pwRightPanelHeaderArrow" class="pw-accordion-arrow" style="display: none;">▼</span>
               </div>
               <p class="pw-subtitle" style="margin:0;">
@@ -277,13 +278,11 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             pText = `${pCount} ${pCount === 1 ? 'Participant' : 'Participants'}`;
         }
 
-        if (pCountBadge) pCountBadge.innerHTML = `👥 ${pText}`;
+        if (pCountBadge) pCountBadge.innerHTML = `${uiIcon('teams', { size: 13, frame: false })} ${pText}`;
 
         const rightPanelTitleText = document.getElementById('pwRightPanelTitleText');
         if (rightPanelTitleText) {
-            rightPanelTitleText.textContent = isGroupEvent
-                ? `📂 Registered Groups (${groups.length})`
-                : `📋 Assigned Participants (${assignedParticipantsAll.length})`;
+            rightPanelTitleText.innerHTML = `${uiIcon('programs', { size: 16 })} ${isGroupEvent ? `Registered Groups (${groups.length})` : `Assigned Participants (${assignedParticipantsAll.length})`}`;
         }
 
         let status = 'Pending';
@@ -399,7 +398,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                         <div class="pw-selected-item-avatar">${window.escapeHTML(initials)}</div>
                         <div class="pw-selected-item-name">${window.escapeHTML(s.name)}</div>
                         <div class="pw-selected-item-chest">#${window.escapeHTML(s.chestNumber || '—')}</div>
-                        <button class="pw-selected-item-remove" data-id="${s.id}" title="Remove student">✕</button>
+                        <button class="pw-selected-item-remove" data-id="${s.id}" title="Remove student" style="display:inline-flex; align-items:center; justify-content:center;">${uiIcon('close', { size: 12, frame: false })}</button>
                     </div>
                 `;
             }).join('') || `
@@ -462,7 +461,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         if (maxVal && selectedCount > maxVal) {
             alertsHTML += `
                 <div class="pw-alert pw-alert-danger">
-                    <span class="pw-alert-icon">⚠️</span>
+                    <span class="pw-alert-icon" style="display:inline-flex;">${uiIcon('warning', { size: 15, frame: false })}</span>
                     <span>Limit exceeded! Maximum allowed is ${maxVal} members.</span>
                 </div>
             `;
@@ -470,7 +469,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
         if (selectedCount < minVal && selectedCount > 0) {
             alertsHTML += `
                 <div class="pw-alert pw-alert-warning">
-                    <span class="pw-alert-icon">⚠️</span>
+                    <span class="pw-alert-icon" style="display:inline-flex;">${uiIcon('warning', { size: 15, frame: false })}</span>
                     <span>Need ${minVal - selectedCount} more member${minVal - selectedCount === 1 ? '' : 's'} to meet requirements.</span>
                 </div>
             `;
@@ -483,7 +482,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             const names = elsewhereList.map(s => s.name).slice(0, 2).join(', ') + (elsewhereList.length > 2 ? ` and ${elsewhereList.length - 2} others` : '');
             alertsHTML += `
                 <div class="pw-alert pw-alert-warning">
-                    <span class="pw-alert-icon">⚠️</span>
+                    <span class="pw-alert-icon" style="display:inline-flex;">${uiIcon('warning', { size: 15, frame: false })}</span>
                     <span>Duplicate Found: ${window.escapeHTML(names)} already registered in other events.</span>
                 </div>
             `;
@@ -544,7 +543,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             // Determine duplicate status
             let statusText = 'Eligible';
             let statusClass = 'pw-badge-eligible';
-            let statusDot = '🟢';
+            let statusDotColor = 'var(--geo-accent, #10b981)';
 
             const limitEligibility = checkStudentParticipationEligibility(
                 s,
@@ -559,23 +558,24 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             if (isAssigned) {
                 statusText = isGroupEvent ? 'Already in this Group' : 'Registered Here';
                 statusClass = 'pw-badge-registered';
-                statusDot = '🔵';
+                statusDotColor = '#2563eb';
             } else if (isLimitReached) {
                 statusText = `${limitEligibility.label.toUpperCase()} LIMIT REACHED · ${limitEligibility.count}/${limitEligibility.limit}`;
                 statusClass = 'pw-badge-cannot';
-                statusDot = '🔴';
+                statusDotColor = 'var(--geo-danger, #dc2626)';
             } else {
                 const hasOtherRegs = registrationsMap.has(s.id) && registrationsMap.get(s.id).size > 0;
                 if (hasOtherRegs) {
                     statusText = 'Registered Elsewhere';
                     statusClass = 'pw-badge-elsewhere';
-                    statusDot = '🟡';
+                    statusDotColor = 'var(--geo-warn, #d97706)';
                 } else {
                     statusText = 'Eligible';
                     statusClass = 'pw-badge-eligible';
-                    statusDot = '🟢';
+                    statusDotColor = 'var(--geo-accent, #10b981)';
                 }
             }
+            const statusDot = `<span style="display:inline-block;width:7px;height:7px;border-radius:3px;background:${statusDotColor};flex-shrink:0;" aria-hidden="true"></span>`;
 
             // Group membership check (Requirement 12)
             const groupInfo = studentGroupsMap.get(s.id);
@@ -583,8 +583,8 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             if (groupInfo && isGroupEvent) {
                 const memberNames = (groupInfo.members || []).map(m => m.studentName).join(', ');
                 groupInfoHTML = `
-                    <span class="pw-badge-compact pw-badge-elsewhere" title="Members: ${window.escapeHTML(memberNames)}">
-                        👥 ${window.escapeHTML(groupInfo.groupName)} (${groupInfo.memberCount} Members)
+                    <span class="pw-badge-compact pw-badge-elsewhere" title="Members: ${window.escapeHTML(memberNames)}" style="display:inline-flex; align-items:center; gap:0.25rem;">
+                        ${uiIcon('teams', { size: 12, frame: false })} ${window.escapeHTML(groupInfo.groupName)} (${groupInfo.memberCount} Members)
                     </span>
                 `;
             }
@@ -592,7 +592,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             const registeredProgs = Array.from(registrationsMap.get(s.id) || []);
             const tagsHTML = registeredProgs.map(name => `
                 <span class="stu-tag" title="${window.escapeHTML(name)}">
-                    <span class="stu-tag-check">✔</span> ${window.escapeHTML(name.length > 15 ? name.slice(0, 15) + '...' : name)}
+                    <span class="stu-tag-check" style="display:inline-flex;align-items:center;">${uiIcon('check', { size: 11, frame: false })}</span> ${window.escapeHTML(name.length > 15 ? name.slice(0, 15) + '...' : name)}
                 </span>
             `).join('');
 
@@ -620,7 +620,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                             <span class="stu-card-dot">•</span>
                             <span class="pw-badge-compact ${s.gender === 'Female' ? 'pw-badge-female' : 'pw-badge-male'}">${window.escapeHTML(s.gender || '—')}</span>
                             <span class="stu-card-dot">•</span>
-                            <span class="pw-badge-compact ${statusClass}">${statusDot} ${statusText}</span>
+                            <span class="pw-badge-compact ${statusClass}" style="display:inline-flex;align-items:center;gap:0.3rem;">${statusDot} ${statusText}</span>
                             ${groupInfoHTML}
                         </div>
                         ${tagsHTML ? `<div class="stu-tags">${tagsHTML}</div>` : ''}
@@ -831,40 +831,25 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
             let docs = [];
 
-            // Try collectionGroup fetch using composite index (teamId, type)
-            try {
-                const qInd = query(
-                    collectionGroup(db, "participants"),
-                    where("teamId", "==", selectedTeamId),
-                    where("type", "==", "individual")
-                );
-                const qGrp = query(
-                    collectionGroup(db, "participants"),
-                    where("teamId", "==", selectedTeamId),
-                    where("type", "==", "group")
-                );
-                const [snapInd, snapGrp] = await Promise.all([
-                    getDocs(qInd),
-                    getDocs(qGrp)
-                ]);
-                docs = [...snapInd.docs, ...snapGrp.docs];
-            } catch (cgErr) {
-                console.warn("CollectionGroup query failed, scanning collections in batched promises:", cgErr);
-                const results = [];
-                const batchSize = 10;
-                for (let i = 0; i < allProgs.length; i += batchSize) {
-                    const chunk = allProgs.slice(i, i + batchSize);
-                    const chunkPromises = chunk.map(async (prog) => {
+            // Fetch participants scoped strictly to this institute's programs
+            const results = [];
+            const batchSize = 10;
+            for (let i = 0; i < allProgs.length; i += batchSize) {
+                const chunk = allProgs.slice(i, i + batchSize);
+                const chunkPromises = chunk.map(async (prog) => {
+                    try {
                         const partRef = collection(db, "institutes", instId, "programs", prog.id, "participants");
                         const q = query(partRef, where("teamId", "==", selectedTeamId));
                         const snap = await getDocs(q);
                         return snap.docs;
-                    });
-                    const chunkResults = await Promise.all(chunkPromises);
-                    results.push(...chunkResults);
-                }
-                docs = results.flat();
+                    } catch (_) {
+                        return [];
+                    }
+                });
+                const chunkResults = await Promise.all(chunkPromises);
+                results.push(...chunkResults);
             }
+            docs = results.flat();
 
             docs.forEach(d => {
                 const data = d.data();
@@ -1378,10 +1363,10 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
             return `
         <div class="pw-group-card ${selectedClass}" data-group-id="${g.id}">
           <div class="pw-group-card-header">
-            <div class="pw-group-card-title">
-              📁 ${window.escapeHTML(g.name)}
+            <div class="pw-group-card-title" style="display:inline-flex; align-items:center; gap:0.4rem;">
+              ${uiIcon('programs', { size: 15 })} ${window.escapeHTML(g.name)}
             </div>
-            <span class="pw-group-card-badge">👥 ${membersCount} Member${membersCount === 1 ? '' : 's'}</span>
+            <span class="pw-group-card-badge" style="display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('teams', { size: 12, frame: false })} ${membersCount} Member${membersCount === 1 ? '' : 's'}</span>
           </div>
 
           <div class="pw-group-card-body">
@@ -1393,8 +1378,8 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                 const chipSelectedClass = isChipSelected ? 'is-selected' : '';
                 return `
                 <span class="stu-tag pw-group-member-chip ${chipSelectedClass}" data-group-id="${g.id}" data-student-id="${m.studentId}" style="background:var(--pw-slate-50); padding: 0.2rem 0.45rem; display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer;">
-                  👤 ${window.escapeHTML(m.studentName)}
-                  <button class="pw-group-member-remove-btn" data-group-id="${g.id}" data-student-id="${m.studentId}" data-student-name="${window.escapeHTML(m.studentName)}" title="Remove member">✕</button>
+                  ${uiIcon('students', { size: 12, frame: false })} ${window.escapeHTML(m.studentName)}
+                  <button class="pw-group-member-remove-btn" data-group-id="${g.id}" data-student-id="${m.studentId}" data-student-name="${window.escapeHTML(m.studentName)}" title="Remove member" style="display:inline-flex; align-items:center;">${uiIcon('close', { size: 11, frame: false })}</button>
                 </span>
                 `;
             }).join('')}
@@ -1403,19 +1388,19 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
           <div class="pw-group-card-actions">
             <div class="pw-group-card-btns-left">
-              <button class="btn-group-action pw-edit-group-btn" data-edit-group-id="${g.id}">
-                ✏️ Rename
+              <button class="btn-group-action pw-edit-group-btn" data-edit-group-id="${g.id}" style="display:inline-flex; align-items:center; gap:0.25rem;">
+                ${uiIcon('edit', { size: 12, frame: false })} Rename
               </button>
-              <button class="btn-group-action btn-danger-action pw-delete-group-btn" data-delete-group-id="${g.id}">
-                🗑️ Delete
+              <button class="btn-group-action btn-danger-action pw-delete-group-btn" data-delete-group-id="${g.id}" style="display:inline-flex; align-items:center; gap:0.25rem;">
+                ${uiIcon('trash', { size: 12, frame: false })} Delete
               </button>
             </div>
             <div class="pw-group-card-btns-right">
-              <button class="btn-group-action" data-add-group-id="${g.id}" disabled>
-                ➕ Add Selected
+              <button class="btn-group-action" data-add-group-id="${g.id}" disabled style="display:inline-flex; align-items:center; gap:0.25rem;">
+                ${uiIcon('plus', { size: 12, frame: false })} Add Selected
               </button>
-              <button class="btn-group-action" data-remove-group-id="${g.id}" disabled>
-                ➖ Remove Selected
+              <button class="btn-group-action" data-remove-group-id="${g.id}" disabled style="display:inline-flex; align-items:center; gap:0.25rem;">
+                ${uiIcon('close', { size: 12, frame: false })} Remove Selected
               </button>
             </div>
           </div>
@@ -2181,7 +2166,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
 
                     if (statusEl) statusEl.textContent = 'Save cancelled. Limit reached.';
                     btn.disabled = false;
-                    btn.textContent = '💾 Save Participants';
+                    btn.innerHTML = `${uiIcon('check', { size: 15, frame: false })} Save Participants`;
                     return;
                 }
 
@@ -2189,7 +2174,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                     window.showToast('All selected students are already assigned.', 'success');
                     if (statusEl) statusEl.textContent = 'No new participants to save.';
                     btn.disabled = false;
-                    btn.textContent = '💾 Save Participants';
+                    btn.innerHTML = `${uiIcon('check', { size: 15, frame: false })} Save Participants`;
                     return;
                 }
 
@@ -2232,7 +2217,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                 if (statusEl) statusEl.textContent = 'Save failed.';
             } finally {
                 btn.disabled = false;
-                btn.textContent = '💾 Save Participants';
+                btn.innerHTML = `${uiIcon('check', { size: 15, frame: false })} Save Participants`;
                 refreshSelectedPreviews();
             }
         });
@@ -2399,9 +2384,7 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                     <td>${window.escapeHTML(p.className)}</td>
                     <td class="pw-part-actions-cell">
                         <button class="btn-action-icon pw-part-delete-btn text-danger" data-id="${p.studentId}" title="Delete" style="display: inline-flex; align-items: center; gap: 0.25rem; background: #fef2f2; border: 1.5px solid #fee2e2; padding: 0.25rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; color: #dc2626; cursor: pointer; transition: all 0.2s ease;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.8rem; height:0.8rem; color:#dc2626;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.78 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.100 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                            </svg>
+                            ${uiIcon('trash', { size: 13, frame: false })}
                             <span>Delete</span>
                         </button>
                     </td>
@@ -2539,10 +2522,10 @@ export async function initParticipantsWorkflowView(container, topActions, { prog
                 if (badgeEl) {
                     if (hasOtherRegs) {
                         badgeEl.className = 'pw-badge-compact pw-badge-elsewhere';
-                        badgeEl.textContent = '🟡 Registered Elsewhere';
+                        badgeEl.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:3px;background:var(--geo-warn, #d97706);margin-right:0.3rem;" aria-hidden="true"></span>Registered Elsewhere`;
                     } else {
                         badgeEl.className = 'pw-badge-compact pw-badge-eligible';
-                        badgeEl.textContent = '🟢 Eligible';
+                        badgeEl.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:3px;background:var(--geo-accent, #10b981);margin-right:0.3rem;" aria-hidden="true"></span>Eligible`;
                     }
                 }
                 studentCard.classList.remove('is-assigned');

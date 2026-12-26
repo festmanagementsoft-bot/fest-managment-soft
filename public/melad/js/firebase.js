@@ -4,6 +4,18 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { getStorage } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-functions.js";
 import { chunkOperations, slugifyFestName, escapeHTML, safeJsonParse, formatErrorMessage } from "./core-utils.js";
+import { uiIcon } from "./icon-registry.js";
+import {
+    OperationType,
+    createLogger,
+    handleFirestoreError as rawHandleFirestoreError,
+    withRetry,
+    sanitizeStudentPayload,
+    sanitizeFinancePayload,
+    sanitizeAnnouncementPayload,
+    validateTenantId,
+    runConnectionCheck
+} from "./runtime-guard.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCfPrAoOFewugA5DcZz3i7UpXWhqT84-7Y",
@@ -55,15 +67,17 @@ try {
 }
 export const db = dbInstance;
 
+export { OperationType, createLogger, withRetry, sanitizeStudentPayload, sanitizeFinancePayload, sanitizeAnnouncementPayload, validateTenantId };
+
+const log = createLogger('firebase');
+
+export function handleFirestoreError(error, operationType = OperationType.GET, path = null) {
+    return rawHandleFirestoreError(error, operationType, path, auth?.currentUser || null);
+}
+
 async function testConnection() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-    try {
-        await getDocFromServer(doc(db, "test", "connection"));
-    } catch (error) {
-        if (error && typeof error.message === "string" && error.message.toLowerCase().includes("the client is offline")) {
-            console.error("Please check your Firebase configuration.");
-        }
-    }
+    await runConnectionCheck(db, getDocFromServer, doc);
 }
 if (typeof window !== "undefined") {
     setTimeout(() => { void testConnection(); }, 1000);
@@ -118,7 +132,7 @@ export async function migrateToNewSchema(instituteId, onProgress = () => { }) {
         const statusRef = doc(db, "institutes", instituteId, "migrationStatus", "v2");
         const statusSnap = await getDoc(statusRef);
         if (statusSnap.exists() && statusSnap.data().completed) {
-            console.log("Migration already completed for this institute");
+            log.debug("Migration already completed for this institute");
             return { success: true, message: "Already migrated" };
         }
 
@@ -202,7 +216,7 @@ export async function migrateToNewSchema(instituteId, onProgress = () => { }) {
             version: "2.0"
         });
 
-        onProgress(`✅ Migration complete! ${categoriesCount} categories, ${studentsCount} students migrated.`);
+        onProgress(`Migration complete! ${categoriesCount} categories, ${studentsCount} students migrated.`);
         return {
             success: true,
             message: `Migration complete! ${categoriesCount} categories, ${studentsCount} students migrated.`,
@@ -211,7 +225,7 @@ export async function migrateToNewSchema(instituteId, onProgress = () => { }) {
 
     } catch (error) {
         console.error("Migration error:", error);
-        onProgress(`❌ Migration failed: ${error.message}`);
+        onProgress(`Migration failed: ${error.message}`);
         throw error;
     }
 }
@@ -677,7 +691,7 @@ async function _performUpdateDashboardMetadata(instituteId) {
             }
         } catch (_) { }
 
-        console.log("Dashboard metadata successfully updated!");
+        log.debug("Dashboard metadata successfully updated!");
     } catch (e) {
         console.error("Error updating dashboard metadata:", e);
     }
@@ -724,7 +738,7 @@ export async function migrateParticipantCounts(instituteId) {
         }
 
         await batch.commit();
-        console.log("Migration complete: All participantCount fields successfully updated!");
+        log.debug("Migration complete: All participantCount fields successfully updated!");
     } catch (e) {
         console.error("Migration failed:", e);
     }
@@ -740,7 +754,7 @@ window.runTeamIdMigration = async function () {
             console.error("Migration failed: window.currentInstituteId is not set. Are you logged in?");
             return;
         }
-        console.log("Starting teamId normalization migration...");
+        log.debug("Starting teamId normalization migration...");
         const programsSnap = await getDocs(collection(db, "institutes", window.currentInstituteId, "programs"));
         let migratedCount = 0;
         const batch = writeBatch(db);
@@ -763,9 +777,9 @@ window.runTeamIdMigration = async function () {
 
         if (migratedCount > 0) {
             await batch.commit();
-            console.log(`Migration complete! Successfully updated ${migratedCount} participant documents.`);
+            log.debug(`Migration complete! Successfully updated ${migratedCount} participant documents.`);
         } else {
-            console.log("Migration complete: No corrupted 'teamless' documents were found.");
+            log.debug("Migration complete: No corrupted 'teamless' documents were found.");
         }
     } catch (e) {
         console.error("Migration failed due to an error:", e);
@@ -775,7 +789,7 @@ window.runTeamIdMigration = async function () {
 export async function cleanupOrphanedTeamData(instituteId) {
     if (!instituteId) return;
     try {
-        console.log("Starting deep orphan data cleanup for institute:", instituteId);
+        log.debug("Starting deep orphan data cleanup for institute:", instituteId);
 
         const teamsSnap = await getDocs(collection(db, "institutes", instituteId, "teams"));
         const activeTeamIds = new Set(teamsSnap.docs.map(d => d.id));
@@ -864,7 +878,7 @@ export async function cleanupOrphanedTeamData(instituteId) {
 
         if (operationsCount > 0) {
             await batch.commit();
-            console.log(`Deep orphan cleanup completed: ${operationsCount} orphan items purged.`);
+            log.debug(`Deep orphan cleanup completed: ${operationsCount} orphan items purged.`);
         }
 
         await migrateParticipantCounts(instituteId);
@@ -911,7 +925,7 @@ export async function migrateTeamMemberCounts(instituteId) {
         });
 
         await batch.commit();
-        console.log("Migration complete: All team memberCount fields successfully updated!");
+        log.debug("Migration complete: All team memberCount fields successfully updated!");
     } catch (e) {
         console.error("Team member counts migration failed:", e);
     }
@@ -1363,7 +1377,7 @@ function mountCustomDialog({
         dialog.innerHTML = `
             <div class="custom-modal-header">
                 <div class="custom-modal-icon" style="background: ${iconBg}; color: ${iconColor};" aria-hidden="true">
-                    ${escapeHTML(icon)}
+                    ${String(icon || '').trim().startsWith('<svg') ? icon : escapeHTML(icon)}
                 </div>
                 <div style="flex: 1; min-width: 0;">
                     <h3 id="${titleId}" class="custom-modal-title">${escapeHTML(title)}</h3>
@@ -1433,7 +1447,7 @@ window.customConfirm = function (message, title = "Confirm Action", options = {}
     const danger = Boolean(options.danger);
     const okText = options.okText || "Yes, Proceed";
     const cancelText = options.cancelText || "Cancel";
-    const icon = options.icon || (danger ? "⚠️" : "❓");
+    const icon = options.icon || uiIcon(danger ? "warning" : "command", { size: 20, frame: false });
     const iconBg = options.iconBg || (danger ? "rgba(220, 38, 38, 0.14)" : "var(--accent-light, rgba(22, 163, 74, 0.12))");
     const iconColor = options.iconColor || (danger ? "var(--danger, #dc2626)" : "var(--primary, #16a34a)");
     const okBtnClass = danger ? "custom-dialog-btn-danger" : "custom-dialog-btn-primary";
@@ -1461,7 +1475,7 @@ window.customConfirm = function (message, title = "Confirm Action", options = {}
 };
 
 window.customAlert = function (message, title = "Alert", options = {}) {
-    const icon = options.icon || "ℹ️";
+    const icon = options.icon || uiIcon("sparkles", { size: 20, frame: false });
     const iconBg = options.iconBg || "var(--accent-light, rgba(22, 163, 74, 0.12))";
     const iconColor = options.iconColor || "var(--primary, #16a34a)";
     const buttonText = options.buttonText || "OK";
@@ -1488,7 +1502,7 @@ window.customAlert = function (message, title = "Alert", options = {}) {
 window.customPrompt = function (message, defaultValue = "", title = "Input Required", options = {}) {
     const okText = options.okText || "Submit";
     const cancelText = options.cancelText || "Cancel";
-    const icon = options.icon || "✏️";
+    const icon = options.icon || uiIcon("edit", { size: 20, frame: false });
     const iconBg = options.iconBg || "var(--accent-light, rgba(22, 163, 74, 0.12))";
     const iconColor = options.iconColor || "var(--primary, #16a34a)";
     const placeholder = options.placeholder || "Type here...";
@@ -1572,7 +1586,7 @@ window.handleError = function (error, context = "operation") {
     }
 
     window.customAlert(friendlyMessage, "Error Occurred", {
-        icon: "⚠️",
+        icon: uiIcon("warning", { size: 20, frame: false }),
         iconBg: "rgba(239, 68, 68, 0.08)",
         iconColor: "#ef4444",
         buttonText: "OK"

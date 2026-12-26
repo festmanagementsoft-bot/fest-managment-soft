@@ -2,6 +2,7 @@ import { db, updateDashboardMetadata, getCachedCategories, getCachedPrograms, ge
 import {
     collection, getDocs, doc, getDoc, setDoc, onSnapshot, serverTimestamp, writeBatch, runTransaction
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { uiIcon } from './icon-registry.js';
 
 // ─────────────────────────────────────────────
 // Point Systems & Grading Mapping
@@ -399,11 +400,11 @@ export async function initMarkEntryView(container, topActions) {
     container.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
             <div>
-                <h2 class="teams-view-heading" style="font-size:1.25rem; font-weight:700; margin:0; color:#0f172a;">Program Mark Entry</h2>
+                <h2 class="teams-view-heading" style="font-size:1.25rem; font-weight:700; margin:0; color:var(--geo-ink);">Program Mark Entry</h2>
             </div>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                <button class="btn btn-secondary" id="btnCopySharedLink" style="font-weight:700;">🔗 Copy Shared Link</button>
-                <button class="btn btn-primary" id="btnGoJudges" style="font-weight:700;">🧑‍⚖️ Judges Management</button>
+                <button class="btn btn-secondary" id="btnCopySharedLink" style="font-weight:700; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('copy', { size: 14, frame: false })}<span>Copy Shared Link</span></button>
+                <button class="btn btn-primary" id="btnGoJudges" style="font-weight:700; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('judges', { size: 14, frame: false })}<span>Judges Management</span></button>
             </div>
         </div>
         <div class="me-table-container" id="markEntryGrid">
@@ -673,9 +674,9 @@ function renderMarkEntryGrid() {
     if (filtered.length === 0) {
         grid.innerHTML = `
             <div class="empty-state" style="padding: 2.5rem 1rem; text-align: center;">
-                <div class="empty-state-icon" style="font-size: 2rem;">🖋️</div>
-                <h3 style="margin-top: 0.5rem; font-size: 1.1rem; color: #1e293b;">No Matching Programs</h3>
-                <p style="color: #64748b; font-size: 0.85rem;">Try adjusting your search query or filters.</p>
+                <div class="empty-state-icon" style="display:inline-flex; justify-content:center;">${uiIcon('marks', { size: 32 })}</div>
+                <h3 style="margin-top: 0.5rem; font-size: 1.1rem; color: var(--geo-ink);">No Matching Programs</h3>
+                <p style="color: var(--geo-ink-muted); font-size: 0.85rem;">Try adjusting your search query or filters.</p>
             </div>`;
         return;
     }
@@ -703,8 +704,8 @@ function renderMarkEntryGrid() {
                     ${badge}
                 </td>
                 <td style="text-align: center;">
-                    <button class="me-action-btn btn-me-open" data-id="${p.id}">
-                        🖋️ <span class="me-desktop-col">Mark Entry</span>
+                    <button class="me-action-btn btn-me-open" data-id="${p.id}" style="display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('marks', { size: 14, frame: false })} <span class="me-desktop-col">Mark Entry</span>
                     </button>
                 </td>
             </tr>
@@ -839,7 +840,7 @@ export async function openMarkEntryModal(prog) {
     const modalBody = document.getElementById('dynamicModalBody');
 
     modal.classList.add('result-fullscreen-modal');
-    modalTitle.textContent = '🖋️ Mark Entry Selection';
+    modalTitle.textContent = 'Mark Entry Selection';
     modalBody.innerHTML = `<div style="text-align:center;padding:2rem;"><div class="spinner"></div><p style="margin-top:0.75rem;color:#64748b;">Loading active judges list...</p></div>`;
     modal.classList.remove('hidden');
 
@@ -859,7 +860,7 @@ export async function openMarkEntryModal(prog) {
                 if (!judgeSnap.exists() || judgeSnap.data().status === 'disabled') {
                     modalBody.innerHTML = `
                         <div style="text-align:center; padding:3rem; color:#ef4444;">
-                            <strong>🔒 Access Denied</strong><br><br>
+                            <strong style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('lock', { size: 16, frame: false })} Access Denied</strong><br><br>
                             <p style="color:#64748b; font-size:0.875rem;">Your judge account is invalid or has been deactivated.</p>
                             <button class="btn btn-secondary btn-sm mt-4" id="jCloseNoticeBtn">Close</button>
                         </div>`;
@@ -906,7 +907,7 @@ export async function openMarkEntryModal(prog) {
                 if (!isEligible) {
                     modalBody.innerHTML = `
                         <div style="text-align:center; padding:3rem; color:#ef4444;">
-                            <strong>🔒 Access Denied</strong><br><br>
+                            <strong style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('lock', { size: 16, frame: false })} Access Denied</strong><br><br>
                             <p style="color:#64748b; font-size:0.875rem;">You are not assigned to judge this competition (${window.escapeHTML(prog.programName)}).</p>
                             <button class="btn btn-secondary btn-sm mt-4" id="jCloseNoticeBtn">Close</button>
                         </div>`;
@@ -945,7 +946,7 @@ export async function openMarkEntryModal(prog) {
         if (participants.length === 0) {
             modalBody.innerHTML = `
                 <div style="text-align:center; padding:3rem; color:#ef4444;">
-                    <strong>⚠️ No participants registered.</strong><br><br>
+                    <div style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:800;">${uiIcon('warning', { size: 18 })} No participants registered.</div><br><br>
                     <p style="color:#64748b; font-size:0.875rem;">Please register participants under the Programs tab first.</p>
                     <button class="btn btn-secondary btn-sm mt-4" id="jCloseNoticeBtn">Close</button>
                 </div>`;
@@ -956,8 +957,8 @@ export async function openMarkEntryModal(prog) {
         if (activeJudges.length === 0) {
             modalBody.innerHTML = `
                 <div style="text-align:center; padding:3rem; color:#ef4444;">
-                    <strong>⚠️ No active judges registered.</strong><br><br>
-                    <p style="color:#64748b; font-size:0.875rem;">Please add active judges in the **Judges** module before scoring.</p>
+                    <div style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:800;">${uiIcon('warning', { size: 18 })} No active judges registered.</div><br><br>
+                    <p style="color:#64748b; font-size:0.875rem;">Please add active judges in the <strong>Judges</strong> module before scoring.</p>
                     <button class="btn btn-secondary btn-sm mt-4" id="jCloseNoticeBtn">Close</button>
                 </div>`;
             document.getElementById('jCloseNoticeBtn').onclick = () => modal.classList.add('hidden');
@@ -996,7 +997,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
         modalBody.innerHTML = `
             <div style="max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem 0;">
                 <div style="background:#e0e7ff; border:1px solid #c7d2fe; border-radius:12px; padding:1.25rem; text-align:center; color:#1e1b4b;">
-                    <span style="font-size:2.2rem; display:block; margin-bottom:0.25rem;">🧑‍⚖️</span>
+                    <span style="display:inline-flex; margin-bottom:0.4rem;">${uiIcon('judges', { size: 32 })}</span>
                     <h3 style="margin:0; font-size:1.2rem; font-weight:800;">Confirm Judge Identity</h3>
                     <p style="font-size:0.85rem; color:#4338ca; font-weight:700; margin-top:0.35rem; margin-bottom:0;">
                         ${prog.programNumber ? `[#${prog.programNumber}] ` : ''}${window.escapeHTML(prog.programName)} [${window.escapeHTML(prog.categoryName)}]
@@ -1006,18 +1007,18 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:1.25rem; text-align:center;">
                     <p style="font-size:0.95rem; color:#334155; margin:0;">
                         You are entering marks as:<br>
-                        <strong style="font-size:1.2rem; color:#1e1b4b; display:block; margin-top:0.5rem;">🧑‍⚖️ ${window.escapeHTML(sJudgeName)}</strong>
+                        <strong style="font-size:1.2rem; color:#1e1b4b; display:inline-flex; align-items:center; gap:0.45rem; margin-top:0.5rem;">${uiIcon('judges', { size: 18 })} ${window.escapeHTML(sJudgeName)}</strong>
                     </p>
                     ${!hasUrlJudgeId ? `
-                    <button type="button" class="btn btn-secondary btn-sm mt-3" id="jChangeIdentityBtn" style="font-size:0.75rem; padding:0.25rem 0.5rem; font-weight:700;">
-                        🔄 Change Judge Identity
+                    <button type="button" class="btn btn-secondary btn-sm mt-3" id="jChangeIdentityBtn" style="font-size:0.75rem; padding:0.25rem 0.5rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">
+                        ${uiIcon('refresh', { size: 13, frame: false })} Change Judge Identity
                     </button>` : ''}
                 </div>
 
                 <div class="modal-actions" style="margin-top:0.25rem;">
                     <button type="button" class="btn btn-secondary" id="jSelectCancelBtn">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700;">
-                        Proceed to Spreadsheet ➔
+                    <button type="button" class="btn btn-primary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        Proceed to Spreadsheet ${uiIcon('arrowRight', { size: 14, frame: false })}
                     </button>
                 </div>
             </div>
@@ -1046,7 +1047,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
             if (!judgesList.includes(sJudgeName)) {
                 judgesList.push(sJudgeName);
             }
-            document.getElementById('dynamicModalTitle').textContent = `🖋️ Mark Entry — ${sJudgeName}`;
+            document.getElementById('dynamicModalTitle').textContent = `Mark Entry — ${sJudgeName}`;
             renderSpreadsheetUI(modalBody, modal, prog, judgesList, participants, latestRes);
         };
         return;
@@ -1056,14 +1057,14 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
         const listHTML = activeJudges.map((j, i) => `
             <label style="display:flex; align-items:center; gap:0.6rem; padding:0.6rem 0.75rem; border-radius:8px; border:1px solid #e2e8f0; background:#f8fafc; cursor:pointer; font-weight:600; font-size:0.875rem; color:#1e293b; transition:all 0.2s;">
                 <input type="radio" name="jStandaloneRadio" class="j-select-radio" data-id="${window.escapeHTML(j.id)}" data-name="${window.escapeHTML(j.name)}" ${i === 0 ? 'checked' : ''} style="cursor:pointer;" />
-                <span>🧑‍⚖️ ${window.escapeHTML(j.name)}</span>
+                <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('judges', { size: 15, frame: false })} ${window.escapeHTML(j.name)}</span>
             </label>
         `).join('');
 
         modalBody.innerHTML = `
             <div style="max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem 0;">
                 <div style="background:#e0e7ff; border:1px solid #c7d2fe; border-radius:12px; padding:1.25rem; text-align:center; color:#1e1b4b;">
-                    <span style="font-size:2.2rem; display:block; margin-bottom:0.25rem;">🧑‍⚖️</span>
+                    <span style="display:inline-flex; margin-bottom:0.4rem;">${uiIcon('judges', { size: 32 })}</span>
                     <h3 style="margin:0; font-size:1.2rem; font-weight:800;">Select Your Judge Identity</h3>
                     <p style="font-size:0.85rem; color:#4338ca; font-weight:700; margin-top:0.35rem; margin-bottom:0;">
                         ${prog.programNumber ? `[#${prog.programNumber}] ` : ''}${window.escapeHTML(prog.programName)} [${window.escapeHTML(prog.categoryName)}]
@@ -1079,8 +1080,8 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
 
                 <div class="modal-actions" style="margin-top:0.25rem;">
                     <button type="button" class="btn btn-secondary" id="jSelectCancelBtn">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700;">
-                        Proceed to Spreadsheet ➔
+                    <button type="button" class="btn btn-primary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        Proceed to Spreadsheet ${uiIcon('arrowRight', { size: 14, frame: false })}
                     </button>
                 </div>
             </div>
@@ -1155,7 +1156,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
                 if (!judgesList.includes(selectedName)) {
                     judgesList.push(selectedName);
                 }
-                document.getElementById('dynamicModalTitle').textContent = `🖋️ Mark Entry — ${selectedName}`;
+                document.getElementById('dynamicModalTitle').textContent = `Mark Entry — ${selectedName}`;
                 renderSpreadsheetUI(modalBody, modal, prog, judgesList, participants, existingResult);
 
             } catch (err) {
@@ -1173,7 +1174,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
         return `
             <label style="display:flex; align-items:center; gap:0.6rem; padding:0.6rem 0.75rem; border-radius:8px; border:1px solid #e2e8f0; background:#f8fafc; cursor:pointer; font-weight:600; font-size:0.875rem; color:#1e293b; transition:all 0.2s;">
                 <input type="checkbox" class="j-select-checkbox" data-name="${window.escapeHTML(j.name)}" ${isChecked ? 'checked' : ''} style="cursor:pointer;" />
-                <span>🧑‍⚖️ ${window.escapeHTML(j.name)}</span>
+                <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('judges', { size: 15, frame: false })} ${window.escapeHTML(j.name)}</span>
             </label>
         `;
     }).join('');
@@ -1181,7 +1182,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
     modalBody.innerHTML = `
         <div style="max-width:540px; margin:0 auto; display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem 0;">
             <div style="background:#e0e7ff; border:1px solid #c7d2fe; border-radius:12px; padding:1.25rem; text-align:center; color:#1e1b4b;">
-                <span style="font-size:2.2rem; display:block; margin-bottom:0.25rem;">🧑‍⚖️</span>
+                <span style="display:inline-flex; margin-bottom:0.4rem;">${uiIcon('judges', { size: 32 })}</span>
                 <h3 style="margin:0; font-size:1.2rem; font-weight:800;">Assign Judges to Competition</h3>
                 <p style="font-size:0.8rem; color:#4338ca; font-weight:700; margin-top:0.3rem; margin-bottom:0;">
                     ${prog.programNumber ? `[#${prog.programNumber}] ` : ''}${window.escapeHTML(prog.programName)} [${window.escapeHTML(prog.categoryName)}]
@@ -1199,14 +1200,14 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
             <div>
                 <button type="button" class="btn btn-secondary" id="btnOpenLetterModal" 
                     style="width:100%; padding:0.65rem 1rem; border-radius:10px; font-weight:700; background:#f8fafc; border:1px dashed #6366f1; color:#4338ca; display:flex; align-items:center; justify-content:center; gap:0.5rem; transition:all 0.2s; cursor:pointer;">
-                    🏷️ Assign Participant Letters (Optional)
+                    ${uiIcon('tag', { size: 15, frame: false })} Assign Participant Letters (Optional)
                 </button>
             </div>
 
             <div class="modal-actions" style="margin-top:0.25rem; display:flex; gap:0.5rem; justify-content:flex-end;">
                 <button type="button" class="btn btn-secondary" id="jSelectCancelBtn">Cancel</button>
-                <button type="button" class="btn btn-secondary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700;">
-                    Proceed to Spreadsheet ➔
+                <button type="button" class="btn btn-secondary" id="jSelectProceedBtn" style="margin-left:auto; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                    Proceed to Spreadsheet ${uiIcon('arrowRight', { size: 14, frame: false })}
                 </button>
                 <button type="button" class="btn btn-primary" id="jSelectAssignBtn" style="font-weight:700;">
                     <span class="btn-text">Assign Judges</span>
@@ -1254,7 +1255,7 @@ function renderJudgeSelectionUI(modalBody, modal, prog, activeJudges, participan
 
         const latestRes = await getLatestResultDoc(prog.id);
         // Change modal title header to dynamic scoresheet and proceed
-        document.getElementById('dynamicModalTitle').textContent = `🖋️ Judges List`;
+        document.getElementById('dynamicModalTitle').textContent = 'Judges List';
         renderSpreadsheetUI(modalBody, modal, prog, checkedNames, participants, latestRes);
     };
 }
@@ -1277,7 +1278,7 @@ function getProgramLetterPool(totalParticipants) {
 
 function openParticipantLetterModal(modalBody, modal, prog, activeJudges, participants, _legacyResultDoc = null) {
     const existingResult = getLatestResultDocSync(prog.id) || _legacyResultDoc;
-    document.getElementById('dynamicModalTitle').textContent = '🏷️ Participant Letter Assignment';
+    document.getElementById('dynamicModalTitle').innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('tag', { size: 17 })} Participant Letter Assignment</span>`;
 
     const isPublished = (existingResult && (existingResult.status === 'published' || existingResult.markEntryStatus === 'published')) ||
         (prog && (prog.status === 'published' || prog.markEntryStatus === 'published' || prog.isPublished === true));
@@ -1323,9 +1324,9 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
                 </td>
                 <td style="padding:0.35rem 0.65rem; text-align:center; width:120px;">
                     <button type="button" class="btn btn-sm btn-pw-generate" data-student-id="${p.id}"
-                        style="${isBtnDisabled ? 'background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; cursor:default;' : 'background:#6366f1; color:#fff; border:none;'} padding:0.25rem 0.6rem; font-size:0.75rem; font-weight:700; border-radius:6px; transition:all 0.2s;"
+                        style="${isBtnDisabled ? 'background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; cursor:default;' : 'background:#6366f1; color:#fff; border:none;'} padding:0.25rem 0.6rem; font-size:0.75rem; font-weight:700; border-radius:6px; transition:all 0.2s; display:inline-flex; align-items:center; gap:0.25rem;"
                         ${isBtnDisabled ? 'disabled' : ''}>
-                        ${hasLetter ? '✓ Assigned' : (isPublished ? 'Read Only' : '🎲 Generate')}
+                        ${hasLetter ? `${uiIcon('check', { size: 12, frame: false })} Assigned` : (isPublished ? 'Read Only' : `${uiIcon('command', { size: 12, frame: false })} Generate`)}
                     </button>
                 </td>
             </tr>
@@ -1357,9 +1358,9 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
                 </div>
                 <div style="text-align:right; margin-top:0.2rem;">
                     <button type="button" class="btn btn-sm btn-pw-generate" data-student-id="${p.id}"
-                        style="${isBtnDisabled ? 'background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; cursor:default;' : 'background:#6366f1; color:#fff; border:none;'} padding:0.25rem 0.65rem; font-size:0.75rem; font-weight:700; border-radius:6px; transition:all 0.2s;"
+                        style="${isBtnDisabled ? 'background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; cursor:default;' : 'background:#6366f1; color:#fff; border:none;'} padding:0.25rem 0.65rem; font-size:0.75rem; font-weight:700; border-radius:6px; transition:all 0.2s; display:inline-flex; align-items:center; gap:0.25rem;"
                         ${isBtnDisabled ? 'disabled' : ''}>
-                        ${hasLetter ? '✓ Assigned' : (isPublished ? 'Read Only' : '🎲 Generate Letter')}
+                        ${hasLetter ? `${uiIcon('check', { size: 12, frame: false })} Assigned` : (isPublished ? 'Read Only' : `${uiIcon('command', { size: 12, frame: false })} Generate Letter`)}
                     </button>
                 </div>
             </div>
@@ -1368,7 +1369,7 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
 
     const publishedBannerHTML = isPublished ? `
         <div style="background:#fffbeef; border:1px solid #fde68a; border-radius:8px; padding:0.5rem 0.85rem; color:#92400e; font-size:0.78rem; font-weight:700; display:flex; align-items:center; gap:0.5rem;">
-            <span style="font-size:1rem;">ℹ️</span>
+            ${uiIcon('warning', { size: 15, frame: false })}
             <span>This program has already been published. Participant letters can no longer be modified.</span>
         </div>
     ` : '';
@@ -1421,7 +1422,7 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
                         ${prog.programNumber ? `[#${prog.programNumber}] ` : ''}${window.escapeHTML(prog.programName)}
                     </h3>
                     <div style="font-size:0.78rem; color:#64748b; font-weight:600; margin-top:0.2rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-                        <span style="background:#e0e7ff; color:#4338ca; padding:0.1rem 0.45rem; border-radius:4px; font-weight:700;">📋 ${window.escapeHTML(prog.categoryName)}</span>
+                        <span style="background:#e0e7ff; color:#4338ca; padding:0.1rem 0.45rem; border-radius:4px; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('programs', { size: 12, frame: false })} ${window.escapeHTML(prog.categoryName)}</span>
                         <span>Type: <strong>${window.escapeHTML(prog.programType || prog.type || 'Individual')}</strong></span>
                         <span>Total: <strong>${participants.length}</strong> participants</span>
                     </div>
@@ -1429,14 +1430,14 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
                 <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.35rem;">
                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
                         <button type="button" class="btn btn-sm" id="btnAutoGenerateAll" 
-                            style="background:${isPublished ? '#e2e8f0' : '#6366f1'}; color:${isPublished ? '#94a3b8' : '#fff'}; font-weight:700; padding:0.3rem 0.7rem; border-radius:6px; border:none; font-size:0.76rem; cursor:${isPublished ? 'not-allowed' : 'pointer'}; transition:all 0.2s;"
+                            style="background:${isPublished ? '#e2e8f0' : '#6366f1'}; color:${isPublished ? '#94a3b8' : '#fff'}; font-weight:700; padding:0.3rem 0.7rem; border-radius:6px; border:none; font-size:0.76rem; cursor:${isPublished ? 'not-allowed' : 'pointer'}; transition:all 0.2s; display:inline-flex; align-items:center; gap:0.3rem;"
                             ${isPublished ? 'disabled' : ''}>
-                            🎲 Auto Generate All
+                            ${uiIcon('command', { size: 13, frame: false })} Auto Generate All
                         </button>
                         <button type="button" class="btn btn-sm" id="btnResetLetters" 
-                            style="background:${isPublished ? '#f8fafc' : '#f1f5f9'}; color:${isPublished ? '#94a3b8' : '#ef4444'}; font-weight:700; padding:0.3rem 0.7rem; border-radius:6px; border:1px solid ${isPublished ? '#e2e8f0' : '#fca5a5'}; font-size:0.76rem; cursor:${isPublished ? 'not-allowed' : 'pointer'}; transition:all 0.2s;"
+                            style="background:${isPublished ? '#f8fafc' : '#f1f5f9'}; color:${isPublished ? '#94a3b8' : '#ef4444'}; font-weight:700; padding:0.3rem 0.7rem; border-radius:6px; border:1px solid ${isPublished ? '#e2e8f0' : '#fca5a5'}; font-size:0.76rem; cursor:${isPublished ? 'not-allowed' : 'pointer'}; transition:all 0.2s; display:inline-flex; align-items:center; gap:0.3rem;"
                             ${isPublished ? 'disabled' : ''}>
-                            🔄 Reset Letters
+                            ${uiIcon('refresh', { size: 13, frame: false })} Reset Letters
                         </button>
                     </div>
                     <div style="font-size:0.72rem; color:#64748b; font-weight:600;">
@@ -1448,7 +1449,7 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
             <!-- Instant Search & Quick Team Filter Bar -->
             <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:0.45rem 0.75rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                 <div style="flex:1; min-width:180px;">
-                    <input type="text" id="pwLetterSearch" class="form-input" placeholder="🔍 Search Student Name, Chest #, Team..." 
+                    <input type="text" id="pwLetterSearch" class="form-input" placeholder="Search Student Name, Chest #, Team..." 
                         style="width:100%; height:32px; font-size:0.8rem; padding:0.2rem 0.6rem; border-radius:6px; border:1px solid #cbd5e1;" />
                 </div>
                 ${uniqueTeams.length > 0 ? `
@@ -1486,8 +1487,8 @@ function openParticipantLetterModal(modalBody, modal, prog, activeJudges, partic
 
             <!-- Actions footer -->
             <div class="modal-actions" style="margin-top:0.2rem; display:flex; gap:0.5rem; justify-content:space-between; align-items:center;">
-                <button type="button" class="btn btn-secondary" id="btnReturnToJudges" style="font-weight:700; font-size:0.82rem; padding:0.4rem 0.85rem;">
-                    ⬅️ Return to Judge Assignment
+                <button type="button" class="btn btn-secondary" id="btnReturnToJudges" style="font-weight:700; font-size:0.82rem; padding:0.4rem 0.85rem; display:inline-flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('chevronLeft', { size: 14, frame: false })} Return to Judge Assignment
                 </button>
             </div>
         </div>
@@ -1579,13 +1580,13 @@ function updateParticipantLetterUI(studentId, letter) {
 
     document.querySelectorAll(`.btn-pw-generate[data-student-id="${studentId}"]`).forEach(btn => {
         if (letter) {
-            btn.innerHTML = btn.classList.contains('btn-pw-generate-sp') ? '✓' : '✓ Assigned';
+            btn.innerHTML = btn.classList.contains('btn-pw-generate-sp') ? uiIcon('check', { size: 12, frame: false }) : `${uiIcon('check', { size: 12, frame: false })} Assigned`;
             btn.style.background = '#ecfdf5';
             btn.style.color = '#059669';
             btn.style.border = '1px solid #a7f3d0';
             btn.disabled = true;
         } else {
-            btn.innerHTML = btn.classList.contains('btn-pw-generate-sp') ? '🎲' : '🎲 Generate Letter';
+            btn.innerHTML = btn.classList.contains('btn-pw-generate-sp') ? uiIcon('command', { size: 12, frame: false }) : `${uiIcon('command', { size: 12, frame: false })} Generate Letter`;
             btn.style.background = '#6366f1';
             btn.style.color = '#fff';
             btn.style.border = 'none';
@@ -1613,7 +1614,7 @@ async function autoGenerateAllParticipantLetters(prog, participants, existingRes
     const btn = document.getElementById('btnAutoGenerateAll');
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '🎲 Generating Letters...';
+        btn.innerHTML = `${uiIcon('command', { size: 13, frame: false })} Generating Letters...`;
     }
 
     // Preserve scroll positions
@@ -1645,7 +1646,7 @@ async function autoGenerateAllParticipantLetters(prog, participants, existingRes
     });
     generateBtns.forEach(b => {
         b.disabled = true;
-        b.innerHTML = '🎲 ...';
+        b.innerHTML = '...';
     });
 
     function runBulkAnimationStep() {
@@ -1675,11 +1676,11 @@ async function autoGenerateAllParticipantLetters(prog, participants, existingRes
             autoSaveBulkParticipantLetters(prog, assignmentMap, existingResult).then(() => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '✓ Successfully Generated';
+                    btn.innerHTML = `${uiIcon('check', { size: 13, frame: false })} Successfully Generated`;
                     btn.style.background = '#ecfdf5';
                     btn.style.color = '#059669';
                     setTimeout(() => {
-                        btn.innerHTML = '🎲 Auto Generate All';
+                        btn.innerHTML = `${uiIcon('command', { size: 13, frame: false })} Auto Generate All`;
                         btn.style.background = '#6366f1';
                         btn.style.color = '#fff';
                     }, 2500);
@@ -1705,7 +1706,7 @@ async function resetAllParticipantLetters(prog, participants, existingResult, mo
     const btn = document.getElementById('btnResetLetters');
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '🔄 Resetting...';
+        btn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('refresh', { size: 14, frame: false })} Resetting...</span>`;
     }
 
     try {
@@ -1722,7 +1723,7 @@ async function resetAllParticipantLetters(prog, participants, existingResult, mo
     } finally {
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '🔄 Reset Letters';
+            btn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('refresh', { size: 14, frame: false })} Reset Letters</span>`;
         }
     }
 }
@@ -1870,7 +1871,9 @@ function triggerLuckyDrawLetterAssignment(prog, studentId, rowElement, existingR
         window.showToast("No available unique letters left to assign for this program.", "warning");
         if (generateBtn) {
             generateBtn.disabled = false;
-            generateBtn.innerHTML = generateBtn.classList.contains('btn-pw-generate-sp') ? '🎲' : '🎲 Generate Letter';
+            generateBtn.innerHTML = generateBtn.classList.contains('btn-pw-generate-sp')
+                ? uiIcon('sparkles', { size: 14, frame: false })
+                : `<span style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('sparkles', { size: 14, frame: false })} Generate Letter</span>`;
         }
         return;
     }
@@ -1883,7 +1886,7 @@ function triggerLuckyDrawLetterAssignment(prog, studentId, rowElement, existingR
     if (generateBtn) {
         generateBtn.disabled = true;
         generateBtn.style.opacity = '0.8';
-        generateBtn.innerHTML = '🎲 ...';
+        generateBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('sparkles', { size: 13, frame: false })} ...</span>`;
     }
 
     // Prepare Animation sequence (1.5 - 2 seconds lucky draw effect using program letter pool)
@@ -1892,9 +1895,9 @@ function triggerLuckyDrawLetterAssignment(prog, studentId, rowElement, existingR
 
     badgeEls.forEach(b => {
         b.style.transition = 'transform 0.1s ease, border-color 0.1s ease, color 0.1s ease';
-        b.style.borderColor = '#6366f1';
-        b.style.color = '#4338ca';
-        b.style.boxShadow = '0 0 0 3px rgba(99, 102, 241, 0.2)';
+        b.style.borderColor = 'var(--geo-accent, #059669)';
+        b.style.color = 'var(--geo-accent-ink, #065F46)';
+        b.style.boxShadow = '0 0 0 3px rgba(var(--geo-accent-rgb, 5, 150, 105), 0.22)';
     });
 
     function runAnimationStep() {
@@ -2019,7 +2022,7 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
     if (dynamicTitle) {
         dynamicTitle.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; width:100%; padding-right:1rem; gap:0.5rem; flex-wrap:wrap;">
-                <span>✎ Spreadsheet Mark Entry</span>
+                <span style="display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('marks', { size: 17 })} Spreadsheet Mark Entry</span>
                 <span style="font-size:0.8rem; font-weight:700; color:var(--text-dark, #334155); background:var(--bg-light, #e2e8f0); padding:0.22rem 0.65rem; border-radius:6px; letter-spacing:0.4px;">
                     ${window.escapeHTML(displayJudgeName)} · ${isStandalone ? 'Judge Panel' : 'Marking Panel'}
                 </span>
@@ -2102,9 +2105,9 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
                             placeholder="—" value="${window.escapeHTML(codeLetter)}" 
                             style="width:40px; height:32px; text-align:center; font-size:0.8rem; font-weight:800; padding:0.2rem; text-transform:uppercase;" />
                         <button type="button" class="btn btn-sm btn-pw-generate-sp" data-student-id="${p.id}" title="Generate Unique Letter" tabindex="-1" 
-                            style="padding:0.15rem 0.4rem; height:32px; font-size:0.7rem; background:${codeLetter ? 'rgba(22, 163, 74, 0.14)' : 'var(--primary, #16a34a)'}; color:${codeLetter ? 'var(--primary, #16a34a)' : '#fff'}; border:${codeLetter ? '1px solid rgba(22, 163, 74, 0.35)' : 'none'}; border-radius:4px; cursor:pointer; font-weight:700; transition:all 0.2s;"
+                            style="padding:0.15rem 0.4rem; height:32px; font-size:0.7rem; background:${codeLetter ? 'rgba(22, 163, 74, 0.14)' : 'var(--primary, #16a34a)'}; color:${codeLetter ? 'var(--primary, #16a34a)' : '#fff'}; border:${codeLetter ? '1px solid rgba(22, 163, 74, 0.35)' : 'none'}; border-radius:4px; cursor:pointer; font-weight:700; transition:all 0.2s; display:inline-flex; align-items:center; justify-content:center;"
                             ${codeLetter ? 'disabled' : ''}>
-                            ${codeLetter ? '✓' : '🎲'}
+                            ${codeLetter ? uiIcon('check', { size: 12, frame: false }) : uiIcon('command', { size: 12, frame: false })}
                         </button>
                     </div>
                 </td>
@@ -2134,14 +2137,14 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
         const submissionStatus = existingResult && existingResult.judgeSubmissionStatus ? existingResult.judgeSubmissionStatus[sJudgeId] : '';
         if (submissionStatus === 'submitted' || submissionStatus === true) {
             statusBannerHTML = `
-                <div style="background:#d1fae5; border:1px solid #10b981; color:#065f46; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:700;">
-                    ✓ Your marks have been saved and submitted successfully.
+                <div style="background:#d1fae5; border:1px solid #10b981; color:#065f46; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:700; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('check', { size: 14, frame: false })} Your marks have been saved and submitted successfully.
                 </div>
             `;
         } else {
             statusBannerHTML = `
-                <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:700;">
-                    ⏳ Your marks are currently in draft. Please submit them when completed.
+                <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:700; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('pending', { size: 14, frame: false })} Your marks are currently in draft. Please submit them when completed.
                 </div>
             `;
         }
@@ -2161,8 +2164,8 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
 
         if (otherPending) {
             statusBannerHTML += `
-                <div style="background:#eff6ff; border:1px solid #3b82f6; color:#1e40af; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:600; margin-top:0.4rem;">
-                    ℹ️ Waiting for the other assigned judge to complete marking.
+                <div style="background:#eff6ff; border:1px solid #3b82f6; color:#1e40af; border-radius:6px; padding:0.4rem 0.75rem; font-size:0.75rem; font-weight:600; margin-top:0.4rem; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('pending', { size: 14, frame: false })} Waiting for the other assigned judge to complete marking.
                 </div>
             `;
         }
@@ -2242,8 +2245,8 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
                             <option value="none">None</option>
                         </select>
                     </div>
-                    <div style="font-size:0.7rem; color:var(--text-muted, #64748b); font-weight:700;">
-                        ⌨️ Tab / Enter / Arrows to move fast · Max Mark: 100
+                    <div style="font-size:0.7rem; color:var(--text-muted, #64748b); font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('keyboard', { size: 14, frame: false })} Tab / Enter / Arrows to move fast · Max Mark: 100
                     </div>
                 </div>
             </div>
@@ -2278,11 +2281,11 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
                 <button type="button" class="btn btn-secondary" id="meCancelBtn">Cancel</button>
                 <div style="display:flex; gap:0.6rem; margin-left:auto;">
                     <button type="button" class="btn btn-secondary" id="meDraftBtn" style="font-weight:600;">
-                        <span class="btn-text">📝 Save Draft</span>
+                        <span class="btn-text" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 14, frame: false })} Save Draft</span>
                         <span class="btn-spinner hidden"></span>
                     </button>
                     <button type="button" class="btn btn-primary" id="meSubmitBtn" style="font-weight:700;">
-                        <span class="btn-text">📤 Submit Marks</span>
+                        <span class="btn-text" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('exports', { size: 14, frame: false })} Submit Marks</span>
                         <span class="btn-spinner hidden"></span>
                     </button>
                 </div>
@@ -2312,13 +2315,13 @@ function renderSpreadsheetUI(modalBody, modal, prog, judges, participants, _lega
             const btn = tbody.querySelector(`.btn-pw-generate-sp[data-student-id="${studentId}"]`);
             if (btn) {
                 if (val) {
-                    btn.innerHTML = '✓';
+                    btn.innerHTML = uiIcon('check', { size: 12, frame: false });
                     btn.style.background = '#ecfdf5';
                     btn.style.color = '#059669';
                     btn.style.border = '1px solid #a7f3d0';
                     btn.disabled = true;
                 } else {
-                    btn.innerHTML = '🎲';
+                    btn.innerHTML = uiIcon('command', { size: 12, frame: false });
                     btn.style.background = '#6366f1';
                     btn.style.color = '#fff';
                     btn.style.border = 'none';
@@ -2649,7 +2652,7 @@ function recalculateSpreadsheet(judgesCount, changedRowTr = null) {
             }
 
             if (effectiveGrade) {
-                const indicator = isOverridden ? ' <span style="font-size:0.65rem; color:#6366f1; margin-left:2px;">✎</span>' : '';
+                const indicator = isOverridden ? ` <span style="font-size:0.65rem; color:#6366f1; margin-left:2px; display:inline-flex; vertical-align:middle;">${uiIcon('edit', { size: 10, frame: false })}</span>` : '';
                 gradeCell.innerHTML = `<span class="badge" style="background:#e0e7ff; color:#4338ca; font-size:0.75rem; font-weight:700; border:1px solid #c7d2fe;">${effectiveGrade}${indicator}</span>`;
             } else {
                 gradeCell.textContent = (gradeMode === 'none') ? '' : '—';
@@ -2658,11 +2661,11 @@ function recalculateSpreadsheet(judgesCount, changedRowTr = null) {
             if (!changedRowTr) {
                 if (r.hasScores && r.rank !== null) {
                     if (r.rank === 1) {
-                        rankCell.innerHTML = `<span style="background:#fef3c7; color:#d97706; padding:0.15rem 0.5rem; border-radius:6px; font-weight:800; font-size:0.82rem; border:1px solid #fde68a;">🥇 1st</span>`;
+                        rankCell.innerHTML = `<span class="rank-pill-sq rank-1">#1 1st</span>`;
                     } else if (r.rank === 2) {
-                        rankCell.innerHTML = `<span style="background:#f1f5f9; color:#475569; padding:0.15rem 0.5rem; border-radius:6px; font-weight:800; font-size:0.82rem; border:1px solid #cbd5e1;">🥈 2nd</span>`;
+                        rankCell.innerHTML = `<span class="rank-pill-sq rank-2">#2 2nd</span>`;
                     } else if (r.rank === 3) {
-                        rankCell.innerHTML = `<span style="background:#fff7ed; color:#ea580c; padding:0.15rem 0.5rem; border-radius:6px; font-weight:800; font-size:0.82rem; border:1px solid #ffedd5;">🥉 3rd</span>`;
+                        rankCell.innerHTML = `<span class="rank-pill-sq rank-3">#3 3rd</span>`;
                     } else {
                         rankCell.textContent = `${r.rank}th`;
                     }
@@ -3042,7 +3045,7 @@ async function persistMarks(prog, judges, isSubmit) {
         });
         // Mark results cache stale after submit so the next re-entry triggers a background refresh.
         _lastResultsFetchTime = 0;
-        window.showToast(isSubmit ? "📤 Marks submitted successfully!" : "📝 Draft saved successfully!", "success");
+        window.showToast(isSubmit ? "Marks submitted successfully!" : "Draft saved successfully!", "success");
         document.getElementById('dynamicModal').classList.add('hidden');
         document.getElementById('dynamicModal').classList.remove('result-fullscreen-modal');
 
@@ -3228,7 +3231,7 @@ async function saveJudgeAssignment(prog, selectedJudgeNames, activeJudges, exist
         // Mark results stale so next Mark Entry re-entry refreshes the judgeIds/judgeSubmissionStatus fields.
         _lastResultsFetchTime = 0;
 
-        window.showToast("🧑‍⚖️ Judge assignments updated successfully!", "success");
+        window.showToast("Judge assignments updated successfully!", "success");
         modal.classList.add('hidden');
         modal.classList.remove('result-fullscreen-modal');
 

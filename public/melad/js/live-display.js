@@ -1,4 +1,5 @@
-import { db } from './firebase.js';
+import { db, createLogger } from './firebase.js';
+const log = createLogger('live-display');
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
 // ─────────────────────────────────────────────
@@ -689,7 +690,7 @@ let wakeLockObj = null;
 function registerLiveServiceWorker() {
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('../sw-live.js', { scope: '../' })
-            .then(reg => console.log('[PWA SW] Registered sw-live.js with scope:', reg.scope))
+            .then(reg => log.debug('[PWA SW] Registered sw-live.js with scope:', reg.scope))
             .catch(err => console.warn('[PWA SW] Registration failed:', err));
     }
 }
@@ -715,7 +716,7 @@ function initPwaInstallHandler() {
                 deferredInstallPrompt.prompt();
                 deferredInstallPrompt.userChoice.then((choiceResult) => {
                     if (choiceResult.outcome === 'accepted') {
-                        console.log('[PWA] User accepted Live Display app install');
+                        log.debug('[PWA] User accepted Live Display app install');
                     }
                     deferredInstallPrompt = null;
                     btnInstall.style.display = 'none';
@@ -725,7 +726,7 @@ function initPwaInstallHandler() {
     }
 
     window.addEventListener('appinstalled', () => {
-        console.log('[PWA] Live Championship Display App installed');
+        log.debug('[PWA] Live Championship Display App installed');
         if (btnInstall) btnInstall.style.display = 'none';
     });
 }
@@ -734,7 +735,7 @@ async function requestWakeLock() {
     if ('wakeLock' in navigator) {
         try {
             wakeLockObj = await navigator.wakeLock.request('screen');
-            console.log('[PWA Wake Lock] Active - Screen sleep prevented');
+            log.debug('[PWA Wake Lock] Active - Screen sleep prevented');
         } catch (err) {
             console.warn('[PWA Wake Lock] Could not acquire:', err);
         }

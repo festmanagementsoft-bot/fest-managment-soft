@@ -1,4 +1,5 @@
 import { db, auth, addDoc, commitWriteBatches, logAuditEvent } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 import { collection, doc, getDocs, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
 const VALID_CATEGORIES = ['General', 'Schedule', 'Results', 'Urgent'];
@@ -14,7 +15,7 @@ export async function initAnnouncementsView(container, topActions) {
     const selectedIds = new Set();
 
     topActions.innerHTML = `
-        <button type="button" class="btn btn-primary btn-sm" id="btnNewAnnouncement">+ New Notice</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnNewAnnouncement" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('plus', { size: 14, frame: false })}<span>New Notice</span></button>
     `;
 
     container.innerHTML = `
@@ -80,10 +81,10 @@ export async function initAnnouncementsView(container, topActions) {
         if (announcements.length === 0) {
             listEl.innerHTML = `
                 <div class="empty-state" style="padding:2.5rem 1rem;">
-                    <div class="empty-state-icon">📢</div>
+                    <div class="empty-state-icon">${uiIcon('megaphone', { size: 34 })}</div>
                     <h3>No Announcements Yet</h3>
                     <p>Post schedule changes, urgent calls, or result alerts visible on your public page.</p>
-                    <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCreateNotice" style="margin-top:0.75rem;">+ Post First Notice</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCreateNotice" style="margin-top:0.75rem; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('plus', { size: 14, frame: false })}<span>Post First Notice</span></button>
                 </div>
             `;
             document.getElementById('btnEmptyCreateNotice')?.addEventListener('click', () => openNoticeModal());
@@ -92,7 +93,7 @@ export async function initAnnouncementsView(container, topActions) {
 
         listEl.innerHTML = `
             <div style="overflow-x:auto;">
-                <table class="data-table" style="width:100%;">
+                <table class="data-table premium-table" style="width:100%;">
                     <thead>
                         <tr>
                             <th style="width:36px;"><input type="checkbox" id="annCheckAll" aria-label="Select all notices"></th>
@@ -111,11 +112,11 @@ export async function initAnnouncementsView(container, topActions) {
                                     <td><input type="checkbox" class="ann-row-check" data-id="${window.escapeHTML(item.id)}" ${selectedIds.has(item.id) ? 'checked' : ''}></td>
                                     <td>
                                         <div style="font-weight:700; color:var(--text-dark); display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-                                            ${isPinned ? '<span style="color:var(--primary);" title="Pinned">📌</span>' : ''}
+                                            ${isPinned ? `<span style="color:var(--geo-accent); display:inline-flex;" title="Pinned">${uiIcon('pin', { size: 14, frame: false })}</span>` : ''}
                                             <span>${window.escapeHTML(item.title || 'Notice')}</span>
                                         </div>
                                         <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem; max-width:540px; white-space:pre-line;">${window.escapeHTML(item.body || '')}</div>
-                                        ${item.dateLabel ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">🗓️ ${window.escapeHTML(item.dateLabel)}</div>` : ''}
+                                        ${item.dateLabel ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem; display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('calendar', { size: 12, frame: false })}<span>${window.escapeHTML(item.dateLabel)}</span></div>` : ''}
                                     </td>
                                     <td><span class="badge badge-neutral">${window.escapeHTML(item.category || 'General')}</span></td>
                                     <td>

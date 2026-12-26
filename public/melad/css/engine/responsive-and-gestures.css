@@ -1,0 +1,391 @@
+/* ── Mobile One UI Bottom-Heavy Thumb Workspace (<= 1024px) ── */
+.workspace-tab-bar:empty {
+    display: none !important;
+}
+@media (max-width: 1024px) {
+    body.dashboard-body:not(.standalone-mode) .main-content {
+        margin-left: 0 !important;
+        padding-bottom: 92px !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar {
+        margin: 8px 10px 0;
+        border-radius: 18px;
+        padding: 0.55rem 0.65rem !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        flex-wrap: wrap !important;
+        column-gap: 0.5rem !important;
+        row-gap: 0.45rem !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar .page-title {
+        font-size: 0.98rem !important;
+        line-height: 1.2;
+        margin: 0;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        width: auto;
+        flex-shrink: 0;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-actions:empty {
+        display: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-actions .btn {
+        min-height: 36px;
+        padding: 0.4rem 0.72rem;
+        font-size: 0.8rem;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-right-wrap,
+    body.dashboard-body:not(.standalone-mode) .topbar-right-controls {
+        flex-wrap: nowrap !important;
+        justify-content: flex-end !important;
+        gap: 0.35rem !important;
+        margin-left: auto !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar-collapse-btn {
+        display: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar-overlay {
+        z-index: 1000 !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar {
+        z-index: 1010 !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .toast-container,
+    body.dashboard-body:not(.standalone-mode) .geo-toast-stack {
+        bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 12px !important;
+        right: 12px !important;
+        transform: none !important;
+        width: auto !important;
+        max-width: none !important;
+        z-index: 1300 !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .toast {
+        min-width: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-speed-bar,
+    body.dashboard-body:not(.standalone-mode) .workspace-tab-bar {
+        margin: 8px 10px 0;
+        padding: 0.4rem 0.65rem;
+    }
+    body.dashboard-body:not(.standalone-mode) .bottom-nav {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-around !important;
+        position: fixed !important;
+        left: 10px !important;
+        right: 10px !important;
+        bottom: 10px !important;
+        height: 64px !important;
+        border-radius: 22px !important;
+        border: 1px solid var(--lg-border) !important;
+        background: var(--lg-surface) !important;
+        -webkit-backdrop-filter: blur(calc(var(--ui-glass-blur) + 4px)) saturate(190%) !important;
+        backdrop-filter: blur(calc(var(--ui-glass-blur) + 4px)) saturate(190%) !important;
+        box-shadow: var(--geo-shadow-lg), inset 0 1px 0 var(--ui-specular-top) !important;
+        padding: 4px 6px !important;
+        z-index: 950;
+    }
+    body.dashboard-body:not(.standalone-mode) .bottom-nav-item {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex: 1 1 0;
+        min-height: 48px;
+        border-radius: 14px !important;
+        gap: 2px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-decoration: none;
+        color: var(--geo-ink-muted) !important;
+        transition: background-color var(--ui-spring-fast), color var(--ui-spring-fast);
+    }
+    body.dashboard-body:not(.standalone-mode) .bottom-nav-item .icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    body.dashboard-body:not(.standalone-mode) .bottom-nav-item.active {
+        color: var(--geo-accent-ink) !important;
+        background: var(--geo-accent-soft) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .more-drawer-overlay.visible {
+        display: block !important;
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.55);
+        z-index: 980;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-left {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 0.55rem !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .menu-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 38px !important;
+        height: 38px !important;
+        padding: 0 !important;
+        border-radius: 11px !important;
+        background: var(--geo-surface-alt) !important;
+        color: var(--geo-ink) !important;
+        border: 1px solid var(--geo-border-strong) !important;
+        box-shadow: var(--geo-shadow-sm) !important;
+        flex-shrink: 0 !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .menu-btn:hover,
+    body.dashboard-body:not(.standalone-mode) .menu-btn:active {
+        background: var(--geo-accent-soft) !important;
+        border-color: var(--geo-accent) !important;
+        color: var(--geo-accent-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar {
+        background: var(--geo-surface) !important;
+        border-right: 1px solid var(--geo-border-strong) !important;
+        border-radius: 0 22px 22px 0 !important;
+        color: var(--geo-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar-brand {
+        border-bottom: 1px solid var(--geo-border) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item {
+        color: var(--geo-ink-muted) !important;
+        border-radius: 12px !important;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item:hover {
+        background: var(--geo-surface-alt) !important;
+        color: var(--geo-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item.active {
+        background: var(--geo-accent-soft) !important;
+        border-color: rgba(var(--geo-accent-rgb), 0.30) !important;
+        color: var(--geo-accent-ink) !important;
+        box-shadow: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .close-sidebar-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 34px !important;
+        height: 34px !important;
+        padding: 0 !important;
+        border-radius: 10px !important;
+        background: var(--geo-surface-alt) !important;
+        border: 1px solid var(--geo-border) !important;
+        color: var(--geo-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .close-sidebar-btn:hover {
+        background: var(--geo-accent-soft) !important;
+        border-color: var(--geo-accent) !important;
+        color: var(--geo-accent-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle {
+        display: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .more-drawer.open {
+        display: flex !important;
+        flex-direction: column;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 75vh;
+        overflow-y: auto;
+        z-index: 990;
+        border-radius: 26px 26px 0 0 !important;
+        background: var(--geo-surface) !important;
+        border-top: 1px solid var(--geo-border);
+        box-shadow: var(--geo-shadow-lg);
+    }
+}
+
+@media (max-width: 640px) {
+    body.dashboard-body:not(.standalone-mode) .topbar-actions {
+        order: 3;
+        width: 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        padding-top: 0.4rem;
+        border-top: 1px solid var(--geo-border);
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
+@media (max-width: 768px) {
+    body.dashboard-body .modal-overlay {
+        padding: 12px !important;
+        align-items: flex-end !important;
+        justify-content: center !important;
+    }
+    body.dashboard-body .modal,
+    body.dashboard-body .modal-result-detail {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: calc(100dvh - 24px) !important;
+        border-radius: 22px !important;
+        overflow: hidden !important;
+    }
+    body.dashboard-body .modal-body {
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        flex: 1 1 auto;
+    }
+    body.dashboard-body:has(.modal-overlay:not(.hidden)) .toast-container,
+    body.dashboard-body:has(.modal-overlay:not(.hidden)) .geo-toast-stack {
+        top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+        bottom: auto !important;
+    }
+    body.dashboard-body #impersonationBanner {
+        margin: 8px 10px 0 !important;
+        padding: 0.55rem 0.85rem !important;
+        border-radius: 14px !important;
+        font-size: 0.8rem !important;
+    }
+}
+body.dashboard-body .modal-header .close-modal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--geo-border);
+    background: var(--geo-surface);
+    color: var(--geo-ink-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+body.dashboard-body .modal-header .close-modal:hover {
+    border-color: var(--geo-accent);
+    background: var(--geo-accent-soft);
+    color: var(--geo-accent-ink);
+}
+
+/* ── Desktop Vertical Top-Swipe Command Strip Controller (>= 1025px) ── */
+.geo-top-swipe-handle {
+    display: none;
+}
+@media (min-width: 1025px) {
+    body.dashboard-body:not(.standalone-mode) .topbar,
+    body.dashboard-body:not(.standalone-mode) .geo-speed-bar,
+    body.dashboard-body:not(.standalone-mode) .workspace-tab-bar {
+        transition:
+            max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 180ms ease,
+            margin 240ms cubic-bezier(0.22, 1, 0.36, 1),
+            padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
+            transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar {
+        cursor: default;
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-speed-bar,
+    body.dashboard-body:not(.standalone-mode) .workspace-tab-bar {
+        max-height: 64px;
+        opacity: 1;
+    }
+    body.dashboard-body.geo-top-dragging:not(.standalone-mode) .topbar,
+    body.dashboard-body.geo-top-dragging:not(.standalone-mode) .geo-speed-bar,
+    body.dashboard-body.geo-top-dragging:not(.standalone-mode) .workspace-tab-bar,
+    body.dashboard-body.geo-top-dragging:not(.standalone-mode) .geo-top-swipe-handle {
+        transform: translateY(var(--geo-top-drag-y, 0px));
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        width: min(220px, 40%);
+        height: 16px;
+        margin: 4px auto 0;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--geo-ink-soft);
+        font-family: var(--geo-font-body);
+        font-size: 0.7rem;
+        font-weight: 600;
+        cursor: ns-resize;
+        touch-action: none;
+        user-select: none;
+        transition: background-color var(--ui-spring-fast), border-color var(--ui-spring-fast), color var(--ui-spring-fast), height var(--ui-spring-fast);
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-bar {
+        display: block;
+        width: 44px;
+        height: 4px;
+        border-radius: 3px;
+        background: var(--geo-border-strong);
+        transition: width var(--ui-spring-fast), background-color var(--ui-spring-fast);
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle:hover,
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle:focus-visible {
+        background: var(--geo-surface-alt);
+        border-color: var(--geo-border);
+        color: var(--geo-accent-ink);
+        outline: none;
+    }
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle:hover .geo-top-swipe-bar,
+    body.dashboard-body:not(.standalone-mode) .geo-top-swipe-handle:focus-visible .geo-top-swipe-bar {
+        width: 58px;
+        background: var(--geo-accent);
+    }
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .topbar {
+        top: 8px;
+        margin-top: 8px !important;
+        padding: 0.42rem 1rem !important;
+        border-radius: 18px;
+    }
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .geo-speed-bar,
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .workspace-tab-bar {
+        max-height: 0 !important;
+        opacity: 0 !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        border-width: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+        transform: translateY(-10px);
+    }
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .geo-top-swipe-handle {
+        height: 24px;
+        width: auto;
+        min-width: 196px;
+        margin-top: 6px;
+        background: var(--geo-surface);
+        border-color: var(--geo-border);
+        box-shadow: var(--geo-shadow-sm);
+    }
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .geo-top-swipe-handle:hover {
+        border-color: var(--geo-accent);
+        background: var(--geo-accent-soft);
+    }
+    body.dashboard-body.geo-top-collapsed:not(.standalone-mode) .geo-top-swipe-label {
+        display: inline;
+        white-space: nowrap;
+    }
+    body.dashboard-body:not(.geo-top-collapsed) .geo-top-swipe-label {
+        display: none;
+    }
+}

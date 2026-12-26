@@ -95,9 +95,19 @@ export default function PublicHeader({ brandTitle = "Jashne Rabeeh" }) {
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             to="/"
-            className="min-w-0 flex-1 md:flex-initial truncate font-display text-base sm:text-lg font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap shrink-0"
+            className="min-w-0 flex-1 md:flex-initial inline-flex items-center gap-2.5 truncate font-display text-base sm:text-lg font-bold tracking-tight text-[var(--color-sky-950)] whitespace-nowrap shrink-0"
           >
-            {brandTitle}
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-[#06130F] ring-1 ring-emerald-500/30 shadow-sm">
+              <img
+                src="/assets/fms-logo.svg"
+                alt="FMS"
+                width="32"
+                height="32"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </span>
+            <span className="truncate">{brandTitle}</span>
           </Link>
 
           {/* Zone 2: Unified Liquid Glass Capsule Navigation with Gliding Morph Indicator */}
@@ -270,13 +280,25 @@ export function PublicFooter({ settings }) {
   return (
     <footer className="no-print mt-auto border-t border-[var(--color-line)] liquid-glass-footer pb-24 md:pb-8">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-7 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div>
-          <p className="font-display text-lg font-bold text-[var(--color-sky-950)]">
-            {instituteName}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
-            {footerMeta}
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#06130F] ring-1 ring-emerald-500/30 shadow-sm">
+            <img
+              src="/assets/fms-logo.svg"
+              alt="FMS"
+              width="36"
+              height="36"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          </span>
+          <div>
+            <p className="font-display text-lg font-bold text-[var(--color-sky-950)]">
+              {instituteName}
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
+              {footerMeta}
+            </p>
+          </div>
         </div>
 
         <p className="font-mono text-xs font-semibold text-[var(--color-sky-900)]">

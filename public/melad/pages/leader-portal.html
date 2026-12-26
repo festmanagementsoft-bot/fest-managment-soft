@@ -10,12 +10,13 @@
     <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="../favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../css/dashboard.css">
     <link rel="stylesheet" href="../css/participants-workflow.css">
-    <link rel="stylesheet" href="../css/liquid-glass-theme.css">
-    <script src="../js/theme-controller.js" defer></script>
+    <link rel="stylesheet" href="../css/ui-engine.css">
+    <script type="module" src="../js/theme-controller.js"></script>
+    <script type="module" src="../js/ui-engine.js"></script>
     <style>
         .portal-container {
             max-width: 1200px;
@@ -508,7 +509,7 @@
                             <div class="preview-title">Chest Number Preview (Auto-Generated)</div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem;">
                                 <div>Highest Existing: <strong id="lblHighestChest" style="color: #0f172a;">—</strong></div>
-                                <div>Next Available: <strong id="lblNextChest" style="color: #4f46e5;">—</strong></div>
+                                <div>Next Available: <strong id="lblNextChest" style="color: var(--geo-accent);">—</strong></div>
                                 <div style="grid-column: span 2; border-top: 1px solid #e2e8f0; margin-top: 0.25rem; padding-top: 0.25rem;">
                                     Expected Range for Batch: <strong id="lblExpectedRange" style="color: #0f172a;">—</strong>
                                 </div>

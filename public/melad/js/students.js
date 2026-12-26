@@ -1,4 +1,6 @@
-import { auth, db, updateDashboardMetadata, invalidateStudentsCache, setCachedStudents, getCachedCategories, getCachedTeams, getCachedPrograms, getCachedPointsConfig, commitWriteBatches, logAuditEvent, checkStudentParticipationEligibility } from './firebase.js';
+import { auth, db, updateDashboardMetadata, invalidateStudentsCache, setCachedStudents, getCachedCategories, getCachedTeams, getCachedPrograms, getCachedPointsConfig, commitWriteBatches, logAuditEvent, checkStudentParticipationEligibility, createLogger } from './firebase.js';
+const log = createLogger('students');
+import { uiIcon } from './icon-registry.js';
 import {
     collection,
     addDoc,
@@ -174,8 +176,8 @@ export async function initStudentsView(container, topActions) {
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                 </select>
-                <button class="btn btn-secondary" id="btnPasteImportStudents" style="display:flex; align-items:center; gap:0.25rem;" title="Paste rows from Excel/Sheets or CSV">📋 Paste CSV/TSV</button>
-                <button class="btn btn-secondary" id="btnImportExcel" style="display:flex; align-items:center; gap:0.25rem;">📊 Import Excel</button>
+                <button class="btn btn-secondary" id="btnPasteImportStudents" style="display:flex; align-items:center; gap:0.35rem;" title="Paste rows from Excel/Sheets or CSV">${uiIcon('clipboard', { size: 15 })} Paste CSV/TSV</button>
+                <button class="btn btn-secondary" id="btnImportExcel" style="display:flex; align-items:center; gap:0.35rem;">${uiIcon('download', { size: 15 })} Import Excel</button>
                 <button class="btn btn-primary" id="btnAddStudents">+ Student</button>
             </div>
         </div>
@@ -185,15 +187,15 @@ export async function initStudentsView(container, topActions) {
                 <span id="stuSelectedCountLabel">0 Selected</span>
             </div>
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary btn-sm" id="stuBatchAssignBtn" style="min-height:36px;">⚡ Batch Assign Programs</button>
-                <button type="button" class="btn btn-danger btn-sm" id="stuBatchDeleteBtn" style="min-height:36px;">🗑️ Delete Selected</button>
+                <button type="button" class="btn btn-primary btn-sm" id="stuBatchAssignBtn" style="min-height:36px; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('bolt', { size: 14 })} Batch Assign Programs</button>
+                <button type="button" class="btn btn-danger btn-sm" id="stuBatchDeleteBtn" style="min-height:36px; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('trash', { size: 14 })} Delete Selected</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="stuBatchClearBtn" style="min-height:36px;">Clear</button>
             </div>
         </div>
 
         <div class="students-table-container" id="studentsTableContainer">
             <div class="empty-state" style="grid-column: 1 / -1; margin-top:2rem;">
-                <div class="empty-state-icon">🎓</div>
+                <div class="empty-state-icon">${uiIcon('students', { size: 32, frame: true })}</div>
                 <h3>Loading Student Directory...</h3>
                 <p>Establishing secure connection to database.</p>
             </div>
@@ -473,7 +475,7 @@ function renderStudentsUI() {
     if (localStudents.length === 0) {
         tableContainer.innerHTML = `
             <div class="empty-state" style="grid-column:1/-1; margin-top:2rem;">
-                <div class="empty-state-icon">👤</div>
+                <div class="empty-state-icon">${uiIcon('user', { size: 32, frame: true })}</div>
                 <h3>No Students Found</h3>
                 <p>Click "+ Add Students" to enroll students in this class.</p>
                 <div id="legacyMigrationCheck" style="margin-top:1.25rem;"></div>
@@ -551,8 +553,8 @@ function renderStudentsUI() {
                     </div>
                     <div class="student-programs-cell" style="font-size:0.75rem; color:var(--primary); font-weight:700;">Enter = Save</div>
                     <div class="student-actions-cell" style="gap:0.3rem;">
-                        <button type="button" class="btn btn-primary btn-sm btn-inline-save-stu" data-id="${id}" title="Save inline changes" style="min-height:30px; padding:0.2rem 0.5rem; font-size:0.75rem;">✓</button>
-                        <button type="button" class="btn btn-secondary btn-sm btn-inline-cancel-stu" data-id="${id}" title="Cancel inline edit" style="min-height:30px; padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>
+                        <button type="button" class="btn btn-primary btn-sm btn-inline-save-stu" data-id="${id}" title="Save inline changes" aria-label="Save inline changes" style="min-height:30px; padding:0.2rem 0.5rem; display:inline-flex; align-items:center;">${uiIcon('check', { size: 14 })}</button>
+                        <button type="button" class="btn btn-secondary btn-sm btn-inline-cancel-stu" data-id="${id}" title="Cancel inline edit" aria-label="Cancel inline edit" style="min-height:30px; padding:0.2rem 0.5rem; display:inline-flex; align-items:center;">${uiIcon('close', { size: 14 })}</button>
                     </div>
                 `;
                 rowDiv.querySelector('.btn-inline-save-stu').onclick = () => saveInlineStudentEdit(id, rowDiv);
@@ -597,17 +599,15 @@ function renderStudentsUI() {
                         ${window.escapeHTML(teamName)}
                     </div>
                     <div class="student-programs-cell">
-                        <span class="student-programs-badge btn-view-progs-direct" data-id="${id}" style="cursor:pointer; background:var(--accent-light); color:var(--primary); border:1px solid var(--border-color); display:inline-flex; align-items:center; gap:0.25rem;" title="Click to view registered programs">
-                            👥 View Programs
+                        <span class="student-programs-badge btn-view-progs-direct" data-id="${id}" style="cursor:pointer; background:var(--accent-light); color:var(--primary); border:1px solid var(--border-color); display:inline-flex; align-items:center; gap:0.3rem;" title="Click to view registered programs">
+                            ${uiIcon('users', { size: 14 })} View Programs
                         </span>
                     </div>
-                    <div class="student-actions-cell">
-                        <button type="button" class="btn-action-icon btn-inline-edit-stu" data-id="${id}" title="Quick inline edit (Name / Gender / Team)" style="width:30px; height:30px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-dark); cursor:pointer;">✎</button>
+                    <div class="student-actions-cell" style="gap:0.35rem;">
+                        <button type="button" class="row-icon-btn btn-inline-edit-stu" data-id="${id}" title="Quick inline edit (Name / Gender / Team)" aria-label="Quick inline edit">${uiIcon('edit', { size: 15 })}</button>
                         <div class="actions-dropdown-container">
-                            <button class="btn-action-icon btn-action-more dots-btn student-dots-btn" data-id="${id}">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                                </svg>
+                            <button class="row-icon-btn btn-action-more dots-btn student-dots-btn" data-id="${id}" aria-label="Student actions">
+                                ${uiIcon('more', { size: 16 })}
                             </button>
                         </div>
                     </div>
@@ -640,7 +640,7 @@ async function openViewProgramsModal(stu) {
 
     const teamName = teamMap.get(stu.teamId) || '—';
 
-    modalTitle.textContent = '👁 View Student & Programs';
+    modalTitle.textContent = 'Student Profile & Programs';
 
     // Render initial loading spinner inside modal
     modalBody.innerHTML = `
@@ -793,8 +793,8 @@ async function openViewProgramsModal(stu) {
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:1rem; margin-bottom:1.25rem; display:flex; flex-direction:column; gap:0.5rem;">
                 <div style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.05em;">Student Profile</div>
                 <div style="font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:0.5rem;">
-                    👤 ${window.escapeHTML(stu.name)}
-                    <span style="background:#e0e7ff; color:#4338ca; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.7rem; font-weight:700;">#${window.escapeHTML(stu.chestNumber || '')}</span>
+                    ${uiIcon('user', { size: 20, frame: true })} ${window.escapeHTML(stu.name)}
+                    <span class="badge tabular-nums" style="background:#e0e7ff; color:#4338ca; padding:0.15rem 0.6rem; font-size:0.7rem; font-weight:700;">#${window.escapeHTML(stu.chestNumber || '')}</span>
                 </div>
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem 1rem; margin-top:0.25rem; font-size:0.85rem;">
                     <div><span style="color:#64748b; font-weight:600;">Gender:</span> ${window.escapeHTML(stu.gender || '—')}</div>
@@ -834,10 +834,10 @@ async function checkLegacyStudents() {
         const legacySnap = await getDocs(collection(db, legacyPath));
         if (!legacySnap.empty) {
             container.innerHTML = `
-                <div style="background:#f0f9ff; border:1px solid #bae6fd; padding:1.25rem; border-radius:12px; text-align:center;">
-                    <p style="font-size:0.875rem; color:#0369a1; font-weight:600; margin-bottom:0.5rem;">Legacy Data Detected</p>
-                    <p style="font-size:0.8rem; color:#075985; margin-bottom:1rem;">We found ${legacySnap.size} students in the old nested structure for this team/category.</p>
-                    <button class="btn btn-primary btn-sm" id="btnMigrateLegacy">🚀 Move to Global Collection</button>
+                <div style="background:var(--geo-accent-soft); border:1px solid var(--geo-border-strong); padding:1.25rem; border-radius:14px; text-align:center;">
+                    <p style="font-size:0.875rem; color:var(--geo-accent-ink); font-weight:700; margin-bottom:0.5rem;">Legacy Data Detected</p>
+                    <p style="font-size:0.8rem; color:var(--geo-ink-muted); margin-bottom:1rem;">We found ${legacySnap.size} students in the old nested structure for this team/category.</p>
+                    <button class="btn btn-primary btn-sm" id="btnMigrateLegacy" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('upload', { size: 14, frame: false })}<span>Move to Global Collection</span></button>
                 </div>
             `;
             document.getElementById('btnMigrateLegacy').onclick = () => migrateLegacyStudents(legacySnap.docs);
@@ -1081,7 +1081,7 @@ export async function initAddStudentView(container, topActions) {
                 <!-- Warning card for duplicates -->
                 <div id="duplicateWarningCard" class="warning-card" style="display: none;">
                     <h4 style="margin: 0; font-size: 0.9rem; font-weight: 700; display: flex; align-items: center; gap: 0.35rem;">
-                        ⚠️ Duplicate Entries Detected
+                        ${uiIcon('warning', { size: 16 })} Duplicate Entries Detected
                     </h4>
                     <p style="margin: 0; line-height: 1.4;">The following names are duplicates (in this batch or already exist in this category/team/class):</p>
                     <div id="duplicateListContainer" style="max-height: 120px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; background: rgba(255, 255, 255, 0.5); padding: 0.5rem; border-radius: 6px; border: 1px solid #fde68a;">
@@ -1093,7 +1093,7 @@ export async function initAddStudentView(container, topActions) {
                 <div style="display: flex; gap: 0.75rem; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 1.25rem;">
                     <button class="btn btn-secondary" id="btnCancelRegistration" style="min-height:40px; font-weight:700;">Cancel</button>
                     <button class="btn btn-primary" id="btnSaveBulkStudents" disabled style="min-height:40px; font-weight:700;">
-                        <span class="btn-text">💾 Save Students</span>
+                        <span class="btn-text" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('check', { size: 15 })} Save Students</span>
                         <span class="btn-spinner hidden" style="display:inline-block; width:16px; height:16px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin 0.6s linear infinite; margin-left:0.35rem;"></span>
                     </button>
                 </div>
@@ -1372,13 +1372,15 @@ export async function initAddStudentView(container, topActions) {
 
             batchDuplicates.forEach(d => {
                 const div = document.createElement('div');
-                div.innerHTML = `⚠️ Line ${d.lineNum}: <strong>${window.escapeHTML(d.name)}</strong> (Duplicate in current batch)`;
+                div.style.cssText = 'display:flex; align-items:center; gap:0.35rem;';
+                div.innerHTML = `${uiIcon('warning', { size: 13 })} Line ${d.lineNum}: <strong>${window.escapeHTML(d.name)}</strong> (Duplicate in current batch)`;
                 warningListContainer.appendChild(div);
             });
 
             dbDuplicates.forEach(d => {
                 const div = document.createElement('div');
-                div.innerHTML = `👤 Line ${d.lineNum}: <strong>${window.escapeHTML(d.name)}</strong> (Already exists in same category/team/class)`;
+                div.style.cssText = 'display:flex; align-items:center; gap:0.35rem;';
+                div.innerHTML = `${uiIcon('user', { size: 13 })} Line ${d.lineNum}: <strong>${window.escapeHTML(d.name)}</strong> (Already exists in same category/team/class)`;
                 warningListContainer.appendChild(div);
             });
         } else {
@@ -2003,7 +2005,7 @@ async function executeStudentDeletion(studentIds) {
         await updateDashboardMetadata(instId);
         invalidateStudentsCache(instId);
 
-        console.log(`Successfully deleted ${studentIds.length} students.`);
+        log.debug(`Successfully deleted ${studentIds.length} students.`);
     } catch (e) {
         console.error("Student deletion failure diagnostic log:", {
             authUid: authUid || auth.currentUser?.uid || 'N/A',
@@ -2053,7 +2055,7 @@ export async function deleteStudents(studentIds) {
 
 export async function deleteAllStudents() {
     const confirmed = await window.customConfirm(
-        "⚠️ WARNING: This will delete ALL students in this institute! They will be permanently deleted and removed from all program registrations. This action is highly destructive.",
+        "WARNING: This will delete ALL students in this institute! They will be permanently deleted and removed from all program registrations. This action is highly destructive.",
         "Delete All Students",
         { danger: true, okText: "Delete All" }
     );
@@ -2101,7 +2103,7 @@ async function openBulkImportModal() {
     const modalTitle = document.getElementById('dynamicModalTitle');
     const modalBody = document.getElementById('dynamicModalBody');
 
-    modalTitle.textContent = "📊 Import Students from Excel";
+    modalTitle.textContent = "Import Students from Excel";
     modalBody.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:1.25rem; padding:0.25rem;">
             <p style="font-size:0.85rem; color:#475569; margin:0; line-height:1.5;">
@@ -2112,7 +2114,7 @@ async function openBulkImportModal() {
             <div style="display:flex; flex-direction:column; gap:0.75rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:1rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <span style="font-size:0.8rem; font-weight:700; color:#475569;">1. Need a template?</span>
-                    <button class="btn btn-secondary btn-sm" id="btnDownloadTemplate" style="font-size:0.75rem;">📥 Download Sample Template</button>
+                    <button class="btn btn-secondary btn-sm" id="btnDownloadTemplate" style="font-size:0.75rem; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('download', { size: 14 })} Download Sample Template</button>
                 </div>
                 <div style="border-top:1px solid #e2e8f0; padding-top:0.75rem; margin-top:0.25rem; display:flex; flex-direction:column; gap:0.5rem;">
                     <label style="font-size:0.8rem; font-weight:700; color:#475569;">2. Select Excel File (.xlsx, .xls) *</label>
@@ -2123,7 +2125,7 @@ async function openBulkImportModal() {
 
             <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
                 <button class="btn btn-secondary" id="btnImportCancel">Cancel</button>
-                <button class="btn btn-primary" id="btnImportNext" disabled>Next: Preview ➔</button>
+                <button class="btn btn-primary" id="btnImportNext" disabled>Next: Preview</button>
             </div>
         </div>
     `;
@@ -2197,7 +2199,7 @@ async function openBulkImportModal() {
                 if (jsonRows.length === 0) {
                     window.showToast("The selected Excel file is empty.", "error");
                     btnNext.disabled = false;
-                    btnNext.textContent = "Next: Preview ➔";
+                    btnNext.textContent = "Next: Preview";
                     return;
                 }
 
@@ -2215,7 +2217,7 @@ async function openBulkImportModal() {
                 if (missingHeaders.length > 0) {
                     window.showToast(`Missing required columns: ${missingHeaders.join(', ')}`, "error");
                     btnNext.disabled = false;
-                    btnNext.textContent = "Next: Preview ➔";
+                    btnNext.textContent = "Next: Preview";
                     return;
                 }
 
@@ -2346,7 +2348,7 @@ async function openBulkImportModal() {
                 console.error("Spreadsheet parse failed:", err);
                 window.showToast("Failed to parse the Excel file.", "error");
                 btnNext.disabled = false;
-                btnNext.textContent = "Next: Preview ➔";
+                btnNext.innerHTML = `<span>Next: Preview</span> ${uiIcon('arrowRight', { size: 14, frame: false })}`;
             }
         };
         reader.readAsArrayBuffer(file);
@@ -2359,14 +2361,14 @@ function showPreviewScreen(validList, invalidList, duplicateList) {
 
     const totalRows = validList.length + invalidList.length + duplicateList.length;
 
-    modalTitle.textContent = "📋 Import Preview & Approval";
+    modalTitle.textContent = "Import Preview & Approval";
 
     let errorsHTML = '';
     if (invalidList.length > 0) {
         errorsHTML = `
             <div style="background:#fff1f2; border:1px solid #fecdd3; border-radius:10px; padding:0.85rem; margin-bottom:0.75rem;">
                 <h4 style="margin:0 0 0.4rem 0; color:#9f1239; font-size:0.85rem; font-weight:800; display:flex; align-items:center; gap:0.35rem;">
-                    ⚠️ Errors Found in ${invalidList.length} Rows
+                    ${uiIcon('warning', { size: 15 })} Errors Found in ${invalidList.length} Rows
                 </h4>
                 <div style="max-height:100px; overflow-y:auto; font-size:0.75rem; color:#be123c; display:flex; flex-direction:column; gap:0.2rem;">
                     ${invalidList.map(item => `
@@ -2382,7 +2384,7 @@ function showPreviewScreen(validList, invalidList, duplicateList) {
         duplicatesHTML = `
             <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:0.85rem; margin-bottom:0.75rem;">
                 <h4 style="margin:0 0 0.4rem 0; color:#b45309; font-size:0.85rem; font-weight:800; display:flex; align-items:center; gap:0.35rem;">
-                    👤 Duplicate Chest Numbers (${duplicateList.length} Rows)
+                    ${uiIcon('user', { size: 15 })} Duplicate Chest Numbers (${duplicateList.length} Rows)
                 </h4>
                 <p style="font-size:0.75rem; color:#92400e; margin:0 0 0.6rem 0; line-height:1.4;">
                     These chest numbers already exist in the database. Choose duplicate handling logic:
@@ -2410,21 +2412,21 @@ function showPreviewScreen(validList, invalidList, duplicateList) {
         <div style="display:flex; flex-direction:column; gap:1rem; padding:0.25rem;">
             <!-- Statistics Cards -->
             <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem; text-align:center;">
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.5rem 0.25rem;">
-                    <div style="font-size:1.1rem; font-weight:800; color:#334155;">${totalRows}</div>
-                    <div style="font-size:0.6rem; font-weight:700; color:#64748b; text-transform:uppercase; margin-top:0.15rem;">Total Rows</div>
+                <div style="background:var(--geo-surface-alt); border:1px solid var(--geo-border); border-radius:10px; padding:0.55rem 0.25rem;">
+                    <div style="font-size:1.1rem; font-weight:800; color:var(--geo-ink);">${totalRows}</div>
+                    <div style="font-size:0.6rem; font-weight:700; color:var(--geo-ink-muted); text-transform:uppercase; margin-top:0.15rem;">Total Rows</div>
                 </div>
-                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:0.5rem 0.25rem;">
-                    <div style="font-size:1.1rem; font-weight:800; color:#166534;">${validList.length}</div>
-                    <div style="font-size:0.6rem; font-weight:700; color:#15803d; text-transform:uppercase; margin-top:0.15rem;">To Import</div>
+                <div style="background:var(--geo-accent-soft); border:1px solid rgba(var(--geo-accent-rgb), 0.3); border-radius:10px; padding:0.55rem 0.25rem;">
+                    <div style="font-size:1.1rem; font-weight:800; color:var(--geo-accent-ink);">${validList.length}</div>
+                    <div style="font-size:0.6rem; font-weight:700; color:var(--geo-accent-ink); text-transform:uppercase; margin-top:0.15rem;">To Import</div>
                 </div>
-                <div style="background:#fff1f2; border:1px solid #fecdd3; border-radius:8px; padding:0.5rem 0.25rem;">
-                    <div style="font-size:1.1rem; font-weight:800; color:#9f1239;">${invalidList.length}</div>
-                    <div style="font-size:0.6rem; font-weight:700; color:#9e1239; text-transform:uppercase; margin-top:0.15rem;">Invalid</div>
+                <div style="background:var(--geo-danger-soft); border:1px solid rgba(220, 38, 38, 0.28); border-radius:10px; padding:0.55rem 0.25rem;">
+                    <div style="font-size:1.1rem; font-weight:800; color:var(--geo-danger);">${invalidList.length}</div>
+                    <div style="font-size:0.6rem; font-weight:700; color:var(--geo-danger); text-transform:uppercase; margin-top:0.15rem;">Invalid</div>
                 </div>
-                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:0.5rem 0.25rem;">
-                    <div style="font-size:1.1rem; font-weight:800; color:#92400e;">${duplicateList.length}</div>
-                    <div style="font-size:0.6rem; font-weight:700; color:#b45309; text-transform:uppercase; margin-top:0.15rem;">Duplicates</div>
+                <div style="background:var(--geo-warn-soft); border:1px solid rgba(217, 119, 6, 0.28); border-radius:10px; padding:0.55rem 0.25rem;">
+                    <div style="font-size:1.1rem; font-weight:800; color:var(--geo-warn);">${duplicateList.length}</div>
+                    <div style="font-size:0.6rem; font-weight:700; color:var(--geo-warn); text-transform:uppercase; margin-top:0.15rem;">Duplicates</div>
                 </div>
             </div>
 
@@ -2433,12 +2435,12 @@ function showPreviewScreen(validList, invalidList, duplicateList) {
 
             <!-- Valid items preview list -->
             <div>
-                <div style="font-size:0.75rem; font-weight:700; color:#64748b; text-transform:uppercase; margin-bottom:0.4rem;">Students to Enroll (${validList.length})</div>
-                <div style="max-height:160px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:8px; padding:0.25rem; background:#fff; font-size:0.8rem;">
+                <div style="font-size:0.75rem; font-weight:700; color:var(--geo-ink-muted); text-transform:uppercase; margin-bottom:0.4rem;">Students to Enroll (${validList.length})</div>
+                <div style="max-height:160px; overflow-y:auto; border:1px solid var(--geo-border); border-radius:10px; padding:0.25rem; background:var(--geo-surface); font-size:0.8rem;">
                     ${validList.length > 0
             ? `<table style="width:100%; border-collapse:collapse;">
-                            <thead style="position:sticky; top:0; background:#f1f5f9; font-weight:700; z-index:10;">
-                                <tr style="border-bottom:1px solid #e2e8f0; text-align:left;">
+                            <thead style="position:sticky; top:0; background:var(--geo-surface-alt); font-weight:700; z-index:10; color:var(--geo-ink-muted);">
+                                <tr style="border-bottom:1px solid var(--geo-border); text-align:left;">
                                     <th style="padding:0.4rem;">Chest</th>
                                     <th style="padding:0.4rem;">Name</th>
                                     <th style="padding:0.4rem;">Category / Class</th>
@@ -2447,32 +2449,33 @@ function showPreviewScreen(validList, invalidList, duplicateList) {
                             </thead>
                             <tbody>
                                 ${validList.map(item => `
-                                    <tr style="border-bottom:1px solid #f1f5f9;">
-                                        <td style="padding:0.35rem; font-weight:700; color:#1e1b4b;">${item.chestNumber || '<span style="color:#6366f1; font-style:italic; font-size:0.75rem;">(Auto)</span>'}</td>
-                                        <td style="padding:0.35rem; color:#0f172a;">${window.escapeHTML(item.name)}</td>
-                                        <td style="padding:0.35rem; color:#475569;">${window.escapeHTML(item.categoryName)} / ${window.escapeHTML(item.className)}</td>
-                                        <td style="padding:0.35rem; color:#475569;">${window.escapeHTML(item.teamName || '—')}</td>
+                                    <tr style="border-bottom:1px solid var(--geo-border);">
+                                        <td style="padding:0.35rem; font-weight:700; color:var(--geo-accent-ink);">${item.chestNumber || '<span style="color:var(--geo-accent); font-style:italic; font-size:0.75rem;">(Auto)</span>'}</td>
+                                        <td style="padding:0.35rem; color:var(--geo-ink);">${window.escapeHTML(item.name)}</td>
+                                        <td style="padding:0.35rem; color:var(--geo-ink-muted);">${window.escapeHTML(item.categoryName)} / ${window.escapeHTML(item.className)}</td>
+                                        <td style="padding:0.35rem; color:var(--geo-ink-muted);">${window.escapeHTML(item.teamName || '—')}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
                            </table>`
-            : '<div style="font-size:0.8rem; color:#94a3b8; text-align:center; padding:1.5rem 0;">No clean rows to import</div>'
+            : '<div style="font-size:0.8rem; color:var(--geo-ink-soft); text-align:center; padding:1.5rem 0;">No clean rows to import</div>'
         }
                 </div>
             </div>
 
             <!-- Warning Banner -->
             ${validList.length > 0 ? `
-            <div style="font-size:0.72rem; color:#475569; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:0.6rem 0.85rem; line-height:1.4;">
-                ℹ️ <strong>Import Notice:</strong> The import will run in background chunks to avoid performance lockup. Please do not close the browser tab until completion.
+            <div style="font-size:0.74rem; color:var(--geo-ink-muted); background:var(--geo-accent-soft); border:1px solid rgba(var(--geo-accent-rgb), 0.25); border-radius:10px; padding:0.6rem 0.85rem; line-height:1.4; display:flex; align-items:flex-start; gap:0.45rem;">
+                <span style="display:inline-flex; flex-shrink:0; color:var(--geo-accent-ink);">${uiIcon('warning', { size: 15, frame: false })}</span>
+                <span><strong>Import Notice:</strong> The import will run in background chunks to avoid performance lockup. Please do not close the browser tab until completion.</span>
             </div>
             ` : ''}
 
             <!-- Action buttons -->
-            <div style="display:flex; gap:0.5rem; justify-content:flex-end; border-top:1px solid #e2e8f0; padding-top:1rem; margin-top:0.25rem;">
+            <div style="display:flex; gap:0.5rem; justify-content:flex-end; border-top:1px solid var(--geo-border); padding-top:1rem; margin-top:0.25rem;">
                 <button class="btn btn-secondary" id="btnPreviewBack">Back</button>
-                <button class="btn btn-primary" id="btnImportCommit" ${validList.length === 0 && duplicateList.length === 0 ? 'disabled' : ''}>
-                    🚀 Commit & Import (${validList.length})
+                <button class="btn btn-primary" id="btnImportCommit" style="display:inline-flex; align-items:center; gap:0.4rem;" ${validList.length === 0 && duplicateList.length === 0 ? 'disabled' : ''}>
+                    ${uiIcon('bolt', { size: 14, frame: false })}<span>Commit &amp; Import (${validList.length})</span>
                 </button>
             </div>
         </div>
@@ -2511,10 +2514,10 @@ async function executeImportProcess(validList, duplicateList, duplicateAction) {
         return;
     }
 
-    modalTitle.textContent = "⚙️ Executing Excel Import";
+    modalTitle.textContent = "Executing Excel Import";
     modalBody.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem; text-align:center;">
-            <div style="font-size:2.5rem; margin-top:0.5rem;">⚡</div>
+            <div style="margin-top:0.5rem; display:flex; justify-content:center;">${uiIcon('bolt', { size: 32, frame: true })}</div>
             <h4 style="margin:0; font-weight:800; font-size:1.05rem; color:#0f172a;" id="importProgressTitle">Importing Students...</h4>
             <p style="font-size:0.8rem; color:#64748b; line-height:1.4; margin:0;" id="importProgressDesc">
                 Processing records in chunked database batches. Please wait.
@@ -2690,7 +2693,7 @@ async function executeImportProcess(validList, duplicateList, duplicateAction) {
     if (failedRows.length === 0) {
         modalBody.innerHTML = `
             <div style="display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem; text-align:center;">
-                <div style="font-size:3rem; margin-top:0.5rem;">🎉</div>
+                <div style="margin-top:0.5rem; display:flex; justify-content:center; color:#15803d;">${uiIcon('check', { size: 34, frame: true })}</div>
                 <h4 style="margin:0; font-weight:800; font-size:1.15rem; color:#15803d;">Import Completed Successfully!</h4>
                 <p style="font-size:0.85rem; color:#475569; line-height:1.5; margin:0;">
                     Successfully imported/updated <strong>${successCount}</strong> student profiles in the database.<br>
@@ -2713,19 +2716,19 @@ async function executeImportProcess(validList, duplicateList, duplicateAction) {
 
         modalBody.innerHTML = `
             <div style="display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem; text-align:center;">
-                <div style="font-size:3rem; margin-top:0.5rem;">⚠️</div>
+                <div style="margin-top:0.5rem; display:flex; justify-content:center; color:#b45309;">${uiIcon('warning', { size: 34, frame: true })}</div>
                 <h4 style="margin:0; font-weight:800; font-size:1.15rem; color:#b45309;">Import Completed with Errors</h4>
                 <p style="font-size:0.85rem; color:#475569; line-height:1.5; margin:0;">
                     Successfully imported/updated <strong>${successCount}</strong> students, but <strong>${failedRows.length}</strong> rows failed due to database writes exceptions.
                 </p>
 
                 <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:0.85rem; text-align:left; display:flex; flex-direction:column; gap:0.5rem;">
-                    <div style="font-weight:700; color:#b45309; font-size:0.8rem;">👉 Next Actions:</div>
-                    <a href="${encodedUri}" download="failed_import_rows.csv" class="btn btn-secondary w-full" style="text-decoration:none; text-align:center; padding:0.4rem; font-size:0.8rem; display:block;">
-                        📥 Download Failed Rows (.csv)
+                    <div style="font-weight:700; color:#b45309; font-size:0.8rem;">Next Actions:</div>
+                    <a href="${encodedUri}" download="failed_import_rows.csv" class="btn btn-secondary w-full" style="text-decoration:none; text-align:center; padding:0.4rem; font-size:0.8rem; display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">
+                        ${uiIcon('download', { size: 14 })} Download Failed Rows (.csv)
                     </a>
-                    <button class="btn btn-danger w-full" id="btnImportRollback" style="font-size:0.8rem;">
-                        🗑️ Rollback Partial Import (${successCount} rows)
+                    <button class="btn btn-danger w-full" id="btnImportRollback" style="font-size:0.8rem; display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">
+                        ${uiIcon('trash', { size: 14 })} Rollback Partial Import (${successCount} rows)
                     </button>
                 </div>
 
@@ -2796,13 +2799,13 @@ function openStudentDropdown(btn) {
 
     dropdown.innerHTML = `
         <button class="dropdown-item btn-view-stu" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            👁️ View Programs
+            ${uiIcon('eye', { size: 15 })} View Programs
         </button>
         <button class="dropdown-item btn-edit-stu" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            ✏️ Edit Student
+            ${uiIcon('edit', { size: 15 })} Edit Student
         </button>
         <button class="dropdown-item btn-delete-stu text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#dc2626; text-align:left; cursor:pointer;">
-            🗑️ Delete Student
+            ${uiIcon('trash', { size: 15 })} Delete Student
         </button>
     `;
 
@@ -2992,7 +2995,7 @@ async function openPasteImportModal() {
     const teamList = Array.from(teamMap.entries()).map(([id, name]) => ({ id, name }));
     const existingForParser = localStudentsAll.map(s => ({ ...s, chestNo: s.chestNumber || s.chestNo || '' }));
 
-    modalTitle.textContent = '📋 Paste TSV / CSV Bulk Import';
+    modalTitle.textContent = 'Paste TSV / CSV Bulk Import';
     modalBody.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:0.9rem;">
             <p style="font-size:0.84rem; color:var(--text-muted); margin:0; line-height:1.45;">
@@ -3123,7 +3126,7 @@ async function openPasteImportModal() {
             invalidateStudentsCache(instId);
             await updateDashboardMetadata(instId);
             await logAuditEvent(instId, 'BULK_IMPORT_STUDENTS', 'students', { imported: importable.length });
-            window.showToast(`✓ Imported ${importable.length} students!`, 'success');
+            window.showToast(`Imported ${importable.length} students!`, 'success');
             modal.classList.add('hidden');
         } catch (err) {
             window.handleError(err, 'pasting bulk students');
@@ -3148,7 +3151,7 @@ async function openBatchAssignProgramsModal() {
         return pt === 'individual' || (pt === 'general' && rt !== 'group');
     });
 
-    modalTitle.textContent = `⚡ Batch Assign (${selectedStudents.length} Students)`;
+    modalTitle.textContent = `Batch Assign (${selectedStudents.length} Students)`;
     modalBody.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:0.85rem;">
             <input type="text" id="batchProgSearch" class="form-input" placeholder="Search individual programs..." />
@@ -3295,7 +3298,7 @@ async function openBatchAssignProgramsModal() {
                 await logAuditEvent(instId, 'BATCH_ASSIGN_PROGRAMS', 'participants', { assignedCount, skippedCount, programs: chosenIds.length });
             }
 
-            window.showToast(`✓ Assigned ${assignedCount} entries (${skippedCount} skipped by limits/eligibility).`, assignedCount > 0 ? 'success' : 'warning');
+            window.showToast(`Assigned ${assignedCount} entries (${skippedCount} skipped by limits/eligibility).`, assignedCount > 0 ? 'success' : 'warning');
             modal.classList.add('hidden');
         } catch (err) {
             window.handleError(err, 'batch assigning programs');

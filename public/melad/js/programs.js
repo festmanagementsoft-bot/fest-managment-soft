@@ -1,4 +1,6 @@
-import { db, updateDashboardMetadata, migrateParticipantCounts, getCachedCategories, invalidateProgramsCache, getCachedPointsConfig, DEFAULT_POINTS, recalculateAllResultsPoints, invalidatePointsConfigCache } from './firebase.js';
+import { db, updateDashboardMetadata, migrateParticipantCounts, getCachedCategories, invalidateProgramsCache, getCachedPointsConfig, DEFAULT_POINTS, recalculateAllResultsPoints, invalidatePointsConfigCache, createLogger } from './firebase.js';
+const log = createLogger('programs');
+import { uiIcon } from './icon-registry.js';
 import {
     collection, addDoc, getDocs, getDoc, doc, deleteDoc, updateDoc, setDoc,
     onSnapshot, serverTimestamp, writeBatch, query, where, collectionGroup, orderBy
@@ -38,7 +40,7 @@ async function loadActualGroupCount(progId, elementId) {
         });
         const el = document.getElementById(elementId);
         if (el) {
-            el.innerHTML = `👥 ${totalGroups} ${totalGroups === 1 ? 'Group' : 'Groups'}`;
+            el.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('users', { size: 14 })} <span class="tabular-nums">${totalGroups}</span> ${totalGroups === 1 ? 'Group' : 'Groups'}</span>`;
         }
     } catch (e) {
         console.error("Error fetching group count for program", progId, e);
@@ -78,12 +80,12 @@ export async function initProgramsView(container, topActions) {
             <div class="programs-header-right filter-bar-scrollable">
                 <div class="programs-filters-grid">
                     <div class="search-input-wrapper">
-                        <span class="search-icon">🔍</span>
+                        <span class="search-icon">${uiIcon('search', { size: 15 })}</span>
                         <input type="text" id="progSearchInput" class="form-input search-input-premium" placeholder="Search program..." />
                     </div>
                     <select id="progCatSelect" class="form-input select-premium" style="width: 230px;">
                         <option value="">Select Category...</option>
-                        <option value="general_programs">⭐ General Programs (Non-Category)</option>
+                        <option value="general_programs">General Programs (Non-Category)</option>
                     </select>
                     <select id="progGenderSelect" class="form-input select-premium">
                         <option value="">All Genders</option>
@@ -113,7 +115,7 @@ export async function initProgramsView(container, topActions) {
 
         <div class="programs-table-container" id="programsGridContainer">
             <div class="empty-state" style="margin-top:2rem;">
-                <div class="empty-state-icon">📝</div>
+                <div class="empty-state-icon">${uiIcon('programs', { size: 32, frame: true })}</div>
                 <h3>Loading Programs...</h3>
                 <p>Establishing secure connection to database.</p>
             </div>
@@ -374,7 +376,7 @@ function renderProgramsUI() {
     if (localPrograms.length === 0) {
         gridContainer.innerHTML = `
             <div class="programs-empty-state">
-                <div class="programs-empty-icon">🎭</div>
+                <div class="programs-empty-icon">${uiIcon('programs', { size: 32, frame: true })}</div>
                 <h3>Program Management</h3>
                 <p>No programs have been created yet.</p>
                 ${currentCategoryId !== "general_programs" ? '<button class="btn btn-primary" id="btnCreateProgramEmpty" style="margin-top:0.75rem;">+ Create Program</button>' : ''}
@@ -462,17 +464,17 @@ function renderProgramsUI() {
         
         if (isGroup) {
             const countId = `prog-count-${progId}`;
-            partHTML = `<span class="program-participants-text" id="${countId}">👥 <span class="spinner-small" style="display:inline-block; width:10px; height:10px; border:2px solid #ccc; border-top:2px solid #000; border-radius:50%; animation:spin 1s linear infinite; margin-right:4px; vertical-align:middle;"></span> Loading...</span>`;
+            partHTML = `<span class="program-participants-text" id="${countId}" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('users', { size: 14 })} <span class="spinner-small" style="display:inline-block; width:10px; height:10px; border:2px solid #ccc; border-top:2px solid #000; border-radius:50%; animation:spin 1s linear infinite; margin-right:4px; vertical-align:middle;"></span> Loading...</span>`;
             // Trigger async fetch for actual group counts across all containers
             loadActualGroupCount(progId, countId);
         } else {
             if (prog.participantCount !== undefined) {
                 const count = prog.participantCount;
                 const text = `${count} Participant${count === 1 ? '' : 's'}`;
-                partHTML = `<span class="program-participants-text">👥 ${text}</span>`;
+                partHTML = `<span class="program-participants-text" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('users', { size: 14 })} <span class="tabular-nums">${text}</span></span>`;
                 if (count > 0) showActiveStatus = true;
             } else {
-                partHTML = `<span class="program-participants-text">👥 <span class="spinner-small" style="display:inline-block; width:10px; height:10px; border:2px solid #ccc; border-top:2px solid #000; border-radius:50%; animation:spin 1s linear infinite; margin-right:4px; vertical-align:middle;"></span> Migrating...</span>`;
+                partHTML = `<span class="program-participants-text" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('users', { size: 14 })} <span class="spinner-small" style="display:inline-block; width:10px; height:10px; border:2px solid #ccc; border-top:2px solid #000; border-radius:50%; animation:spin 1s linear infinite; margin-right:4px; vertical-align:middle;"></span> Migrating...</span>`;
                 // Trigger self-healing background migration for individuals
                 migrateParticipantCounts(window.currentInstituteId);
             }
@@ -537,11 +539,9 @@ function renderProgramsUI() {
             </div>
             <div class="program-actions-cell">
                 <div class="actions-dropdown-container">
-                    <button class="btn-action-icon btn-action-more dots-btn prog-dots-btn" 
-                        data-id="${progId}">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                        </svg>
+                    <button class="row-icon-btn btn-action-more dots-btn prog-dots-btn" 
+                        data-id="${progId}" aria-label="Program actions">
+                        ${uiIcon('more', { size: 16 })}
                     </button>
                 </div>
             </div>
@@ -933,7 +933,7 @@ function openProgramModal(progId = null, data = {}) {
                 </td>
                 <td style="padding:0.45rem 0.75rem; border-bottom:1px solid #e2e8f0; vertical-align: middle;"><input type="number" class="bulk-row-size form-input" min="2" placeholder="Size" style="font-size:0.75rem; width:100%; border:1px solid #cbd5e1; border-radius:4px; padding:0.25rem 0.4rem; display:none; height:auto; min-height:initial;" /></td>
                 <td style="padding:0.45rem 0.75rem; border-bottom:1px solid #e2e8f0; text-align:center; vertical-align: middle;">
-                    <button type="button" class="bulk-row-delete" style="background:none; border:none; color:#ef4444; font-size:1.3rem; cursor:pointer; padding:0 0.25rem; line-height:1; font-weight:700;" title="Delete Row">&times;</button>
+                    <button type="button" class="bulk-row-delete" aria-label="Delete row" style="background:none; border:none; color:#ef4444; cursor:pointer; padding:0.15rem; line-height:1; display:inline-flex; align-items:center; justify-content:center;" title="Delete Row">${uiIcon('close', { size: 14, frame: false })}</button>
                 </td>
             `;
             tbody.appendChild(tr);
@@ -1396,13 +1396,13 @@ function openProgramsDropdown(btn) {
 
     dropdown.innerHTML = `
         <button class="dropdown-item btn-view-parts" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            👥 Add Students
+            ${uiIcon('users', { size: 15 })} Add Students
         </button>
         <button class="dropdown-item btn-edit-prog" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            ✏️ Edit Program
+            ${uiIcon('edit', { size: 15 })} Edit Program
         </button>
         <button class="dropdown-item btn-delete-prog text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#dc2626; text-align:left; cursor:pointer;">
-            🗑️ Delete Program
+            ${uiIcon('trash', { size: 15 })} Delete Program
         </button>
     `;
 
@@ -1494,7 +1494,7 @@ async function backfillProgramNumbers(instId, programs) {
         });
         if (updatedCount > 0) {
             await batch.commit();
-            console.log(`Backfilled ${updatedCount} programs with sequential numbers.`);
+            log.debug(`Backfilled ${updatedCount} programs with sequential numbers.`);
         }
     } catch (e) {
         console.error("Failed to backfill program numbers:", e);

@@ -456,3 +456,176 @@ export function validateBackupPayload(payload) {
     }
     return { valid: true, summary, totalDocs };
 }
+
+export const UI_ACCENT_PRESETS = Object.freeze({
+    emerald: Object.freeze({ id: 'emerald', label: 'Emerald', swatch: '#059669' }),
+    teal: Object.freeze({ id: 'teal', label: 'Teal', swatch: '#0D9488' }),
+    cobalt: Object.freeze({ id: 'cobalt', label: 'Cobalt', swatch: '#2563EB' }),
+    slate: Object.freeze({ id: 'slate', label: 'Slate', swatch: '#334155' })
+});
+
+export const DEFAULT_UI_ENGINE = Object.freeze({
+    accentPreset: 'emerald',
+    glassBlurPx: 16,
+    specularLevel: 'crisp',
+    ambientOrbs: true
+});
+
+export function computeConcentricRadius(outerRadiusPx, paddingPx) {
+    const outer = Number(outerRadiusPx) || 0;
+    const pad = Math.max(0, Number(paddingPx) || 0);
+    return Math.max(6, Math.round(outer - pad));
+}
+
+export function resolveUiEngineConfig(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { ...DEFAULT_UI_ENGINE };
+    }
+    const accent = typeof raw.accentPreset === 'string' && raw.accentPreset in UI_ACCENT_PRESETS
+        ? raw.accentPreset
+        : DEFAULT_UI_ENGINE.accentPreset;
+    const blurRaw = Number(raw.glassBlurPx);
+    const glassBlurPx = Number.isFinite(blurRaw)
+        ? Math.max(0, Math.min(28, Math.round(blurRaw)))
+        : DEFAULT_UI_ENGINE.glassBlurPx;
+    const specular = ['off', 'subtle', 'crisp'].includes(raw.specularLevel)
+        ? raw.specularLevel
+        : DEFAULT_UI_ENGINE.specularLevel;
+    const ambientOrbs = typeof raw.ambientOrbs === 'boolean'
+        ? raw.ambientOrbs
+        : DEFAULT_UI_ENGINE.ambientOrbs;
+    return { accentPreset: accent, glassBlurPx, specularLevel: specular, ambientOrbs };
+}
+
+export function mergeUiEngineOverrides(defaults, overrides) {
+    const base = resolveUiEngineConfig(defaults);
+    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return base;
+    const merged = { ...base };
+    if (typeof overrides.accentPreset === 'string' && overrides.accentPreset in UI_ACCENT_PRESETS) {
+        merged.accentPreset = overrides.accentPreset;
+    }
+    if (overrides.glassBlurPx !== undefined && overrides.glassBlurPx !== null && Number.isFinite(Number(overrides.glassBlurPx))) {
+        merged.glassBlurPx = Math.max(0, Math.min(28, Math.round(Number(overrides.glassBlurPx))));
+    }
+    if (['off', 'subtle', 'crisp'].includes(overrides.specularLevel)) {
+        merged.specularLevel = overrides.specularLevel;
+    }
+    if (typeof overrides.ambientOrbs === 'boolean') {
+        merged.ambientOrbs = overrides.ambientOrbs;
+    }
+    return merged;
+}
+
+export const DEFAULT_PLATFORM_HOME = Object.freeze({
+    showHostedCount: false,
+    showHostedDirectory: false,
+    heroTitle: 'Festival operations, made effortless.',
+    heroSubtitle: 'A clean, fast workspace for live scoreboards, stage judging, and instant result publishing across every device.',
+    aboutSummary: 'Designed for organizers, teachers, and judges to score, verify, and publish cultural and arts festivals from one responsive portal—even on slow venue connections.',
+    featuredSlug: '',
+    ...DEFAULT_UI_ENGINE
+});
+
+export function resolvePlatformHomeConfig(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { ...DEFAULT_PLATFORM_HOME };
+    }
+    const clamp = (val, max, fallback) => {
+        if (typeof val !== 'string') return fallback;
+        const trimmed = val.trim();
+        return trimmed ? trimmed.slice(0, max) : fallback;
+    };
+    const rawSlug = typeof raw.featuredSlug === 'string' ? slugifyFestName(raw.featuredSlug).slice(0, 64) : '';
+    const ui = resolveUiEngineConfig(raw);
+    return {
+        showHostedCount: raw.showHostedCount === true,
+        showHostedDirectory: raw.showHostedDirectory === true,
+        heroTitle: clamp(raw.heroTitle, 90, DEFAULT_PLATFORM_HOME.heroTitle),
+        heroSubtitle: typeof raw.heroSubtitle === 'string'
+            ? raw.heroSubtitle.trim().slice(0, 240)
+            : DEFAULT_PLATFORM_HOME.heroSubtitle,
+        aboutSummary: typeof raw.aboutSummary === 'string'
+            ? raw.aboutSummary.trim().slice(0, 400)
+            : DEFAULT_PLATFORM_HOME.aboutSummary,
+        featuredSlug: rawSlug,
+        ...ui
+    };
+}
+
+export function filterPublicDirectory(fests = [], query = '') {
+    const q = String(query || '').trim().toLowerCase();
+    return (Array.isArray(fests) ? fests : []).filter(f => {
+        if (!f || !f.slug) return false;
+        if (f.status && f.status !== 'active') return false;
+        if (f.hiddenFromHome === true) return false;
+        if (!q) return true;
+        const hay = `${f.name || ''} ${f.festivalTitle || ''} ${f.slug || ''} ${f.location || ''} ${f.instituteType || ''}`.toLowerCase();
+        return hay.includes(q);
+    });
+}
+
+export function resolveFeaturedFest(fests = [], featuredSlug = '') {
+    const slug = slugifyFestName(featuredSlug || '');
+    if (!slug) return null;
+    const match = (Array.isArray(fests) ? fests : []).find(
+        f => f && slugifyFestName(f.slug || '') === slug && f.status === 'active' && f.hiddenFromHome !== true
+    );
+    return match || null;
+}
+
+export function fuzzyScore(query, target) {
+    const q = String(query || '').trim().toLowerCase();
+    const t = String(target || '').toLowerCase();
+    if (!q) return 1;
+    if (!t) return 0;
+    if (t === q) return 120;
+    if (t.startsWith(q)) return 95;
+    const subIdx = t.indexOf(q);
+    if (subIdx !== -1) return 75 - Math.min(subIdx, 30);
+
+    let qi = 0;
+    let streak = 0;
+    let score = 0;
+    for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+        if (t[ti] === q[qi]) {
+            qi++;
+            streak++;
+            score += 4 + streak * 2;
+        } else {
+            streak = 0;
+        }
+    }
+    return qi === q.length ? score : 0;
+}
+
+export function findNextPendingItem(items = [], currentId = null, isDoneFn = () => false) {
+    if (!Array.isArray(items) || items.length === 0) return null;
+    const startIdx = currentId !== null
+        ? items.findIndex(item => item && String(item.id) === String(currentId))
+        : -1;
+    for (let offset = 1; offset <= items.length; offset++) {
+        const candidate = items[(startIdx + offset + items.length) % items.length];
+        if (candidate && !isDoneFn(candidate) && String(candidate.id) !== String(currentId)) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+export function evaluateVerticalTopSwipe({ startY = 0, endY = 0, threshold = 28 } = {}) {
+    const start = Number(startY);
+    const end = Number(endY);
+    const minDist = Math.max(8, Number(threshold) || 28);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    const deltaY = end - start;
+    if (deltaY <= -minDist) return 'collapse';
+    if (deltaY >= minDist) return 'expand';
+    return null;
+}
+
+export function mapWheelToHorizontalDelta({ deltaY = 0, deltaX = 0 } = {}) {
+    const dy = Number(deltaY) || 0;
+    const dx = Number(deltaX) || 0;
+    if (Math.abs(dx) >= Math.abs(dy)) return 0;
+    return dy;
+}

@@ -15,6 +15,18 @@ import {
   safeJsonParse,
   debounce,
   formatErrorMessage,
+  DEFAULT_UI_ENGINE,
+  computeConcentricRadius,
+  resolveUiEngineConfig,
+  mergeUiEngineOverrides,
+  DEFAULT_PLATFORM_HOME,
+  resolvePlatformHomeConfig,
+  filterPublicDirectory,
+  resolveFeaturedFest,
+  fuzzyScore,
+  findNextPendingItem,
+  evaluateVerticalTopSwipe,
+  mapWheelToHorizontalDelta,
 } from '../../public/melad/js/core-utils.js';
 
 test('slugifyFestName and resolveSlugFromPathname handle clean festival URLs', () => {
@@ -129,3 +141,250 @@ test('debounce coalesces rapid calls and supports cancel', async () => {
   await new Promise((r) => setTimeout(r, 35));
   assert.equal(calls, 1);
 });
+
+test('resolvePlatformHomeConfig defaults to private posture and sanitizes invalid values', () => {
+  const empty = resolvePlatformHomeConfig(null);
+  assert.equal(empty.showHostedCount, false);
+  assert.equal(empty.showHostedDirectory, false);
+  assert.equal(empty.featuredSlug, '');
+  assert.equal(empty.heroTitle, DEFAULT_PLATFORM_HOME.heroTitle);
+
+  const custom = resolvePlatformHomeConfig({
+    showHostedCount: true,
+    showHostedDirectory: false,
+    heroTitle: '  School Arts Hub  ',
+    featuredSlug: 'Hidayathussibiyan!',
+  });
+  assert.equal(custom.showHostedCount, true);
+  assert.equal(custom.showHostedDirectory, false);
+  assert.equal(custom.heroTitle, 'School Arts Hub');
+  assert.equal(custom.featuredSlug, 'hidayathussibiyan');
+});
+
+test('filterPublicDirectory and resolveFeaturedFest respect hiddenFromHome and active status', () => {
+  const list = [
+    { slug: 'alpha', name: 'Alpha Fest', status: 'active', hiddenFromHome: false },
+    { slug: 'secret', name: 'Secret Fest', status: 'active', hiddenFromHome: true },
+    { slug: 'paused', name: 'Paused Fest', status: 'inactive', hiddenFromHome: false },
+    { slug: 'beta', name: 'Beta Fest', status: 'active' },
+  ];
+  const visible = filterPublicDirectory(list);
+  assert.deepEqual(visible.map((f: { slug: string }) => f.slug), ['alpha', 'beta']);
+  assert.equal(filterPublicDirectory(list, 'beta').length, 1);
+  assert.equal(resolveFeaturedFest(list, 'alpha')?.slug, 'alpha');
+  assert.equal(resolveFeaturedFest(list, 'secret'), null);
+  assert.equal(resolveFeaturedFest(list, 'paused'), null);
+});
+
+test('fuzzyScore ranks exact and prefix matches above loose matches and findNextPendingItem skips completed items', () => {
+  assert.ok(fuzzyScore('mark', 'Mark Entry') > fuzzyScore('mark', 'Remarkable Parks'));
+  assert.equal(fuzzyScore('xyz', 'Mark Entry'), 0);
+
+  const items = [
+    { id: '1', name: 'Quiz', published: true },
+    { id: '2', name: 'Speech', published: false },
+    { id: '3', name: 'Essay', published: false },
+  ];
+  const next = findNextPendingItem(items, '1', (item: { published: boolean }) => item.published);
+  assert.equal(next?.id, '2');
+  assert.equal(findNextPendingItem(items, '2', (item: { published: boolean }) => item.published)?.id, '3');
+  assert.equal(findNextPendingItem([items[0]], null, (item: { published: boolean }) => item.published), null);
+});
+
+test('computeConcentricRadius enforces optical concentric math with 6px floor', () => {
+  assert.equal(computeConcentricRadius(24, 8), 16);
+  assert.equal(computeConcentricRadius(20, 12), 8);
+  assert.equal(computeConcentricRadius(12, 10), 6);
+  assert.equal(computeConcentricRadius(10, -4), 10);
+});
+
+test('resolveUiEngineConfig and mergeUiEngineOverrides clamp blur and reject invalid enums', () => {
+  const defaults = resolveUiEngineConfig(null);
+  assert.deepEqual(defaults, DEFAULT_UI_ENGINE);
+
+  const clamped = resolveUiEngineConfig({
+    accentPreset: 'neon-pink',
+    glassBlurPx: 99,
+    specularLevel: 'ultra',
+    ambientOrbs: 'yes',
+  });
+  assert.equal(clamped.accentPreset, 'emerald');
+  assert.equal(clamped.glassBlurPx, 28);
+  assert.equal(clamped.specularLevel, 'crisp');
+  assert.equal(clamped.ambientOrbs, true);
+
+  const merged = mergeUiEngineOverrides(
+    { accentPreset: 'teal', glassBlurPx: 12, specularLevel: 'subtle', ambientOrbs: true },
+    { accentPreset: 'cobalt', glassBlurPx: -5, ambientOrbs: false }
+  );
+  assert.deepEqual(merged, {
+    accentPreset: 'cobalt',
+    glassBlurPx: 0,
+    specularLevel: 'subtle',
+    ambientOrbs: false,
+  });
+
+  const mergedInvalid = mergeUiEngineOverrides(merged, { accentPreset: 'invalid', specularLevel: 'bad' });
+  assert.equal(mergedInvalid.accentPreset, 'cobalt');
+  assert.equal(mergedInvalid.specularLevel, 'subtle');
+});
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { UI_ICON_NAMES, uiIcon } from '../../public/melad/js/icon-registry.js';
+
+test('resolvePlatformHomeConfig preserves valid UI Engine Studio defaults', () => {
+  const cfg = resolvePlatformHomeConfig({
+    showHostedCount: true,
+    accentPreset: 'slate',
+    glassBlurPx: 22,
+    specularLevel: 'off',
+    ambientOrbs: false,
+  });
+  assert.equal(cfg.showHostedCount, true);
+  assert.equal(cfg.accentPreset, 'slate');
+  assert.equal(cfg.glassBlurPx, 22);
+  assert.equal(cfg.specularLevel, 'off');
+  assert.equal(cfg.ambientOrbs, false);
+});
+
+test('UI_ICON_NAMES covers every admin icon key and uiIcon produces custom duotone squircle SVG markup', () => {
+  const required = [
+    'eye', 'dashboard', 'megaphone', 'teams', 'students', 'programs',
+    'judges', 'judge', 'layers', 'users', 'user', 'bolt', 'stage',
+    'clipboard', 'download', 'sun', 'moon', 'pin', 'calendar', 'filter',
+    'sparkles', 'palette', 'unlock', 'building', 'more', 'close', 'printer'
+  ];
+  for (const name of required) {
+    assert.ok(UI_ICON_NAMES.includes(name), `Missing required icon: ${name}`);
+    const framed = uiIcon(name, { size: 18, frame: true });
+    assert.ok(framed.startsWith('<svg '), `${name} should start with <svg`);
+    assert.ok(framed.includes(`data-ui-icon="${name}"`), `${name} missing data-ui-icon attribute`);
+    assert.ok(framed.includes('rx="6.2"'), `${name} framed output missing squircle plate`);
+  }
+
+  const eyeUnframed = uiIcon('eye', { size: 15, frame: false });
+  assert.ok(!eyeUnframed.includes('rx="6.2"'), 'Unframed icon must omit squircle plate');
+  assert.ok(eyeUnframed.includes('viewBox="0 0 24 24"'), 'Icon must declare 24x24 viewBox');
+});
+
+test('Admin & Super Admin HTML and JS modules reference only valid icons and contain zero Heroicons or &times; closes', () => {
+  const defined = new Set(UI_ICON_NAMES);
+  const root = process.cwd();
+  const jsDir = path.join(root, 'public/melad/js');
+  const skipFiles = new Set([
+    'certificate-testing.js',
+    'public-results.js',
+    'public-results-hub.js',
+    'judge-portal.js',
+    'leader-portal.js',
+    'live-display.js',
+  ]);
+
+  for (const file of fs.readdirSync(jsDir).filter((f) => f.endsWith('.js') && !skipFiles.has(f))) {
+    const content = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    if (file !== 'icon-registry.js' && file !== 'theme-controller.js') {
+      assert.equal(content.includes('heroicons'), false, `${file} contains heroicons reference`);
+    }
+    for (const match of content.matchAll(/uiIcon\(\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
+      assert.ok(defined.has(match[1]), `${file} references undefined icon '${match[1]}'`);
+    }
+  }
+
+  for (const relHtml of ['public/melad/pages/admin-dashboard.html', 'public/melad/pages/super-admin.html']) {
+    const html = fs.readFileSync(path.join(root, relHtml), 'utf8');
+    assert.equal(html.includes('heroicons'), false, `${relHtml} contains heroicons reference`);
+    assert.equal(html.includes('&times;'), false, `${relHtml} contains &times; modal close`);
+    for (const match of html.matchAll(/data-ui-glyph="([a-zA-Z0-9_]+)"/g)) {
+      assert.ok(defined.has(match[1]), `${relHtml} references undefined glyph '${match[1]}'`);
+    }
+  }
+});
+
+import { execFileSync } from 'node:child_process';
+
+test('ui-engine.css defines light and dark tokens for all four accent presets', () => {
+  const cssDir = path.join(process.cwd(), 'public/melad/css');
+  const raw = fs.readFileSync(path.join(cssDir, 'ui-engine.css'), 'utf8');
+  const imported = [...raw.matchAll(/@import\s+url\(["'](.+?)["']\);/g)]
+    .map((m) => fs.readFileSync(path.join(cssDir, m[1]), 'utf8'))
+    .join('\n');
+  const css = imported || raw;
+  for (const accent of ['emerald', 'teal', 'cobalt', 'slate']) {
+    assert.ok(css.includes(`[data-ui-accent="${accent}"]`), `Missing light accent rule for ${accent}`);
+    assert.ok(css.includes(`html.dark[data-ui-accent="${accent}"]`), `Missing dark accent rule for ${accent}`);
+  }
+  assert.ok(css.includes('--geo-accent:'), 'Missing --geo-accent token bridge');
+  assert.ok(css.includes('--geo-surface:'), 'Missing --geo-surface token bridge');
+});
+
+test('all melad JS modules parse cleanly with zero syntax errors', () => {
+  const jsDir = path.join(process.cwd(), 'public/melad/js');
+  for (const file of fs.readdirSync(jsDir).filter((f) => f.endsWith('.js'))) {
+    execFileSync(process.execPath, ['--check', path.join(jsDir, file)], { stdio: 'pipe' });
+  }
+});
+
+test('menu icon renders a standard three-line hamburger button glyph', () => {
+  const svg = uiIcon('menu', { size: 22, frame: false });
+  assert.ok(svg.includes('M4 7H20'), 'Missing top hamburger bar');
+  assert.ok(svg.includes('M4 12H20'), 'Missing middle hamburger bar');
+  assert.ok(svg.includes('M4 17H20'), 'Missing bottom hamburger bar');
+});
+
+test('evaluateVerticalTopSwipe and mapWheelToHorizontalDelta resolve desktop gestures cleanly', () => {
+  assert.equal(evaluateVerticalTopSwipe({ startY: 120, endY: 80, threshold: 26 }), 'collapse');
+  assert.equal(evaluateVerticalTopSwipe({ startY: 80, endY: 120, threshold: 26 }), 'expand');
+  assert.equal(evaluateVerticalTopSwipe({ startY: 100, endY: 112, threshold: 26 }), null);
+  assert.equal(evaluateVerticalTopSwipe({ startY: NaN, endY: 10, threshold: 26 }), null);
+
+  assert.equal(mapWheelToHorizontalDelta({ deltaY: 60, deltaX: 0 }), 60);
+  assert.equal(mapWheelToHorizontalDelta({ deltaY: -45, deltaX: 10 }), -45);
+  assert.equal(mapWheelToHorizontalDelta({ deltaY: 10, deltaX: 40 }), 0);
+});
+
+import { runWithViewTransition } from '../../public/melad/js/speed-engine.js';
+
+test('runWithViewTransition handles skipped ViewTransition rejections and runs callback once', async () => {
+  const prevDocument = globalThis.document;
+  const skippedErr = Object.assign(new Error('Transition was skipped'), { name: 'AbortError' });
+  let calls = 0;
+
+  try {
+    globalThis.document = {
+      hidden: false,
+      documentElement: { getAttribute: () => 'spring' },
+      startViewTransition: (cb) => {
+        cb();
+        return {
+          ready: Promise.reject(skippedErr),
+          finished: Promise.reject(skippedErr),
+          updateCallbackDone: Promise.reject(skippedErr),
+        };
+      },
+    } as unknown as Document;
+
+    runWithViewTransition(() => {
+      calls += 1;
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(calls, 1);
+
+    // Falls back immediately when tab is hidden
+    globalThis.document = {
+      hidden: true,
+      documentElement: { getAttribute: () => 'spring' },
+      startViewTransition: () => {
+        throw new Error('should not be called while hidden');
+      },
+    } as unknown as Document;
+
+    runWithViewTransition(() => {
+      calls += 1;
+    });
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
+

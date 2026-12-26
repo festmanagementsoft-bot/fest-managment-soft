@@ -1,4 +1,5 @@
 import { db, updateDashboardMetadata, computeDenseRanking, getCachedCategories, getCachedPrograms, getCachedStudentsMap, getCachedTeams, getNormalizedCategoryFilterOptions, commitWriteBatches, logAuditEvent } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 import {
     collection, doc, getDocs, onSnapshot, serverTimestamp, updateDoc, deleteDoc, writeBatch, setDoc, getDoc
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -8,7 +9,7 @@ import { openMarkEntryModal } from './mark-entry.js';
 // ─────────────────────────────────────────────
 // Point Systems & Badge Helpers
 // ─────────────────────────────────────────────
-const MEDALS = { 'First': '🥇', 'Second': '🥈', 'Third': '🥉', 'Participation': '🏅' };
+const MEDALS = { 'First': '#1 Gold', 'Second': '#2 Silver', 'Third': '#3 Bronze', 'Participation': 'Merit' };
 
 // ─────────────────────────────────────────────
 // Module State
@@ -57,7 +58,7 @@ export async function initResultsView(container, topActions) {
     topActions.innerHTML = `
         <div class="results-filter-toolbar">
             <div class="filter-item res-search-wrapper">
-                <input type="text" id="resSearchFilter" class="form-input filter-input" placeholder="🔍 Search program..." />
+                <input type="text" id="resSearchFilter" class="form-input filter-input" placeholder="Search program..." />
             </div>
             <div class="filter-item res-cat-wrapper">
                 <select id="resCatFilter" class="form-input filter-select">${catOptions}</select>
@@ -86,8 +87,8 @@ export async function initResultsView(container, topActions) {
                 </select>
             </div>
             <div class="filter-item res-btn-wrapper">
-                <button class="btn btn-primary btn-sm filter-btn" id="btnPublishAll" style="font-weight:700;">🚀 Publish All</button>
-                <button class="btn btn-secondary btn-sm filter-btn" id="btnPublishPublic" style="font-weight:700; margin-left: 0.5rem; background: #10b981; color: white;">🌐 Publish Public</button>
+                <button class="btn btn-primary btn-sm filter-btn" id="btnPublishAll" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('bolt', { size: 14 })} Publish All</button>
+                <button class="btn btn-secondary btn-sm filter-btn" id="btnPublishPublic" style="font-weight:700; margin-left: 0.5rem; background: #10b981; color: white; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('globe', { size: 14 })} Publish Public</button>
             </div>
         </div>
     `;
@@ -97,8 +98,8 @@ export async function initResultsView(container, topActions) {
     // Main layout with custom tabs
     container.innerHTML = `
         <div class="results-tab-bar" style="display: flex; gap: 1rem; border-bottom: 2px solid var(--border-color, #e2e8f0); margin-bottom: 1.5rem; padding-bottom: 0.5rem; width: 100%;">
-            <button class="tab-btn active" id="tabProgramResults" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--primary, #16a34a); border-bottom: 3px solid var(--primary, #16a34a); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">📊 Program Results</button>
-            <button class="tab-btn" id="tabClassAwards" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--text-muted, #64748b); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit;">🏆 Class Awards</button>
+            <button class="tab-btn active" id="tabProgramResults" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--primary, #16a34a); border-bottom: 3px solid var(--primary, #16a34a); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit; display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('chart', { size: 17 })} Program Results</button>
+            <button class="tab-btn" id="tabClassAwards" style="background: none; border: none; font-size: 1rem; font-weight: 800; color: var(--text-muted, #64748b); padding-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; font-family: inherit; display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('trophy', { size: 17 })} Class Awards</button>
         </div>
 
         <div id="programResultsContent" style="display: block; width: 100%;">
@@ -129,9 +130,9 @@ export async function initResultsView(container, topActions) {
                     <div id="resBatchBar" class="hidden" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.65rem; padding:0.75rem 1rem; margin-bottom:0.85rem; border-radius:12px; background:var(--accent-light, #dcfce7); border:1px solid var(--primary, #16a34a);">
                         <strong id="resBatchCount" style="font-size:0.88rem; color:var(--text-dark, #0f172a);">0 results selected</strong>
                         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                            <button type="button" class="btn btn-primary btn-sm" id="btnBatchPublishRes">🏆 Batch Publish</button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="btnBatchPublicRes">🌐 Release Public</button>
-                            <button type="button" class="btn btn-danger btn-sm" id="btnBatchRevokeRes">↩ Batch Revoke</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnBatchPublishRes" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('trophy', { size: 14 })} Batch Publish</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnBatchPublicRes" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('globe', { size: 14 })} Release Public</button>
+                            <button type="button" class="btn btn-danger btn-sm" id="btnBatchRevokeRes" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('refresh', { size: 14 })} Batch Revoke</button>
                             <button type="button" class="btn btn-secondary btn-sm" id="btnBatchClearRes">Clear</button>
                         </div>
                     </div>
@@ -144,11 +145,11 @@ export async function initResultsView(container, topActions) {
                 <!-- Right Leaderboard Panel -->
                 <div class="results-right-panel">
                     <button class="btn btn-primary" id="btnGoTopScorers" style="width:100%; padding:0.75rem 1rem; font-size:0.95rem; font-weight:700; display:flex; align-items:center; justify-content:center; gap:0.5rem; box-shadow:0 2px 4px rgba(0,0,0,0.05);">
-                        🌟 Top Scorers
+                        ${uiIcon('star', { size: 16 })} Top Scorers
                     </button>
                     <div class="card" style="width:100%; padding:1.25rem; border-color:var(--border-color, #cbd5e1);">
-                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); display:flex; align-items:center; gap:0.4rem; margin-top:0; margin-bottom:0.15rem;">
-                            🏆 Live Team Points
+                        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-dark, #0f172a); display:flex; align-items:center; gap:0.5rem; margin-top:0; margin-bottom:0.15rem;">
+                            ${uiIcon('trophy', { size: 22, frame: true })} Live Team Points
                         </h3>
                         <p style="font-size:0.75rem; color:var(--text-muted, #64748b); margin-bottom:1rem;">Live leaderboard aggregated from published results.</p>
                         <div style="overflow-x:auto;">
@@ -426,11 +427,13 @@ function renderResultsView() {
         } else {
             leaderboardBody.innerHTML = teamsArray.map(item => {
                 const rank = item.rank;
-                const medalStyle = rank === 1 ? '🏆 ' : (rank === 2 ? '🥈 ' : (rank === 3 ? '🥉 ' : `#${rank} `));
+                const rankBadge = rank <= 3
+                    ? `<span class="badge tabular-nums" style="margin-right:0.45rem; background:${rank === 1 ? 'rgba(245,158,11,0.16); color:#b45309; border:1px solid rgba(245,158,11,0.35)' : rank === 2 ? 'rgba(100,116,139,0.14); color:#475569; border:1px solid rgba(100,116,139,0.3)' : 'rgba(217,119,6,0.14); color:#9a3412; border:1px solid rgba(217,119,6,0.3)'};">#${rank}</span>`
+                    : `<span class="tabular-nums" style="margin-right:0.45rem; color:var(--text-muted); font-size:0.78rem;">#${rank}</span>`;
                 return `
                     <tr style="border-bottom:1px solid var(--border-color, #f1f5f9);">
                         <td style="padding:0.6rem 0.5rem; font-weight:700; color:var(--text-dark, #1e293b); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                            ${medalStyle}${window.escapeHTML(item.name)}
+                            ${rankBadge}${window.escapeHTML(item.name)}
                         </td>
                         <td style="padding:0.6rem 0.5rem; text-align:right; font-weight:800; color:var(--primary, #16a34a);">
                             ${item.points} pts
@@ -474,7 +477,7 @@ function renderResultsView() {
         updateResultsBatchBar();
         grid.innerHTML = `
             <div class="empty-state" style="margin-top:2rem; width:100%;">
-                <div class="empty-state-icon">🏆</div>
+                <div class="empty-state-icon">${uiIcon('trophy', { size: 32, frame: true })}</div>
                 <h3>No Matching Results</h3>
                 <p>Try adjusting your category or published filters.</p>
             </div>`;
@@ -550,11 +553,11 @@ function renderResultsView() {
                 <td style="padding:0.75rem 1rem;">${statusBadge}</td>
                 <td style="padding:0.75rem 1rem; text-align:center; position:relative;">
                     <div style="position:relative; display:inline-block;" class="action-dropdown-container">
-                        <button class="btn btn-secondary btn-sm btn-dropdown-toggle" style="padding:0.25rem 0.5rem; font-size:1.1rem; font-weight:bold; cursor:pointer; background:transparent; border:none; color:var(--text-muted, #475569); display:inline-block; line-height:1;">⋮</button>
-                        <div class="action-dropdown-menu" style="position:absolute; right:0; top:100%; background:var(--bg-card, #ffffff); border:1px solid var(--border-color, #cbd5e1); border-radius:8px; box-shadow:0 10px 15px -3px rgba(0,0,0,0.18); z-index:999; min-width:150px; display:none; flex-direction:column; padding:0.25rem 0;">
-                            <button class="dropdown-item btn-open-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">👁️ Open Result</button>
-                            ${isDraft && r.markEntryStatus === 'submitted' ? `<button class="dropdown-item btn-publish-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">🏆 Publish</button>` : ''}
-                            ${!isDraft ? `<button class="dropdown-item btn-revoke-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:var(--text-dark, #1e293b);">↩ Revoke</button>` : ''}
+                        <button class="row-icon-btn btn-dropdown-toggle" aria-label="Result actions">${uiIcon('more', { size: 16 })}</button>
+                        <div class="action-dropdown-menu" style="position:absolute; right:0; top:100%; background:var(--bg-card, #ffffff); border:1px solid var(--border-color, #cbd5e1); border-radius:10px; box-shadow:0 10px 15px -3px rgba(0,0,0,0.18); z-index:999; min-width:160px; display:none; flex-direction:column; padding:0.25rem 0;">
+                            <button class="dropdown-item btn-open-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.45rem; color:var(--text-dark, #1e293b);">${uiIcon('eye', { size: 15 })} Open Result</button>
+                            ${isDraft && r.markEntryStatus === 'submitted' ? `<button class="dropdown-item btn-publish-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.45rem; color:var(--text-dark, #1e293b);">${uiIcon('trophy', { size: 15 })} Publish</button>` : ''}
+                            ${!isDraft ? `<button class="dropdown-item btn-revoke-result" style="text-align:left; padding:0.5rem 0.75rem; border:none; background:transparent; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; gap:0.45rem; color:var(--text-dark, #1e293b);">${uiIcon('refresh', { size: 15 })} Revoke</button>` : ''}
                         </div>
                     </div>
                 </td>
@@ -694,7 +697,7 @@ async function batchUpdateSelectedResults(actionType) {
         logAuditEvent(window.currentInstituteId, meta.audit, 'results', { count: ops.length });
         selectedResultIds.clear();
         updateResultsBatchBar();
-        window.showToast(`✓ Updated ${ops.length} selected result(s).`, "success");
+        window.showToast(`Updated ${ops.length} selected result(s).`, "success");
     } catch (err) {
         console.error("Batch selected results action error:", err);
         window.showToast("Failed to update selected results.", "error");
@@ -709,7 +712,7 @@ async function openResultDetailPopup(r) {
     const modalTitle = document.getElementById('dynamicModalTitle');
     const modalBody = document.getElementById('dynamicModalBody');
 
-    modalTitle.textContent = "🏆 Result Details";
+    modalTitle.textContent = "Result Details";
 
     const modalEl = modal.querySelector('.modal');
     modalEl.classList.add('modal-result-detail');
@@ -775,10 +778,10 @@ async function openResultDetailPopup(r) {
             // Format Position/Rank
             let positionHTML = '—';
             if (item.rank !== null && item.rank !== undefined) {
-                if (item.rank === 1) positionHTML = '<span style="font-size:1.2rem;">🥇</span> 1st';
-                else if (item.rank === 2) positionHTML = '<span style="font-size:1.2rem;">🥈</span> 2nd';
-                else if (item.rank === 3) positionHTML = '<span style="font-size:1.2rem;">🥉</span> 3rd';
-                else positionHTML = `${item.rank}th`;
+                if (item.rank === 1) positionHTML = '<span class="badge tabular-nums" style="background:rgba(245,158,11,0.16); color:#b45309; border:1px solid rgba(245,158,11,0.35);">1st</span>';
+                else if (item.rank === 2) positionHTML = '<span class="badge tabular-nums" style="background:rgba(100,116,139,0.14); color:#475569; border:1px solid rgba(100,116,139,0.3);">2nd</span>';
+                else if (item.rank === 3) positionHTML = '<span class="badge tabular-nums" style="background:rgba(217,119,6,0.14); color:#9a3412; border:1px solid rgba(217,119,6,0.3);">3rd</span>';
+                else positionHTML = `<span class="tabular-nums">${item.rank}th</span>`;
             }
 
             // Resolve latest name & chest number strictly from live Students collection
@@ -853,10 +856,10 @@ async function openResultDetailPopup(r) {
                     </div>
                 </div>
                 <div class="res-detail-meta-grid">
-                    <div><span style="color:#64748b; font-weight:500;">Type:</span> <span class="badge" style="background:#f1f5f9; color:#334155; border:1px solid #e2e8f0; font-size:0.78rem; font-weight:700;">${r.programType === 'group' ? '👥 Group' : '👤 Individual'}</span></div>
+                    <div><span style="color:#64748b; font-weight:500;">Type:</span> <span class="badge" style="background:#f1f5f9; color:#334155; border:1px solid #e2e8f0; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:0.3rem;">${r.programType === 'group' ? `${uiIcon('users', { size: 13 })} Group` : `${uiIcon('user', { size: 13 })} Individual`}</span></div>
                     <div><span style="color:#64748b; font-weight:500;">Gender:</span> <strong style="color:#0f172a;">${window.escapeHTML(r.genderCategory || 'Mixed')}</strong></div>
-                    <div><span style="color:#64748b; font-weight:500;">Stage:</span> <strong style="color:#0f172a;">📍 ${window.escapeHTML(r.programLocation || 'Stage')}</strong></div>
-                    <div><span style="color:#64748b; font-weight:500;">Participants:</span> <strong style="color:#0f172a;">🎓 ${partCount} Entries</strong></div>
+                    <div><span style="color:#64748b; font-weight:500;">Stage:</span> <strong style="color:#0f172a; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('stage', { size: 13 })} ${window.escapeHTML(r.programLocation || 'Stage')}</strong></div>
+                    <div><span style="color:#64748b; font-weight:500;">Participants:</span> <strong style="color:#0f172a; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('students', { size: 13 })} ${partCount} Entries</strong></div>
                 </div>
             </div>
 
@@ -882,8 +885,8 @@ async function openResultDetailPopup(r) {
 
             <!-- Footer Action Row -->
             <div class="res-detail-actions">
-                <button type="button" class="btn btn-secondary" id="btnOpenResEdit" style="font-weight:700; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">✏️ Edit</button>
-                <button type="button" class="btn btn-danger" id="btnOpenResDelete" style="font-weight:700; background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">🗑️ Delete</button>
+                <button type="button" class="btn btn-secondary" id="btnOpenResEdit" style="font-weight:700; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 14 })} Edit</button>
+                <button type="button" class="btn btn-danger" id="btnOpenResDelete" style="font-weight:700; background:#fef2f2; color:#dc2626; border:1px solid #fecaca; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('trash', { size: 14 })} Delete</button>
                 <button type="button" class="btn btn-secondary" id="btnOpenResClose" style="min-width:90px; font-weight:700;">Close</button>
             </div>
         </div>
@@ -1220,14 +1223,14 @@ async function initClassAwardsUI(container) {
                 <div class="card" style="padding: 1.25rem; border-color: #cbd5e1; background: #ffffff; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
                     <div>
                         <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 0.5rem;">
-                            🏆 Class Awards Management
+                            ${uiIcon('trophy', { size: 22, frame: true })} Class Awards Management
                         </h3>
                         <p style="margin: 0.25rem 0 0 0; font-size: 0.82rem; color: #64748b; font-weight: 500;">
                             Assign winners for Class-wise Academic, Attendance, and Custom awards by Class / Standard.
                         </p>
                     </div>
                     <button type="button" id="btnOtherEntry" class="btn btn-secondary" style="font-weight: 700; border-radius: 8px; font-size: 0.85rem; padding: 0.5rem 1rem; background: #f8fafc; border-color: #cbd5e1; color: #1e293b; display: flex; align-items: center; gap: 0.4rem;">
-                        ➕ Other Entry
+                        ${uiIcon('plus', { size: 15 })} Other Entry
                     </button>
                 </div>
 
@@ -1245,7 +1248,7 @@ async function initClassAwardsUI(container) {
                             <div style="display:flex; justify-content:space-between; align-items:center;">
                                 <label class="form-label" style="font-weight: 700; font-size: 0.85rem; color: #475569; margin: 0;">2. Award Type *</label>
                                 <button type="button" id="btnManageAwardTypes" style="background:none; border:none; color:#4f46e5; font-size:0.75rem; font-weight:700; cursor:pointer; padding:0; display:flex; align-items:center; gap:0.25rem;">
-                                    ⚙️ Manage
+                                    ${uiIcon('settings', { size: 14 })} Manage
                                 </button>
                             </div>
                             <select id="caAwardTypeSelect" class="form-input" style="height: 40px; margin-top: 0.25rem;">
@@ -1257,13 +1260,13 @@ async function initClassAwardsUI(container) {
 
                 <!-- Winners Card -->
                 <div id="caWinnersCard" class="card" style="padding: 1.5rem; border-color: #cbd5e1; background: #ffffff; border-radius: 12px; display: none; flex-direction: column; gap: 1.25rem;">
-                    <h4 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e1b4b; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 0.5rem;">
-                        🏆 Set Winners for <span id="caConfigLabel" style="color: #4f46e5;">Class • Type</span>
+                    <h4 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e1b4b; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 0.5rem; display:flex; align-items:center; gap:0.45rem;">
+                        ${uiIcon('trophy', { size: 17 })} Set Winners for <span id="caConfigLabel" style="color: #4f46e5;">Class • Type</span>
                     </h4>
 
                     <!-- 1st Place -->
                     <div class="form-group" style="margin: 0; position: relative;" id="caFirstPlaceContainer">
-                        <label class="form-label" style="font-weight: 700; color: #16a34a; font-size: 0.85rem;">🥇 1st Place Winners *</label>
+                        <label class="form-label" style="font-weight: 700; color: #16a34a; font-size: 0.85rem;">#1 — 1st Place Winners *</label>
                         <div id="caFirstPlaceArea" style="margin-top: 0.35rem;">
                             <!-- Search input or selected cards dynamically injected -->
                         </div>
@@ -1271,7 +1274,7 @@ async function initClassAwardsUI(container) {
 
                     <!-- 2nd Place -->
                     <div class="form-group" style="margin: 0; position: relative;" id="caSecondPlaceContainer">
-                        <label class="form-label" style="font-weight: 700; color: #ea580c; font-size: 0.85rem;">🥈 2nd Place Winners *</label>
+                        <label class="form-label" style="font-weight: 700; color: #ea580c; font-size: 0.85rem;">#2 — 2nd Place Winners *</label>
                         <div id="caSecondPlaceArea" style="margin-top: 0.35rem;">
                             <!-- Search input or selected cards dynamically injected -->
                         </div>
@@ -1279,7 +1282,7 @@ async function initClassAwardsUI(container) {
 
                     <!-- 3rd Place -->
                     <div class="form-group" style="margin: 0; position: relative;" id="caThirdPlaceContainer">
-                        <label class="form-label" style="font-weight: 700; color: #b45309; font-size: 0.85rem;">🥉 3rd Place Winners (Optional)</label>
+                        <label class="form-label" style="font-weight: 700; color: #b45309; font-size: 0.85rem;">#3 — 3rd Place Winners (Optional)</label>
                         <div id="caThirdPlaceArea" style="margin-top: 0.35rem;">
                             <!-- Search input or selected cards dynamically injected -->
                         </div>
@@ -1287,8 +1290,8 @@ async function initClassAwardsUI(container) {
 
                     <!-- Save Actions -->
                     <div style="display: flex; gap: 0.75rem; justify-content: flex-end; border-top: 1px solid #f1f5f9; padding-top: 1.25rem;">
-                        <button class="btn btn-primary" id="btnSaveClassAwards" style="min-height: 40px; font-weight: 700; min-width: 140px; border-radius: 8px;">
-                            💾 Save Selections
+                        <button class="btn btn-primary" id="btnSaveClassAwards" style="min-height: 40px; font-weight: 700; min-width: 140px; border-radius: 8px; display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">
+                            ${uiIcon('check', { size: 15 })} Save Selections
                         </button>
                     </div>
                 </div>
@@ -1358,7 +1361,7 @@ async function initClassAwardsUI(container) {
             const renderModalContent = () => {
                 dialog.innerHTML = `
                     <div class="custom-modal-header" style="margin-bottom:1rem;">
-                        <div class="custom-modal-icon" style="background:rgba(79, 70, 229, 0.08); color:#4f46e5;">⚙️</div>
+                        <div class="custom-modal-icon" style="background:rgba(79, 70, 229, 0.08); color:#4f46e5;">${uiIcon('settings', { size: 22 })}</div>
                         <div>
                             <h3 class="custom-modal-title">Manage Award Types</h3>
                             <p class="custom-modal-message" style="font-size:0.8rem;">Add, rename, or delete custom award categories.</p>
@@ -1502,7 +1505,7 @@ async function initClassAwardsUI(container) {
 
             dialog.innerHTML = `
                 <div class="custom-modal-header" style="margin-bottom:1rem;">
-                    <div class="custom-modal-icon" style="background:rgba(126, 34, 206, 0.08); color:#7e22ce;">🟣</div>
+                    <div class="custom-modal-icon" style="background:var(--geo-accent-soft); color:var(--geo-accent-ink);">${uiIcon('user', { size: 22, frame: false })}</div>
                     <div>
                         <h3 class="custom-modal-title">${editingItem ? 'Edit Old Student Entry' : 'Add Old Student Entry'}</h3>
                         <p class="custom-modal-message" style="font-size:0.8rem;">Manual entry for alumni / former students for ${placeLabel}.</p>
@@ -1634,11 +1637,11 @@ async function initClassAwardsUI(container) {
                             return `
                                 <div class="selected-student-card" style="margin-bottom:0;">
                                     <div style="display:flex; align-items:center; gap:0.6rem;">
-                                        <span style="font-size:1.1rem;">${isOS ? '🟣' : '👤'}</span>
+                                        <span>${uiIcon(isOS ? 'award' : 'user', { size: 18, frame: true })}</span>
                                         <div>
                                             <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
                                                 <strong style="color:#0f172a; font-size:0.9rem;">${window.escapeHTML(w.name)}</strong>
-                                                ${isOS ? '<span style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; padding:2px 8px; border-radius:9999px; font-weight:700; font-size:0.7rem; display:inline-flex; align-items:center; gap:2px;">🟣 OLD STUDENT</span>' : ''}
+                                                ${isOS ? '<span class="badge" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; padding:2px 8px; font-weight:700; font-size:0.7rem; display:inline-flex; align-items:center; gap:4px;">OLD STUDENT</span>' : ''}
                                             </div>
                                             <div style="font-size:0.75rem; color:#64748b; font-weight:500; margin-top:2px;">
                                                 Class: <span style="font-weight:600; color:#1e293b;">${window.escapeHTML(sClass)}</span> &bull; Chest: <span style="font-weight:700; color:#1e293b;">${window.escapeHTML(chestDisplay)}</span>
@@ -1648,7 +1651,7 @@ async function initClassAwardsUI(container) {
                                         </div>
                                     </div>
                                     <div style="display:flex; align-items:center; gap:0.25rem;">
-                                        <button type="button" class="btn-remove-winner" data-place="${place}" data-index="${idx}" style="background:none; border:none; color:#ef4444; font-size:1.15rem; font-weight:bold; cursor:pointer; padding:0.25rem;" title="Remove Winner">✕</button>
+                                        <button type="button" class="row-icon-btn btn-remove-winner" data-place="${place}" data-index="${idx}" style="color:#ef4444;" title="Remove Winner" aria-label="Remove Winner">${uiIcon('close', { size: 15 })}</button>
                                     </div>
                                 </div>
                             `;
@@ -1957,7 +1960,7 @@ async function initClassAwardsUI(container) {
 
             dialog.innerHTML = `
                 <div class="custom-modal-header" style="margin-bottom:1rem;">
-                    <div class="custom-modal-icon" style="background:rgba(79, 70, 229, 0.08); color:#4f46e5;">➕</div>
+                    <div class="custom-modal-icon" style="background:rgba(79, 70, 229, 0.08); color:#4f46e5;">${uiIcon('plus', { size: 22 })}</div>
                     <div>
                         <h3 class="custom-modal-title" id="boeModalTitle">Bulk Other Entry</h3>
                         <p class="custom-modal-message" style="font-size:0.8rem;">Manual award entry for alumni, previous year, or passed out students.</p>
@@ -1988,7 +1991,7 @@ async function initClassAwardsUI(container) {
                         <!-- 1st Place -->
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                <label style="font-weight:700; color:#16a34a; font-size:0.83rem;">🥇 1st Place Winners</label>
+                                <label style="font-weight:700; color:#16a34a; font-size:0.83rem;">#1 — 1st Place Winners</label>
                                 <button type="button" class="btn btn-secondary btn-sm" id="btnAddFirstRow" style="font-size:0.75rem; font-weight:700; padding:2px 8px;">+ Add Another</button>
                             </div>
                             <div id="boeFirstRows" style="display:flex; flex-direction:column; gap:0.4rem;"></div>
@@ -1997,7 +2000,7 @@ async function initClassAwardsUI(container) {
                         <!-- 2nd Place -->
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                <label style="font-weight:700; color:#ea580c; font-size:0.83rem;">🥈 2nd Place Winners</label>
+                                <label style="font-weight:700; color:#ea580c; font-size:0.83rem;">#2 — 2nd Place Winners</label>
                                 <button type="button" class="btn btn-secondary btn-sm" id="btnAddSecondRow" style="font-size:0.75rem; font-weight:700; padding:2px 8px;">+ Add Another</button>
                             </div>
                             <div id="boeSecondRows" style="display:flex; flex-direction:column; gap:0.4rem;"></div>
@@ -2006,7 +2009,7 @@ async function initClassAwardsUI(container) {
                         <!-- 3rd Place -->
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                <label style="font-weight:700; color:#b45309; font-size:0.83rem;">🥉 3rd Place Winners (Optional)</label>
+                                <label style="font-weight:700; color:#b45309; font-size:0.83rem;">#3 — 3rd Place Winners (Optional)</label>
                                 <button type="button" class="btn btn-secondary btn-sm" id="btnAddThirdRow" style="font-size:0.75rem; font-weight:700; padding:2px 8px;">+ Add Another</button>
                             </div>
                             <div id="boeThirdRows" style="display:flex; flex-direction:column; gap:0.4rem;"></div>
@@ -2017,9 +2020,9 @@ async function initClassAwardsUI(container) {
                     <div style="border-top:1.5px solid #cbd5e1; padding-top:1rem; margin-top:0.5rem; display:flex; flex-direction:column; gap:0.75rem;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <h4 style="margin:0; font-size:0.9rem; font-weight:800; color:#1e1b4b; display:flex; align-items:center; gap:0.4rem;">
-                                📋 Saved Entries
+                                ${uiIcon('clipboard', { size: 16 })} Saved Entries
                             </h4>
-                            <span id="boeSavedCount" style="font-size:0.75rem; font-weight:700; color:#64748b; background:#f1f5f9; padding:2px 8px; border-radius:9999px;">Loading...</span>
+                            <span id="boeSavedCount" class="badge tabular-nums" style="font-size:0.75rem; font-weight:700; color:#64748b; background:#f1f5f9; padding:2px 8px;">Loading...</span>
                         </div>
                         <div id="boeSavedEntriesList" style="display:flex; flex-direction:column; gap:0.6rem; max-height:280px; overflow-y:auto; padding-right:4px;"></div>
                     </div>
@@ -2027,8 +2030,8 @@ async function initClassAwardsUI(container) {
 
                 <div class="custom-modal-actions" style="display:flex; gap:0.5rem; justify-content:flex-end; border-top:1px solid #e2e8f0; padding-top:0.75rem;">
                     <button type="button" class="btn btn-secondary" id="btnCloseBOEModal" style="min-height:36px; padding:0 1rem; font-size:0.82rem; font-weight:700;">Close</button>
-                    <button type="button" class="btn btn-primary" id="btnSaveBOEModal" style="min-height:36px; padding:0 1.25rem; font-size:0.82rem; font-weight:700;">
-                        💾 Save Entry
+                    <button type="button" class="btn btn-primary" id="btnSaveBOEModal" style="min-height:36px; padding:0 1.25rem; font-size:0.82rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${uiIcon('check', { size: 15 })} Save Entry
                     </button>
                 </div>
             `;
@@ -2054,7 +2057,7 @@ async function initClassAwardsUI(container) {
                 row.style.alignItems = 'center';
                 row.innerHTML = `
                     <input type="text" class="form-input boe-name-input" placeholder="Enter student name..." value="${window.escapeHTML(val)}" style="height:34px; font-size:0.82rem; flex:1;" autocomplete="off">
-                    <button type="button" class="btn-remove-boe-row" style="background:none; border:none; color:#ef4444; font-size:1.1rem; font-weight:bold; cursor:pointer; padding:0 0.3rem;" title="Remove row">✕</button>
+                    <button type="button" class="row-icon-btn btn-remove-boe-row" style="color:#ef4444;" title="Remove row" aria-label="Remove row">${uiIcon('close', { size: 14 })}</button>
                 `;
                 row.querySelector('.btn-remove-boe-row').onclick = () => {
                     row.remove();
@@ -2135,14 +2138,14 @@ async function initClassAwardsUI(container) {
                                     <strong style="color:#0f172a; font-size:0.88rem;">${window.escapeHTML(cName)}</strong>
                                 </div>
                                 <div style="display:flex; gap:0.3rem;">
-                                    <button type="button" class="btn btn-secondary btn-sm btn-edit-boe" data-docid="${docId}" style="padding:2px 8px; font-size:0.75rem; font-weight:700;">✏️ Edit</button>
-                                    <button type="button" class="btn btn-danger btn-sm btn-delete-boe" data-docid="${docId}" style="padding:2px 8px; font-size:0.75rem; font-weight:700;">🗑️ Delete</button>
+                                    <button type="button" class="btn btn-secondary btn-sm btn-edit-boe" data-docid="${docId}" style="padding:2px 8px; font-size:0.75rem; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('edit', { size: 13 })} Edit</button>
+                                    <button type="button" class="btn btn-danger btn-sm btn-delete-boe" data-docid="${docId}" style="padding:2px 8px; font-size:0.75rem; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">${uiIcon('trash', { size: 13 })} Delete</button>
                                 </div>
                             </div>
                             <div style="font-size:0.75rem; color:#475569; display:flex; flex-direction:column; gap:0.15rem; background:#f8fafc; padding:0.4rem 0.6rem; border-radius:6px;">
-                                ${fWinners.length > 0 ? `<div>🥇 <strong style="color:#16a34a;">1st Place:</strong> ${window.escapeHTML(formatNames(fWinners))}</div>` : ''}
-                                ${sWinners.length > 0 ? `<div>🥈 <strong style="color:#ea580c;">2nd Place:</strong> ${window.escapeHTML(formatNames(sWinners))}</div>` : ''}
-                                ${tWinners.length > 0 ? `<div>🥉 <strong style="color:#b45309;">3rd Place:</strong> ${window.escapeHTML(formatNames(tWinners))}</div>` : ''}
+                                ${fWinners.length > 0 ? `<div><strong style="color:#16a34a;">#1 — 1st Place:</strong> ${window.escapeHTML(formatNames(fWinners))}</div>` : ''}
+                                ${sWinners.length > 0 ? `<div><strong style="color:#ea580c;">#2 — 2nd Place:</strong> ${window.escapeHTML(formatNames(sWinners))}</div>` : ''}
+                                ${tWinners.length > 0 ? `<div><strong style="color:#b45309;">#3 — 3rd Place:</strong> ${window.escapeHTML(formatNames(tWinners))}</div>` : ''}
                             </div>
                         </div>
                     `;
@@ -2270,7 +2273,7 @@ async function initClassAwardsUI(container) {
 
                 const saveModalBtn = dialog.querySelector('#btnSaveBOEModal');
                 saveModalBtn.disabled = true;
-                saveModalBtn.textContent = "💾 Saving...";
+                saveModalBtn.textContent = "Saving...";
 
                 try {
                     const targetDocId = `class_award_${cId}_${atId}`;
@@ -2321,7 +2324,7 @@ async function initClassAwardsUI(container) {
                     window.showToast("Failed to save award entries.", "error");
                 } finally {
                     saveModalBtn.disabled = false;
-                    saveModalBtn.textContent = "💾 Save Entry";
+                    saveModalBtn.innerHTML = `${uiIcon('check', { size: 15 })} Save Entry`;
                 }
             };
 
@@ -2382,7 +2385,7 @@ async function initClassAwardsUI(container) {
             }
 
             saveBtn.disabled = true;
-            saveBtn.textContent = '💾 Saving...';
+            saveBtn.textContent = 'Saving...';
 
             try {
                 const docId = `class_award_${selectedClassId}_${selectedAwardTypeId}`;
@@ -2412,7 +2415,7 @@ async function initClassAwardsUI(container) {
                 window.showToast("Failed to save class awards.", "error");
             } finally {
                 saveBtn.disabled = false;
-                saveBtn.textContent = '💾 Save Selections';
+                saveBtn.innerHTML = `${uiIcon('check', { size: 15 })} Save Selections`;
             }
         };
 

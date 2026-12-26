@@ -3,6 +3,7 @@ import {
     collection, doc, getDoc, getDocs, onSnapshot, serverTimestamp, addDoc, deleteDoc, updateDoc, query, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { normalizeClasses } from './categories.js';
+import { uiIcon } from './icon-registry.js';
 
 // Helper to format category slugs and key names into beautifully capitalized human-readable titles
 function formatLabel(str) {
@@ -499,7 +500,7 @@ function renderSpecialCardsGrid() {
         card.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                 <input type="text" class="exp-input special-card-title-input" value="${window.escapeHTML(item.title)}" style="font-weight: 700; font-size: 0.85rem; padding: 0.3rem; margin-right: 0.5rem;" placeholder="Card Title" />
-                <button type="button" class="btn-remove-special-card" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1rem;">❌</button>
+                <button type="button" class="btn-remove-special-card" aria-label="Remove special card" title="Remove special card" style="background: none; border: none; color: #ef4444; cursor: pointer; display:inline-flex; align-items:center; justify-content:center; padding:0.2rem;">${uiIcon('close', { size: 15, frame: false })}</button>
             </div>
             <div style="display: flex; align-items: center; margin-bottom: 0.5rem; gap: 0.5rem;">
                 <label style="font-size: 0.75rem; font-weight: 600; color: #475569;">Quantity:</label>
@@ -1058,11 +1059,13 @@ export async function initExportsView(container, topActions) {
     // Top actions button rendering
     topActions.innerHTML = `
         <div style="display:inline-flex; gap:0.5rem; align-items:center;">
-            <button class="btn btn-secondary" id="syncCachesBtn" style="font-weight:700;">
-                🔄 Sync Caches
+            <button class="btn btn-secondary" id="syncCachesBtn" style="font-weight:700; display:inline-flex; align-items:center; gap:0.4rem;">
+                ${uiIcon('refresh', { size: 15, frame: false })}
+                <span>Sync Caches</span>
             </button>
-            <button class="btn btn-primary" id="newExportBtn" style="font-weight:700;">
-                📥 + New Export
+            <button class="btn btn-primary" id="newExportBtn" style="font-weight:700; display:inline-flex; align-items:center; gap:0.4rem;">
+                ${uiIcon('download', { size: 15, frame: false })}
+                <span>New Export</span>
             </button>
         </div>
     `;
@@ -1092,10 +1095,10 @@ export async function initExportsView(container, topActions) {
                     <label class="exp-control-label">Status</label>
                     <select id="expFilterStatus" class="exp-input">
                         <option value="">All Statuses</option>
-                        <option value="Pending">⌛ Pending</option>
-                        <option value="Processing">⚙️ Processing</option>
-                        <option value="Completed">✅ Completed</option>
-                        <option value="Failed">❌ Failed</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Failed">Failed</option>
                     </select>
                 </div>
                 <div class="exp-control-group">
@@ -1113,31 +1116,33 @@ export async function initExportsView(container, topActions) {
             </div>
 
             <!-- History Logs Grid/List -->
-            <div class="card" style="padding:1.25rem; border-color:#cbd5e1; width:100%; box-shadow:0 1px 3px rgba(0,0,0,0.05); box-sizing:border-box;">
+            <div class="card" style="padding:1.25rem; border-color:var(--geo-border); width:100%; box-shadow:none; box-sizing:border-box;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
-                    <h3 style="font-size:1rem; font-weight:800; color:#0f172a; margin:0; display:flex; align-items:center; gap:0.4rem;">
-                        📜 Export History Logs
+                    <h3 style="font-size:1rem; font-weight:800; color:var(--geo-ink); margin:0; display:flex; align-items:center; gap:0.5rem;">
+                        ${uiIcon('clipboard', { size: 18 })}
+                        <span>Export History Logs</span>
                     </h3>
-                    <button id="btnClearExportHistory" class="btn btn-danger btn-sm" style="min-height:28px; padding:0 0.75rem; font-size:0.75rem; font-weight:700; display:flex; align-items:center; gap:0.25rem;" disabled>
-                        🗑️ Clear
+                    <button id="btnClearExportHistory" class="btn btn-danger btn-sm" style="min-height:28px; padding:0 0.75rem; font-size:0.75rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;" disabled>
+                        ${uiIcon('trash', { size: 13, frame: false })}
+                        <span>Clear</span>
                     </button>
                 </div>
                 
                 <!-- Desktop Table Grid -->
-                <div class="exp-desktop-table" style="overflow-x:auto; background:#fff; border:1px solid #e2e8f0; border-radius:12px; width:100%;">
-                    <table style="width:100%; border-collapse:collapse; min-width:850px; font-size:0.85rem; color:#1e293b;">
+                <div class="exp-desktop-table" style="overflow-x:auto; background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; width:100%;">
+                    <table style="width:100%; border-collapse:collapse; min-width:850px; font-size:0.85rem; color:var(--geo-ink);">
                         <thead>
-                            <tr style="background:#f8fafc; border-bottom:2px solid #cbd5e1; text-align:left;">
-                                <th style="color:#475569; font-weight:700;">Export Type</th>
-                                <th style="color:#475569; font-weight:700;">Scope</th>
-                                <th style="color:#475569; font-weight:700; width:170px;">Created Date</th>
-                                <th style="color:#475569; font-weight:700; width:140px; text-align:center;">Generated By</th>
-                                <th style="color:#475569; font-weight:700; width:140px; text-align:center;">Status</th>
-                                <th style="color:#475569; font-weight:700; width:220px; text-align:center;">Actions</th>
+                            <tr style="background:var(--geo-surface-2); border-bottom:1px solid var(--geo-border); text-align:left;">
+                                <th style="color:var(--geo-ink-muted); font-weight:700;">Export Type</th>
+                                <th style="color:var(--geo-ink-muted); font-weight:700;">Scope</th>
+                                <th style="color:var(--geo-ink-muted); font-weight:700; width:170px;">Created Date</th>
+                                <th style="color:var(--geo-ink-muted); font-weight:700; width:140px; text-align:center;">Generated By</th>
+                                <th style="color:var(--geo-ink-muted); font-weight:700; width:140px; text-align:center;">Status</th>
+                                <th style="color:var(--geo-ink-muted); font-weight:700; width:220px; text-align:center;">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="exportHistoryBody">
-                            <tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b;">Loading history...</td></tr>
+                            <tr><td colspan="6" style="text-align:center; padding:2rem; color:var(--geo-ink-muted);">Loading history...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1155,10 +1160,10 @@ export async function initExportsView(container, topActions) {
     document.getElementById("syncCachesBtn").onclick = async () => {
         const btn = document.getElementById("syncCachesBtn");
         btn.disabled = true;
-        btn.textContent = '⏳ Syncing...';
+        btn.innerHTML = `${uiIcon('pending', { size: 15, frame: false })}<span>Syncing...</span>`;
         await loadStaticData(true);
         btn.disabled = false;
-        btn.textContent = '🔄 Sync Caches';
+        btn.innerHTML = `${uiIcon('refresh', { size: 15, frame: false })}<span>Sync Caches</span>`;
         window.showToast("Caches successfully refreshed!", "success");
     };
 
@@ -1201,7 +1206,7 @@ export async function initExportsView(container, topActions) {
             if (!confirmed) return;
 
             clearBtn.disabled = true;
-            clearBtn.textContent = '⏳ Clearing...';
+            clearBtn.innerHTML = `${uiIcon('pending', { size: 13, frame: false })}<span>Clearing...</span>`;
 
             try {
                 const instId = window.currentInstituteId;
@@ -1218,7 +1223,7 @@ export async function initExportsView(container, topActions) {
                 window.showToast("Failed to clear export history.", "error");
             } finally {
                 clearBtn.disabled = false;
-                clearBtn.innerHTML = '🗑️ Clear';
+                clearBtn.innerHTML = `${uiIcon('trash', { size: 13, frame: false })}<span>Clear</span>`;
             }
         };
     }
@@ -1333,30 +1338,30 @@ function renderExportStats() {
 
     row.innerHTML = `
         <div class="exp-stat-card">
-            <span class="exp-stat-icon">📦</span>
+            <span class="exp-stat-icon" style="background:var(--geo-accent-tint); color:var(--geo-accent); border:1px solid var(--geo-accent-soft);">${uiIcon('exports', { size: 19, frame: false })}</span>
             <div class="exp-stat-info">
                 <span class="exp-stat-val">${total}</span>
                 <span class="exp-stat-label">Total Exports</span>
             </div>
         </div>
         <div class="exp-stat-card">
-            <span class="exp-stat-icon" style="background:#fef3c7; color:#d97706;">📅</span>
+            <span class="exp-stat-icon" style="background:rgba(245,158,11,0.14); color:#f59e0b; border:1px solid rgba(245,158,11,0.28);">${uiIcon('calendar', { size: 19, frame: false })}</span>
             <div class="exp-stat-info">
-                <span class="exp-stat-val" style="color:#d97706;">${todayCount}</span>
+                <span class="exp-stat-val" style="color:#f59e0b;">${todayCount}</span>
                 <span class="exp-stat-label">Today's Logs</span>
             </div>
         </div>
         <div class="exp-stat-card">
-            <span class="exp-stat-icon" style="background:#fee2e2; color:#dc2626;">📄</span>
+            <span class="exp-stat-icon" style="background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.28);">${uiIcon('programs', { size: 19, frame: false })}</span>
             <div class="exp-stat-info">
-                <span class="exp-stat-val" style="color:#dc2626;">${pdfCount}</span>
+                <span class="exp-stat-val" style="color:#ef4444;">${pdfCount}</span>
                 <span class="exp-stat-label">PDF Prints</span>
             </div>
         </div>
         <div class="exp-stat-card">
-            <span class="exp-stat-icon" style="background:#dcfce7; color:#15803d;">📊</span>
+            <span class="exp-stat-icon" style="background:var(--geo-accent-tint); color:var(--geo-accent); border:1px solid var(--geo-accent-soft);">${uiIcon('chart', { size: 19, frame: false })}</span>
             <div class="exp-stat-info">
-                <span class="exp-stat-val" style="color:#15803d;">${csvCount}</span>
+                <span class="exp-stat-val" style="color:var(--geo-accent);">${csvCount}</span>
                 <span class="exp-stat-label">CSV Sheets</span>
             </div>
         </div>
@@ -1404,11 +1409,11 @@ function renderHistoryLogs() {
 
     // Helper: compile status badge html
     const getStatusBadge = (status) => {
-        if (status === 'Pending') return '<span class="badge" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; font-weight:700;">⌛ Pending</span>';
-        if (status === 'Processing') return '<span class="badge" style="background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:700;">⚙️ Processing</span>';
-        if (status === 'Completed') return '<span class="badge" style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; font-weight:700;">✅ Completed</span>';
-        if (status === 'Failed') return '<span class="badge" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca; font-weight:700;">❌ Failed</span>';
-        return `<span class="badge">${status}</span>`;
+        if (status === 'Pending') return `<span class="badge" style="background:var(--geo-surface-2); color:var(--geo-ink-muted); border:1px solid var(--geo-border); border-radius:7px; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('pending', { size: 13, frame: false })}<span>Pending</span></span>`;
+        if (status === 'Processing') return `<span class="badge" style="background:var(--geo-accent-tint); color:var(--geo-accent); border:1px solid var(--geo-accent-soft); border-radius:7px; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('refresh', { size: 13, frame: false })}<span>Processing</span></span>`;
+        if (status === 'Completed') return `<span class="badge" style="background:var(--geo-accent-tint); color:var(--geo-accent); border:1px solid var(--geo-accent-soft); border-radius:7px; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('check', { size: 13, frame: false })}<span>Completed</span></span>`;
+        if (status === 'Failed') return `<span class="badge" style="background:rgba(239,68,68,0.12); color:#ef4444; border:1px solid rgba(239,68,68,0.3); border-radius:7px; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('warning', { size: 13, frame: false })}<span>Failed</span></span>`;
+        return `<span class="badge" style="border-radius:7px;">${status}</span>`;
     };
 
     // Helper: resolve Scope information
@@ -1524,31 +1529,32 @@ function renderHistoryLogs() {
         const canRetry = exp.status === 'Failed';
 
         return `
-            <tr style="border-bottom:1px solid #cbd5e1; hover:background:#f8fafc;">
-                <td style="font-weight:800; color:#1e1b4b; vertical-align:middle;">📄 ${window.escapeHTML(displayType)}</td>
+            <tr style="border-bottom:1px solid var(--geo-border);">
+                <td style="font-weight:800; color:var(--geo-ink); vertical-align:middle;">
+                    <span style="display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('programs', { size: 15 })}<span>${window.escapeHTML(displayType)}</span></span>
+                </td>
                 <td style="max-width:280px; overflow:hidden; vertical-align:middle;">
                     ${getScopeHtml(exp)}
                 </td>
                 <td style="vertical-align:middle;">
                     ${getFormattedDateHtml(exp.queuedAt)}
                 </td>
-                <td style="color:#475569; font-weight:700; text-align:center; vertical-align:middle;" title="${window.escapeHTML(rawGeneratedBy)}">
+                <td style="color:var(--geo-ink-muted); font-weight:700; text-align:center; vertical-align:middle;" title="${window.escapeHTML(rawGeneratedBy)}">
                     ${window.escapeHTML(displayGeneratedBy)}
                 </td>
                 <td style="text-align:center; vertical-align:middle;">${getStatusBadge(exp.status)}</td>
                 <td style="text-align:center; vertical-align:middle;">
-                    <div class="exp-action-btn-cluster" style="display:flex; justify-content:center; gap:0.25rem; align-items:center;">
-                        <button type="button" class="btn btn-print-exp" data-id="${exp.id}" ${canDownload ? '' : 'disabled'} style="background:${canDownload ? '#eff6ff' : '#f8fafc'}; color:${canDownload ? '#1d4ed8' : '#94a3b8'}; border:1px solid ${canDownload ? '#93c5fd' : '#cbd5e1'}; cursor:${canDownload ? 'pointer' : 'not-allowed'}; font-weight:700;">
-                            🖨️ Print
+                    <div class="exp-action-btn-cluster" style="display:flex; justify-content:center; gap:0.3rem; align-items:center;">
+                        <button type="button" class="btn btn-print-exp" data-id="${exp.id}" ${canDownload ? '' : 'disabled'} style="background:${canDownload ? 'var(--geo-accent-tint)' : 'var(--geo-surface-2)'}; color:${canDownload ? 'var(--geo-accent)' : 'var(--geo-ink-muted)'}; border:1px solid ${canDownload ? 'var(--geo-accent-soft)' : 'var(--geo-border)'}; cursor:${canDownload ? 'pointer' : 'not-allowed'}; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem; border-radius:8px; padding:0.35rem 0.65rem;">
+                            ${uiIcon('printer', { size: 14, frame: false })}
+                            <span>Print</span>
                         </button>
-                        <button type="button" class="btn-action-icon btn-action-more dots-btn exp-dots-btn" 
+                        <button type="button" class="row-icon-btn btn-action-more dots-btn exp-dots-btn" 
                             data-id="${exp.id}" 
                             data-can-download="${canDownload}"
                             data-can-retry="${canRetry}"
-                            style="border:1px solid #cbd5e1; border-radius:8px; padding:0.35rem; display:inline-flex; align-items:center; justify-content:center; background:#ffffff; cursor:pointer;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem; color:#475569;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                            </svg>
+                            aria-label="More export actions">
+                            ${uiIcon('more', { size: 15, frame: false })}
                         </button>
                     </div>
                 </td>
@@ -1585,10 +1591,10 @@ function renderHistoryLogs() {
         return `
             <div class="exp-mobile-card">
                 <div class="exp-mobile-row">
-                    <span style="font-weight:800; font-size:0.95rem; color:#1e1b4b;">📄 ${window.escapeHTML(displayType)}</span>
+                    <span style="font-weight:800; font-size:0.95rem; color:var(--geo-ink); display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('programs', { size: 15 })}<span>${window.escapeHTML(displayType)}</span></span>
                     <span>${getStatusBadge(exp.status)}</span>
                 </div>
-                <div style="border-top:1px solid #e2e8f0; padding-top:0.5rem; display:flex; flex-direction:column; gap:0.25rem;">
+                <div style="border-top:1px solid var(--geo-border); padding-top:0.5rem; display:flex; flex-direction:column; gap:0.25rem;">
                     <div class="exp-mobile-row" style="align-items:flex-start;">
                         <span class="exp-mobile-label">Scope:</span>
                         <div style="text-align:right;">
@@ -1597,7 +1603,7 @@ function renderHistoryLogs() {
                     </div>
                     <div class="exp-mobile-row">
                         <span class="exp-mobile-label">Date:</span>
-                        <span class="exp-mobile-val" style="font-size:0.75rem; color:#64748b;">${mobileDateStr}</span>
+                        <span class="exp-mobile-val" style="font-size:0.75rem; color:var(--geo-ink-muted);">${mobileDateStr}</span>
                     </div>
                     <div class="exp-mobile-row">
                         <span class="exp-mobile-label">By:</span>
@@ -1605,17 +1611,17 @@ function renderHistoryLogs() {
                     </div>
                 </div>
                 <div class="exp-mobile-actions" style="display:flex; align-items:center; gap:0.5rem; margin-top:0.5rem;">
-                    <button type="button" class="btn btn-print-exp" data-id="${exp.id}" ${canDownload ? '' : 'disabled'} style="flex:1; background:${canDownload ? '#eff6ff' : '#f8fafc'}; color:${canDownload ? '#1d4ed8' : '#94a3b8'}; border:1px solid ${canDownload ? '#93c5fd' : '#cbd5e1'}; cursor:${canDownload ? 'pointer' : 'not-allowed'}; font-weight:700; border-radius:8px; min-height:38px; display:inline-flex; align-items:center; justify-content:center; gap:0.25rem;">
-                        🖨️ Print
+                    <button type="button" class="btn btn-print-exp" data-id="${exp.id}" ${canDownload ? '' : 'disabled'} style="flex:1; background:${canDownload ? 'var(--geo-accent-tint)' : 'var(--geo-surface-2)'}; color:${canDownload ? 'var(--geo-accent)' : 'var(--geo-ink-muted)'}; border:1px solid ${canDownload ? 'var(--geo-accent-soft)' : 'var(--geo-border)'}; cursor:${canDownload ? 'pointer' : 'not-allowed'}; font-weight:700; border-radius:8px; min-height:38px; display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">
+                        ${uiIcon('printer', { size: 14, frame: false })}
+                        <span>Print</span>
                     </button>
-                    <button type="button" class="btn-action-icon btn-action-more dots-btn exp-dots-btn" 
+                    <button type="button" class="row-icon-btn btn-action-more dots-btn exp-dots-btn" 
                         data-id="${exp.id}" 
                         data-can-download="${canDownload}"
                         data-can-retry="${canRetry}"
-                        style="min-height:38px; width:44px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; cursor:pointer;">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem; color:#475569;">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                        </svg>
+                        aria-label="More export actions"
+                        style="min-height:38px; width:44px;">
+                        ${uiIcon('more', { size: 15, frame: false })}
                     </button>
                 </div>
             </div>
@@ -1656,15 +1662,17 @@ function openExportsDropdown(btn) {
 
     dropdown.innerHTML = `
         <button class="dropdown-item btn-download-dropdown" style="display: none !important;" ${canDownload ? '' : 'disabled'}>
-            📥 Download
+            ${uiIcon('download', { size: 14, frame: false })} Download
         </button>
         ${canRetry ? `
-        <button class="dropdown-item btn-retry-dropdown" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#1d4ed8; text-align:left; cursor:pointer;">
-            🔄 Retry
+        <button class="dropdown-item btn-retry-dropdown" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:var(--geo-accent); text-align:left; cursor:pointer;">
+            ${uiIcon('refresh', { size: 14, frame: false })}
+            <span>Retry</span>
         </button>
         ` : ''}
-        <button class="dropdown-item btn-delete-dropdown text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#dc2626; text-align:left; cursor:pointer;">
-            🗑️ Delete
+        <button class="dropdown-item btn-delete-dropdown text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#ef4444; text-align:left; cursor:pointer;">
+            ${uiIcon('trash', { size: 14, frame: false })}
+            <span>Delete</span>
         </button>
     `;
 
@@ -1742,9 +1750,9 @@ function ensureExportDrawerExists() {
 
     drawer.innerHTML = `
         <div class="modal" style="width: 95%; max-width: 1050px; height: 90vh; max-height: 90vh; display: flex; flex-direction: column; border-radius: 20px;">
-            <div class="modal-header" style="border-bottom:1px solid #e2e8f0; padding:1.25rem 1.5rem;">
-                <h3 id="exportDrawerTitle" style="font-weight: 800; font-size:1.15rem; display:flex; align-items:center; gap:0.5rem;">📤 Generate Event Document</h3>
-                <button class="close-modal" id="closeExportDrawerBtn" style="font-size:1.5rem;">&times;</button>
+            <div class="modal-header" style="border-bottom:1px solid var(--geo-border); padding:1.25rem 1.5rem;">
+                <h3 id="exportDrawerTitle" style="font-weight: 800; font-size:1.15rem; display:flex; align-items:center; gap:0.5rem;">${uiIcon('exports', { size: 19 })}<span>Generate Event Document</span></h3>
+                <button class="close-modal" id="closeExportDrawerBtn" aria-label="Close export modal">${uiIcon('close', { size: 16, frame: false })}</button>
             </div>
             <div class="modal-body" id="exportDrawerBody" style="padding: 1.5rem; overflow: hidden; flex: 1; display:flex; flex-direction:column; min-height:0; box-sizing:border-box;">
                 <!-- dynamic V2 panel grid injected -->
@@ -2585,8 +2593,8 @@ async function computeAndRenderCertificates(forceRefresh = false) {
         if (btnPrintAll) {
             btnPrintAll.disabled = certList.length === 0;
             btnPrintAll.innerHTML = certList.length > 0 
-                ? `🖨️ Print All (${certList.length} Certificates)` 
-                : `🖨️ Print All (0 Certificates)`;
+                ? `${uiIcon('printer', { size: 16, frame: false })}<span>Print All (${certList.length} Certificates)</span>`
+                : `${uiIcon('printer', { size: 16, frame: false })}<span>Print All (0 Certificates)</span>`;
         }
 
         updateLiveCertificatePreview();
@@ -2605,9 +2613,9 @@ function updateLiveCertificatePreview() {
 
     if (total === 0) {
         scaleWrapper.innerHTML = `
-            <div style="background:#fff; border-radius:12px; width:297mm; height:210mm; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#64748b; font-family:sans-serif; text-align:center; padding:2rem; box-sizing:border-box; box-shadow:0 10px 25px rgba(0,0,0,0.1);">
-                <div style="font-size:3.5rem; margin-bottom:1rem;">🎖️</div>
-                <h3 style="margin:0; color:#1e1b4b; font-size:1.6rem; font-weight:800;">No Matching Certificate Recipients Found</h3>
+            <div style="background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; width:297mm; height:210mm; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--geo-ink-muted); font-family:sans-serif; text-align:center; padding:2rem; box-sizing:border-box;">
+                <div style="margin-bottom:1rem; color:var(--geo-accent);">${uiIcon('trophy', { size: 46 })}</div>
+                <h3 style="margin:0; color:var(--geo-ink); font-size:1.6rem; font-weight:800;">No Matching Certificate Recipients Found</h3>
                 <p style="margin-top:0.6rem; font-size:1.1rem; max-width:500px;">Publish program results or adjust your filters above to preview certificates.</p>
             </div>
         `;
@@ -2743,7 +2751,7 @@ function renderDrawerContent() {
     if (!body) return;
 
     let catOptions = '<option value="">All Categories</option>';
-    catOptions += '<option value="general_programs">⭐ General Programs</option>';
+    catOptions += '<option value="general_programs">General Programs</option>';
     allCategories.forEach(c => {
         catOptions += `<option value="${c.id}">${window.escapeHTML(c.name)}</option>`;
     });
@@ -2760,99 +2768,100 @@ function renderDrawerContent() {
                 
                 <!-- Left: Export Visual Selector Cards (Phase 2) -->
                 <div class="exp-type-cards">
-                    <span style="font-weight:800; color:#475569; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; display:block; margin-bottom:0.25rem;">
+                    <span style="font-weight:800; color:var(--geo-ink-muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; display:block; margin-bottom:0.25rem;">
                         1. Select Export Type
                     </span>
 
                     <div class="exp-type-card active" data-type="Green Room Sign">
-                        <span style="font-size:2rem; background:#f5f3ff; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">🚪</span>
+                        <span style="background:var(--geo-accent-tint); color:var(--geo-accent); border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid var(--geo-accent-soft); flex-shrink:0;">${uiIcon('stage', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Green Room Sign</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Attendance checklist & signatures</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Green Room Sign</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Attendance checklist & signatures</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Valuation Sheet">
-                        <span style="font-size:2rem; background:#fffbeb; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">📝</span>
+                        <span style="background:rgba(245,158,11,0.14); color:#f59e0b; border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(245,158,11,0.28); flex-shrink:0;">${uiIcon('marks', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Valuation Sheet</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">2x2 A4 grid judges marks layouts</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Valuation Sheet</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">2x2 A4 grid judges marks layouts</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Call List">
-                        <span style="font-size:2rem; background:#eff6ff; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">📣</span>
+                        <span style="background:var(--geo-accent-tint); color:var(--geo-accent); border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid var(--geo-accent-soft); flex-shrink:0;">${uiIcon('megaphone', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Call List</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Stage calling large numbers list</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Call List</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Stage calling large numbers list</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Chest Number List">
-                        <span style="font-size:2rem; background:#fee2e2; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">🎫</span>
+                        <span style="background:rgba(239,68,68,0.12); color:#ef4444; border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(239,68,68,0.25); flex-shrink:0;">${uiIcon('tag', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Chest Number List</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Check participant chest numbers & details</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Chest Number List</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Check participant chest numbers & details</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Program Participation Register">
-                        <span style="font-size:2rem; background:#fef3c7; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">📋</span>
+                        <span style="background:rgba(245,158,11,0.14); color:#f59e0b; border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(245,158,11,0.28); flex-shrink:0;">${uiIcon('clipboard', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Program Participation Register</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Printable participation check matrix</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Program Participation Register</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Printable participation check matrix</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Results">
-                        <span style="font-size:2rem; background:#f0fdf4; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">🏆</span>
+                        <span style="background:var(--geo-accent-tint); color:var(--geo-accent); border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid var(--geo-accent-soft); flex-shrink:0;">${uiIcon('trophy', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Results Reports</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Standings, category champs, podiums</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Results Reports</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Standings, category champs, podiums</span>
                         </div>
                     </div>
 
                     <div class="exp-type-card" data-type="Certificate">
-                        <span style="font-size:2rem; background:#fef9c3; border-radius:10px; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border:1px solid #ddd;">🎖️</span>
+                        <span style="background:var(--geo-accent-tint); color:var(--geo-accent); border-radius:10px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid var(--geo-accent-soft); flex-shrink:0;">${uiIcon('sparkles', { size: 22, frame: false })}</span>
                         <div style="display:flex; flex-direction:column; gap:0.1rem;">
-                            <strong style="color:#1e1b4b; font-size:0.9rem;">Certificate</strong>
-                            <span style="font-size:0.7rem; color:#64748b; font-weight:600;">Official A4 Achievement Awards</span>
+                            <strong style="color:var(--geo-ink); font-size:0.9rem;">Certificate</strong>
+                            <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600;">Official A4 Achievement Awards</span>
                         </div>
                     </div>
                 </div>
 
                 <!-- Right: Spaced Configurations Parameter Forms (Phase 2) -->
                 <div class="exp-params-panel">
-                    <span style="font-weight:800; color:#475569; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; border-bottom:1px solid #cbd5e1; padding-bottom:0.4rem; display:block;">
+                    <span style="font-weight:800; color:var(--geo-ink-muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; border-bottom:1px solid var(--geo-border); padding-bottom:0.4rem; display:block;">
                         2. Scope Filters & Print Format
                     </span>
 
                     <!-- Container for Certificate Specific Parameters -->
                     <div id="expCertificateContainer" style="display:none; flex-direction:column; gap:1rem; width:100%;">
                         <!-- Compact Certificate Recipient Summary Badge -->
-                        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                            <div style="display:flex; align-items:center; gap:0.5rem;">
-                                <span style="font-size:1.2rem;">🎖️</span>
-                                <span style="font-size:0.85rem; font-weight:800; color:#1e1b4b;">Matching Recipients: <span id="certCountTotal" style="color:#4f46e5; font-size:1rem;">0</span></span>
+                        <div style="background:var(--geo-surface-2); border:1px solid var(--geo-border); border-radius:12px; padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <div style="display:flex; align-items:center; gap:0.5rem; color:var(--geo-accent);">
+                                ${uiIcon('trophy', { size: 18 })}
+                                <span style="font-size:0.85rem; font-weight:800; color:var(--geo-ink);">Matching Recipients: <span id="certCountTotal" style="color:var(--geo-accent); font-size:1rem;">0</span></span>
                             </div>
-                            <div style="display:flex; align-items:center; gap:0.75rem; font-size:0.75rem; font-weight:700;">
-                                <span style="background:#fef3c7; color:#92400e; padding:3px 8px; border-radius:6px;">🥇 1st: <strong id="certCountFirst">0</strong></span>
-                                <span style="background:#f1f5f9; color:#475569; padding:3px 8px; border-radius:6px;">🥈 2nd: <strong id="certCountSecond">0</strong></span>
-                                <span style="background:#ffedd5; color:#9a3412; padding:3px 8px; border-radius:6px;">🥉 3rd: <strong id="certCountThird">0</strong></span>
+                            <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.75rem; font-weight:700;">
+                                <span style="background:rgba(245,158,11,0.14); color:#f59e0b; padding:3px 8px; border-radius:6px; border:1px solid rgba(245,158,11,0.28);">1st: <strong id="certCountFirst">0</strong></span>
+                                <span style="background:var(--geo-surface); color:var(--geo-ink-muted); padding:3px 8px; border-radius:6px; border:1px solid var(--geo-border);">2nd: <strong id="certCountSecond">0</strong></span>
+                                <span style="background:rgba(249,115,22,0.14); color:#f97316; padding:3px 8px; border-radius:6px; border:1px solid rgba(249,115,22,0.28);">3rd: <strong id="certCountThird">0</strong></span>
                             </div>
                         </div>
 
                         <!-- Scope & Program Filters (Clean 2-Column / 3-Row Grid) -->
-                        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
-                            <span style="font-size:0.75rem; font-weight:800; color:#1e1b4b; text-transform:uppercase; letter-spacing:0.04em; border-bottom:1px solid #e2e8f0; padding-bottom:0.4rem;">
-                                🔍 Scope & Filter Options
+                        <div style="background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
+                            <span style="font-size:0.75rem; font-weight:800; color:var(--geo-ink); text-transform:uppercase; letter-spacing:0.04em; border-bottom:1px solid var(--geo-border); padding-bottom:0.4rem; display:inline-flex; align-items:center; gap:0.4rem;">
+                                ${uiIcon('filter', { size: 14, frame: false })}
+                                <span>Scope & Filter Options</span>
                             </span>
 
                             <!-- ROW 1: Program Type | Specific Program -->
                             <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                                 <div style="flex:1; min-width:140px;">
-                                    <label style="font-weight:700; color:#475569; font-size:0.78rem;">PROGRAM TYPE</label>
-                                    <select id="expCertProgType" class="exp-input" style="background:#fff;">
+                                    <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">PROGRAM TYPE</label>
+                                    <select id="expCertProgType" class="exp-input">
                                         <option value="">All Program Types</option>
                                         <option value="stage">Stage Programs</option>
                                         <option value="off stage">Off-Stage Programs</option>
@@ -2862,8 +2871,8 @@ function renderDrawerContent() {
                                     </select>
                                 </div>
                                 <div style="flex:1; min-width:140px;">
-                                    <label style="font-weight:700; color:#475569; font-size:0.78rem;">SPECIFIC PROGRAM</label>
-                                    <select id="expCertProg" class="exp-input" style="background:#fff;">
+                                    <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">SPECIFIC PROGRAM</label>
+                                    <select id="expCertProg" class="exp-input">
                                         <option value="">All Matching Programs</option>
                                     </select>
                                 </div>
@@ -2872,12 +2881,12 @@ function renderDrawerContent() {
                             <!-- ROW 2: Category | Gender -->
                             <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                                 <div style="flex:1; min-width:140px;">
-                                    <label style="font-weight:700; color:#475569; font-size:0.78rem;">CATEGORY</label>
-                                    <select id="expCertCat" class="exp-input" style="background:#fff;">${catOptions}</select>
+                                    <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">CATEGORY</label>
+                                    <select id="expCertCat" class="exp-input">${catOptions}</select>
                                 </div>
                                 <div style="flex:1; min-width:140px;">
-                                    <label style="font-weight:700; color:#475569; font-size:0.78rem;">GENDER</label>
-                                    <select id="expCertGender" class="exp-input" style="background:#fff;">
+                                    <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">GENDER</label>
+                                    <select id="expCertGender" class="exp-input">
                                         <option value="">All Genders</option>
                                         <option value="Boys">Boys</option>
                                         <option value="Girls">Girls</option>
@@ -2887,15 +2896,15 @@ function renderDrawerContent() {
 
                             <!-- ROW 3: Position Filter -->
                             <div>
-                                <label style="font-weight:700; color:#475569; font-size:0.78rem; display:block; margin-bottom:0.3rem;">POSITION</label>
-                                <div id="expCertPosCheckboxes" style="display:flex; gap:10px; margin-top:5px; background:#fff; padding:0.4rem 0.6rem; border:1px solid #cbd5e1; border-radius:6px;">
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer;">
+                                <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem; display:block; margin-bottom:0.3rem;">POSITION</label>
+                                <div id="expCertPosCheckboxes" style="display:flex; gap:10px; margin-top:5px; background:var(--geo-surface-2); padding:0.4rem 0.6rem; border:1px solid var(--geo-border); border-radius:6px;">
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer; color:var(--geo-ink);">
                                         <input type="checkbox" class="exp-cert-pos-chk" value="First" checked> First
                                     </label>
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer;">
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer; color:var(--geo-ink);">
                                         <input type="checkbox" class="exp-cert-pos-chk" value="Second" checked> Second
                                     </label>
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer;">
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.8rem; cursor:pointer; color:var(--geo-ink);">
                                         <input type="checkbox" class="exp-cert-pos-chk" value="Third" checked> Third
                                     </label>
                                 </div>
@@ -2904,89 +2913,90 @@ function renderDrawerContent() {
                         </div>
 
                         <!-- Madrasa Branding & Single Signatory Setup (Persistent Card) -->
-                        <details id="certBrandingDetails" style="background:#fff; border:1px solid #cbd5e1; border-radius:12px; padding:0.85rem; cursor:pointer;">
-                            <summary style="font-size:0.8rem; font-weight:800; color:#1e1b4b; text-transform:uppercase; letter-spacing:0.04em; display:flex; justify-content:space-between; align-items:center;">
-                                <span>🏛️ Madrasa Branding & Signatory Setup</span>
-                                <span style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:none;">(Auto-saved locally)</span>
+                        <details id="certBrandingDetails" style="background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; padding:0.85rem; cursor:pointer;">
+                            <summary style="font-size:0.8rem; font-weight:800; color:var(--geo-ink); text-transform:uppercase; letter-spacing:0.04em; display:flex; justify-content:space-between; align-items:center;">
+                                <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('building', { size: 15, frame: false })}<span>Madrasa Branding & Signatory Setup</span></span>
+                                <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600; text-transform:none;">(Auto-saved locally)</span>
                             </summary>
-                            <div style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.85rem; border-top:1px solid #e2e8f0; padding-top:0.75rem; cursor:default;">
+                            <div style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.85rem; border-top:1px solid var(--geo-border); padding-top:0.75rem; cursor:default;">
                                 <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                                     <div style="flex:1; min-width:160px;">
-                                        <label style="font-weight:700; color:#475569; font-size:0.75rem;">MADRASA / INSTITUTION NAME</label>
+                                        <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.75rem;">MADRASA / INSTITUTION NAME</label>
                                         <input type="text" id="expCertMadrasaName" class="exp-input" placeholder="Enter Madrasa Name" />
                                     </div>
                                     <div style="flex:1; min-width:160px;">
-                                        <label style="font-weight:700; color:#475569; font-size:0.75rem;">DEPARTMENT / TAGLINE</label>
+                                        <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.75rem;">DEPARTMENT / TAGLINE</label>
                                         <input type="text" id="expCertInstitutionSub" class="exp-input" placeholder="DEPARTMENT OF ISLAMIC EDUCATION & CULTURAL AFFAIRS" />
                                     </div>
                                 </div>
 
-                                <div style="display:flex; align-items:center; gap:0.75rem; background:#f8fafc; padding:0.5rem 0.75rem; border-radius:8px; border:1px dashed #cbd5e1;">
-                                    <div id="expCertLogoPreview" style="width:38px; height:38px; border-radius:50%; background:#fff; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:center; overflow:hidden;">
-                                        <span style="font-size:0.65rem; color:#94A3B8; font-weight:700;">Logo</span>
+                                <div style="display:flex; align-items:center; gap:0.75rem; background:var(--geo-surface-2); padding:0.5rem 0.75rem; border-radius:8px; border:1px dashed var(--geo-border-strong);">
+                                    <div id="expCertLogoPreview" style="width:38px; height:38px; border-radius:8px; background:var(--geo-surface); border:1px solid var(--geo-border); display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                                        <span style="font-size:0.65rem; color:var(--geo-ink-muted); font-weight:700;">Logo</span>
                                     </div>
                                     <div style="flex:1;">
-                                        <label for="expCertLogoFile" style="font-size:0.75rem; font-weight:700; color:#4f46e5; cursor:pointer;">📁 Upload Madrasa Logo</label>
+                                        <label for="expCertLogoFile" style="font-size:0.75rem; font-weight:700; color:var(--geo-accent); cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('upload', { size: 14, frame: false })}<span>Upload Madrasa Logo</span></label>
                                         <input type="file" id="expCertLogoFile" accept="image/*" style="display:none;" />
-                                        <div style="font-size:0.65rem; color:#64748b;">PNG or JPG (auto-saved & embedded into all certificates)</div>
+                                        <div style="font-size:0.65rem; color:var(--geo-ink-muted);">PNG or JPG (auto-saved & embedded into all certificates)</div>
                                     </div>
                                     <button type="button" id="expCertClearLogoBtn" style="display:none; background:none; border:none; color:#ef4444; font-size:0.75rem; font-weight:700; cursor:pointer;">Remove</button>
                                 </div>
 
-                                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem; display:flex; flex-direction:column; gap:0.5rem;">
-                                    <span style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase;">Authorized Signatory</span>
+                                <div style="background:var(--geo-surface-2); border:1px solid var(--geo-border); border-radius:8px; padding:0.65rem; display:flex; flex-direction:column; gap:0.5rem;">
+                                    <span style="font-size:0.72rem; font-weight:800; color:var(--geo-ink-muted); text-transform:uppercase;">Authorized Signatory</span>
                                     <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                                         <div style="flex:1; min-width:140px;">
-                                            <label style="font-weight:700; color:#475569; font-size:0.75rem;">SIGNATORY NAME</label>
+                                            <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.75rem;">SIGNATORY NAME</label>
                                             <input type="text" id="expCertSignName" class="exp-input" placeholder="e.g. Mr. Muhammad Rashid" value="${window.escapeHTML(localStorage.getItem('meelad_cert_sign_name') || localStorage.getItem('meelad_cert_sign1_name') || '')}" />
                                         </div>
                                         <div style="flex:1; min-width:140px;">
-                                            <label style="font-weight:700; color:#475569; font-size:0.75rem;">DESIGNATION</label>
+                                            <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.75rem;">DESIGNATION</label>
                                             <input type="text" id="expCertSignTitle" class="exp-input" placeholder="e.g. Principal / General Secretary" />
                                         </div>
                                     </div>
-                                    <div style="display:flex; align-items:center; gap:0.75rem; background:#fff; padding:0.4rem 0.6rem; border-radius:6px; border:1px dashed #cbd5e1;">
+                                    <div style="display:flex; align-items:center; gap:0.75rem; background:var(--geo-surface); padding:0.4rem 0.6rem; border-radius:6px; border:1px dashed var(--geo-border-strong);">
                                         <div id="expCertSignPreview" style="display:inline-flex; align-items:center;"></div>
-                                        <label for="expCertSignFile" style="font-size:0.72rem; font-weight:700; color:#4f46e5; cursor:pointer;">✍️ Upload Signature Image</label>
+                                        <label for="expCertSignFile" style="font-size:0.72rem; font-weight:700; color:var(--geo-accent); cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 13, frame: false })}<span>Upload Signature Image</span></label>
                                         <input type="file" id="expCertSignFile" accept="image/*" style="display:none;" />
                                         <button type="button" id="expCertClearSignBtn" style="display:none; margin-left:auto; background:none; border:none; color:#ef4444; font-size:0.72rem; font-weight:700; cursor:pointer;">Remove Sign</button>
                                     </div>
                                 </div>
 
                                 <div>
-                                    <label style="font-weight:700; color:#475569; font-size:0.75rem;">DATE OF ISSUE</label>
+                                    <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.75rem;">DATE OF ISSUE</label>
                                     <input type="text" id="expCertDate" class="exp-input" placeholder="e.g. 15 September 2026" />
                                 </div>
-                                <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:0.75rem; border-top:1px solid #e2e8f0; padding-top:0.75rem;">
-                                    <span id="expCertSaveToast" style="color:#10b981; font-size:0.75rem; font-weight:700; display:none;">Saved successfully</span>
-                                    <button type="button" id="expCertSaveBrandingBtn" style="background:#10b981; color:#fff; font-weight:700; padding:0.4rem 1rem; border:none; border-radius:6px; font-size:0.75rem; cursor:pointer;">💾 SAVE SETTINGS</button>
+                                <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:0.75rem; border-top:1px solid var(--geo-border); padding-top:0.75rem;">
+                                    <span id="expCertSaveToast" style="color:var(--geo-accent); font-size:0.75rem; font-weight:700; display:none;">Saved successfully</span>
+                                    <button type="button" id="expCertSaveBrandingBtn" class="btn btn-primary" style="font-weight:700; padding:0.4rem 1rem; border-radius:8px; font-size:0.75rem; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('check', { size: 14, frame: false })}<span>SAVE SETTINGS</span></button>
                                 </div>
                             </div>
                         </details>
 
-                        <details id="certProgramColorsDetails" style="background:#fff; border:1px solid #cbd5e1; border-radius:12px; padding:0.85rem; cursor:pointer; margin-top:0.75rem;">
-                            <summary style="font-size:0.8rem; font-weight:800; color:#1e1b4b; text-transform:uppercase; letter-spacing:0.04em; display:flex; justify-content:space-between; align-items:center;">
-                                <span>🎨 Program-Wise Certificate Colors</span>
-                                <span style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:none;">(Overrides default colors)</span>
+                        <details id="certProgramColorsDetails" style="background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; padding:0.85rem; cursor:pointer; margin-top:0.75rem;">
+                            <summary style="font-size:0.8rem; font-weight:800; color:var(--geo-ink); text-transform:uppercase; letter-spacing:0.04em; display:flex; justify-content:space-between; align-items:center;">
+                                <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('palette', { size: 15, frame: false })}<span>Program-Wise Certificate Colors</span></span>
+                                <span style="font-size:0.7rem; color:var(--geo-ink-muted); font-weight:600; text-transform:none;">(Overrides default colors)</span>
                             </summary>
-                            <div style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.85rem; border-top:1px solid #e2e8f0; padding-top:0.75rem; cursor:default;">
-                                <div style="font-size:0.75rem; color:#475569; font-weight:600; margin-bottom:0.5rem;">Configure specific certificate color themes for the filtered programs below. Assigned colors are saved automatically.</div>
-                                <div id="expCertProgramColorsList" style="display:flex; flex-direction:column; gap:0.5rem; max-height:250px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:6px; padding:0.5rem; background:#f8fafc;">
+                            <div style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.85rem; border-top:1px solid var(--geo-border); padding-top:0.75rem; cursor:default;">
+                                <div style="font-size:0.75rem; color:var(--geo-ink-muted); font-weight:600; margin-bottom:0.5rem;">Configure specific certificate color themes for the filtered programs below. Assigned colors are saved automatically.</div>
+                                <div id="expCertProgramColorsList" style="display:flex; flex-direction:column; gap:0.5rem; max-height:250px; overflow-y:auto; border:1px solid var(--geo-border); border-radius:6px; padding:0.5rem; background:var(--geo-surface-2);">
                                     <!-- Rendered by JS -->
                                 </div>
                             </div>
                         </details>
 
                         <!-- Live Interactive Certificate Preview -->
-                        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
+                        <div style="background:var(--geo-surface); border:1px solid var(--geo-border); border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <span style="font-size:0.75rem; font-weight:800; color:#1e1b4b; text-transform:uppercase; letter-spacing:0.04em;">
-                                    👁️ Live Certificate Preview
+                                <span style="font-size:0.75rem; font-weight:800; color:var(--geo-ink); text-transform:uppercase; letter-spacing:0.04em; display:inline-flex; align-items:center; gap:0.4rem;">
+                                    ${uiIcon('eye', { size: 15, frame: false })}
+                                    <span>Live Certificate Preview</span>
                                 </span>
                                 <div id="certPreviewNav" style="display:flex; align-items:center; gap:0.4rem;">
-                                    <button type="button" id="btnCertPrev" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:0.25rem 0.6rem; font-size:0.75rem; font-weight:700; cursor:pointer;">◀</button>
-                                    <span id="certPreviewIndexText" style="font-size:0.75rem; font-weight:700; color:#475569;">1 of 0</span>
-                                    <button type="button" id="btnCertNext" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:0.25rem 0.6rem; font-size:0.75rem; font-weight:700; cursor:pointer;">▶</button>
+                                    <button type="button" id="btnCertPrev" aria-label="Previous certificate" style="background:var(--geo-surface-2); color:var(--geo-ink); border:1px solid var(--geo-border); border-radius:6px; padding:0.25rem 0.5rem; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${uiIcon('chevronLeft', { size: 14, frame: false })}</button>
+                                    <span id="certPreviewIndexText" style="font-size:0.75rem; font-weight:700; color:var(--geo-ink-muted);">1 of 0</span>
+                                    <button type="button" id="btnCertNext" aria-label="Next certificate" style="background:var(--geo-surface-2); color:var(--geo-ink); border:1px solid var(--geo-border); border-radius:6px; padding:0.25rem 0.5rem; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${uiIcon('chevronRight', { size: 14, frame: false })}</button>
                                 </div>
                             </div>
 
@@ -3191,30 +3201,31 @@ function renderDrawerContent() {
                         </div>
 
                         <!-- Paper Packing Configuration (Phase 3 & 4) -->
-                        <div id="paperPackingContainer" style="display:flex; flex-direction:column; gap:0.5rem; background:#fff; border:1px solid #cbd5e1; padding:0.75rem 1rem; border-radius:10px;">
-                            <span style="font-size:0.75rem; font-weight:700; color:#1e1b4b; display:block; text-transform:uppercase; letter-spacing:0.04em;">🌳 ECO-PRINT PAPER OPTIMIZATION</span>
+                        <div id="paperPackingContainer" style="display:flex; flex-direction:column; gap:0.5rem; background:var(--geo-surface); border:1px solid var(--geo-border); padding:0.75rem 1rem; border-radius:10px;">
+                            <span style="font-size:0.75rem; font-weight:700; color:var(--geo-ink); display:flex; align-items:center; gap:0.4rem; text-transform:uppercase; letter-spacing:0.04em;">${uiIcon('layers', { size: 14, frame: false })}<span>ECO-PRINT PAPER OPTIMIZATION</span></span>
                             <div style="display:flex; align-items:center; gap:0.5rem;">
                                 <input type="checkbox" id="expCompactPacking" checked style="width:1.2rem; height:1.2rem; cursor:pointer;" />
-                                <label for="expCompactPacking" style="font-size:0.8rem; font-weight:700; color:#475569; cursor:pointer; user-select:none;">
+                                <label for="expCompactPacking" style="font-size:0.8rem; font-weight:700; color:var(--geo-ink-muted); cursor:pointer; user-select:none;">
                                     Enable Compact A4 Packing Mode (Conserve Paper & Combine sheets)
                                 </label>
                             </div>
-                            <span id="packingHint" style="font-size:0.68rem; color:#64748b; display:block;">Combine multiple programs continuously to avoid wasting paper on blank space.</span>
+                            <span id="packingHint" style="font-size:0.68rem; color:var(--geo-ink-muted); display:block;">Combine multiple programs continuously to avoid wasting paper on blank space.</span>
                         </div>
 
                         <!-- Team Background Manager Container -->
-                        <div id="teamBgContainer" style="display:none; flex-direction:column; gap:0.75rem; background:#fff; border:1px solid #cbd5e1; padding:0.75rem 1rem; border-radius:10px;">
-                            <span style="font-size:0.75rem; font-weight:700; color:#1e1b4b; display:block; text-transform:uppercase; letter-spacing:0.04em;">🖼️ Team Background Manager</span>
+                        <div id="teamBgContainer" style="display:none; flex-direction:column; gap:0.75rem; background:var(--geo-surface); border:1px solid var(--geo-border); padding:0.75rem 1rem; border-radius:10px;">
+                            <span style="font-size:0.75rem; font-weight:700; color:var(--geo-ink); display:flex; align-items:center; gap:0.4rem; text-transform:uppercase; letter-spacing:0.04em;">${uiIcon('palette', { size: 14, frame: false })}<span>Team Background Manager</span></span>
                             <div style="display:flex; align-items:center; gap:0.5rem;">
                                 <input type="checkbox" id="expEnableTeamBg" style="width:1.2rem; height:1.2rem; cursor:pointer;" />
-                                <label for="expEnableTeamBg" style="font-size:0.8rem; font-weight:700; color:#475569; cursor:pointer; user-select:none;">
+                                <label for="expEnableTeamBg" style="font-size:0.8rem; font-weight:700; color:var(--geo-ink-muted); cursor:pointer; user-select:none;">
                                     Enable Team Background Images
                                 </label>
                             </div>
-                            <div id="teamBgManagerContent" style="display:none; flex-direction:column; gap:0.75rem; width:100%; border-top:1.5px dashed #cbd5e1; padding-top:0.75rem;">
+                            <div id="teamBgManagerContent" style="display:none; flex-direction:column; gap:0.75rem; width:100%; border-top:1px dashed var(--geo-border-strong); padding-top:0.75rem;">
                                 <div style="display:flex; justify-content:flex-end;">
-                                    <button type="button" id="btnResetAllTeamBgs" class="btn btn-danger" style="background:#ef4444; color:#fff; border:none; padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
-                                        🔄 Reset All Team Backgrounds
+                                    <button type="button" id="btnResetAllTeamBgs" class="btn btn-danger" style="background:#ef4444; color:#fff; border:none; padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">
+                                        ${uiIcon('refresh', { size: 13, frame: false })}
+                                        <span>Reset All Team Backgrounds</span>
                                     </button>
                                 </div>
                                 <div id="teamBgGrid"></div>
@@ -3222,32 +3233,34 @@ function renderDrawerContent() {
                         </div>
 
                         <!-- Chest Number Card Background Container -->
-                        <div id="chestNumBgContainer" style="display:none; flex-direction:column; gap:0.75rem; background:#fff; border:1px solid #cbd5e1; padding:0.75rem 1rem; border-radius:10px;">
-                            <span style="font-size:0.75rem; font-weight:700; color:#1e1b4b; display:block; text-transform:uppercase; letter-spacing:0.04em;">🖼️ DEFAULT CHEST NUMBER CARD BACKGROUND</span>
-                            <div id="defaultChestNumBgGrid" style="display: grid; grid-template-columns: 1fr; gap: 1rem; width: 100%; border-bottom:1px solid #e2e8f0; padding-bottom: 0.75rem;"></div>
+                        <div id="chestNumBgContainer" style="display:none; flex-direction:column; gap:0.75rem; background:var(--geo-surface); border:1px solid var(--geo-border); padding:0.75rem 1rem; border-radius:10px;">
+                            <span style="font-size:0.75rem; font-weight:700; color:var(--geo-ink); display:flex; align-items:center; gap:0.4rem; text-transform:uppercase; letter-spacing:0.04em;">${uiIcon('palette', { size: 14, frame: false })}<span>DEFAULT CHEST NUMBER CARD BACKGROUND</span></span>
+                            <div id="defaultChestNumBgGrid" style="display: grid; grid-template-columns: 1fr; gap: 1rem; width: 100%; border-bottom:1px solid var(--geo-border); padding-bottom: 0.75rem;"></div>
 
-                            <span style="font-size:0.75rem; font-weight:700; color:#1e1b4b; display:block; text-transform:uppercase; letter-spacing:0.04em; margin-top:0.75rem;">🖼️ Team-Wise Chest Number Card Backgrounds</span>
+                            <span style="font-size:0.75rem; font-weight:700; color:var(--geo-ink); display:flex; align-items:center; gap:0.4rem; text-transform:uppercase; letter-spacing:0.04em; margin-top:0.75rem;">${uiIcon('palette', { size: 14, frame: false })}<span>Team-Wise Chest Number Card Backgrounds</span></span>
                             <div style="display:flex; justify-content:flex-end;">
-                                <button type="button" id="btnResetAllChestNumBgs" class="btn btn-danger" style="background:#ef4444; color:#fff; border:none; padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
-                                    🔄 Reset All Backgrounds
+                                <button type="button" id="btnResetAllChestNumBgs" class="btn btn-danger" style="background:#ef4444; color:#fff; border:none; padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">
+                                    ${uiIcon('refresh', { size: 13, frame: false })}
+                                    <span>Reset All Backgrounds</span>
                                 </button>
                             </div>
                             <div id="chestNumTeamBgGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; width: 100%;"></div>
                         </div>
 
                         <!-- Special / Staff Cards Container -->
-                        <div id="specialCardsContainer" style="display:none; flex-direction:column; gap:0.75rem; background:#fff; border:1px solid #cbd5e1; padding:0.75rem 1rem; border-radius:10px; margin-top:0.75rem;">
-                            <span style="font-size:0.75rem; font-weight:700; color:#1e1b4b; display:block; text-transform:uppercase; letter-spacing:0.04em;">🎟️ Special / Staff Cards</span>
+                        <div id="specialCardsContainer" style="display:none; flex-direction:column; gap:0.75rem; background:var(--geo-surface); border:1px solid var(--geo-border); padding:0.75rem 1rem; border-radius:10px; margin-top:0.75rem;">
+                            <span style="font-size:0.75rem; font-weight:700; color:var(--geo-ink); display:flex; align-items:center; gap:0.4rem; text-transform:uppercase; letter-spacing:0.04em;">${uiIcon('tag', { size: 14, frame: false })}<span>Special / Staff Cards</span></span>
                             <div style="display:flex; align-items:center; gap:0.5rem;">
                                 <input type="checkbox" id="expEnableSpecialCards" style="width:1.2rem; height:1.2rem; cursor:pointer;" />
-                                <label for="expEnableSpecialCards" style="font-size:0.8rem; font-weight:700; color:#475569; cursor:pointer; user-select:none;">
+                                <label for="expEnableSpecialCards" style="font-size:0.8rem; font-weight:700; color:var(--geo-ink-muted); cursor:pointer; user-select:none;">
                                     Enable Special / Staff Cards
                                 </label>
                             </div>
-                            <div id="specialCardsManagerContent" style="display:none; flex-direction:column; gap:0.75rem; width:100%; border-top:1.5px dashed #cbd5e1; padding-top:0.75rem;">
+                            <div id="specialCardsManagerContent" style="display:none; flex-direction:column; gap:0.75rem; width:100%; border-top:1px dashed var(--geo-border-strong); padding-top:0.75rem;">
                                 <div style="display:flex; justify-content:flex-end;">
-                                    <button type="button" id="btnAddSpecialCard" class="btn btn-primary" style="background:#4f46e5; color:#fff; border:none; padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
-                                        ➕ Add Card Type
+                                    <button type="button" id="btnAddSpecialCard" class="btn btn-primary" style="padding:0.4rem 0.8rem; border-radius:6px; font-size:0.72rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                                        ${uiIcon('plus', { size: 13, frame: false })}
+                                        <span>Add Card Type</span>
                                     </button>
                                 </div>
                                 <div id="specialCardsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; width: 100%;"></div>
@@ -3255,10 +3268,10 @@ function renderDrawerContent() {
                         </div>
 
                         <!-- Format & Layout -->
-                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; border-top:1px solid #cbd5e1; padding-top:0.75rem; width:100%; margin-top:auto;">
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; border-top:1px solid var(--geo-border); padding-top:0.75rem; width:100%; margin-top:auto;">
                             <div style="flex:1; min-width:140px;">
-                                <label style="font-weight:700; color:#475569; font-size:0.78rem;">LAYOUT ORIENTATION</label>
-                                <select id="expOrientation" class="exp-input" style="background:#fff;">
+                                <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">LAYOUT ORIENTATION</label>
+                                <select id="expOrientation" class="exp-input">
                                     <option value="portrait">A4 Portrait (Vertical)</option>
                                     <option value="landscape">A4 Landscape (Horizontal)</option>
                                     <option value="a3_portrait">A3 Portrait (Vertical)</option>
@@ -3267,8 +3280,8 @@ function renderDrawerContent() {
                                 </select>
                             </div>
                             <div style="flex:1; min-width:140px;">
-                                <label style="font-weight:700; color:#475569; font-size:0.78rem;">DOWNLOAD FORMAT</label>
-                                <select id="expFormat" class="exp-input" style="background:#fff;">
+                                <label style="font-weight:700; color:var(--geo-ink-muted); font-size:0.78rem;">DOWNLOAD FORMAT</label>
+                                <select id="expFormat" class="exp-input">
                                     <option value="pdf">PDF Printable Sheet</option>
                                     <option value="csv">CSV Spreadsheet</option>
                                 </select>
@@ -3279,16 +3292,18 @@ function renderDrawerContent() {
             </div>
 
             <!-- Footer Action Panel -->
-            <div class="modal-actions" style="margin-top:0.25rem; border-top:1px solid #e2e8f0; padding-top:0.75rem; display:flex; align-items:center;">
+            <div class="modal-actions" style="margin-top:0.25rem; border-top:1px solid var(--geo-border); padding-top:0.75rem; display:flex; align-items:center;">
                 <button type="button" class="btn btn-secondary" id="btnNewExpCancel" style="min-height:44px; padding:0.5rem 1.5rem;">Cancel</button>
                 <div id="standardExportActions" style="margin-left:auto; display:flex;">
-                    <button type="button" class="btn btn-primary" id="btnNewExpGenerate" style="font-weight:800; min-width:180px; min-height:44px; padding:0.5rem 1.5rem; font-size:0.9rem;">
-                        ⚡ Generate Export
+                    <button type="button" class="btn btn-primary" id="btnNewExpGenerate" style="font-weight:800; min-width:180px; min-height:44px; padding:0.5rem 1.5rem; font-size:0.9rem; display:inline-flex; align-items:center; justify-content:center; gap:0.45rem;">
+                        ${uiIcon('bolt', { size: 16, frame: false })}
+                        <span>Generate Export</span>
                     </button>
                 </div>
                 <div id="certificateExportActions" style="margin-left:auto; display:none; gap:0.75rem; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-primary" id="btnCertPrintAll" style="font-weight:800; min-width:200px; min-height:44px; padding:0.5rem 1.75rem; font-size:0.9rem; background:linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);">
-                        🖨️ Print All Certificates
+                    <button type="button" class="btn btn-primary" id="btnCertPrintAll" style="font-weight:800; min-width:200px; min-height:44px; padding:0.5rem 1.75rem; font-size:0.9rem; display:inline-flex; align-items:center; justify-content:center; gap:0.45rem;">
+                        ${uiIcon('printer', { size: 16, frame: false })}
+                        <span>Print All Certificates</span>
                     </button>
                 </div>
             </div>
@@ -4035,7 +4050,7 @@ function renderDrawerContent() {
             includedPositions = Array.from(posChks).map(c => c.value);
             if (includedPositions.length === 0) {
                 btn.disabled = false;
-                btn.innerHTML = '✨ Generate Export';
+                btn.innerHTML = `${uiIcon('bolt', { size: 16, frame: false })}<span>Generate Export</span>`;
                 window.showToast("Please select at least one position.", "error");
                 return;
             }
@@ -4108,7 +4123,7 @@ function renderDrawerContent() {
         if (filteredProgs.length === 0 && selectedType !== 'Results' && selectedType !== 'Chest Number List' && selectedType !== 'Program Participation Register') {
             window.showToast("Cannot generate export: No programs match selected parameters.", "error");
             btn.disabled = false;
-            btn.textContent = '⚡ Generate Export';
+            btn.innerHTML = `${uiIcon('bolt', { size: 16, frame: false })}<span>Generate Export</span>`;
             return;
         }
 
@@ -4221,7 +4236,7 @@ function renderDrawerContent() {
             console.error("Generate write error:", err);
             window.showToast("Failed to queue export document.", "error");
             btn.disabled = false;
-            btn.textContent = '⚡ Generate Export';
+            btn.innerHTML = `${uiIcon('bolt', { size: 16, frame: false })}<span>Generate Export</span>`;
         }
     };
 }
@@ -4233,7 +4248,7 @@ async function simulateExportProcessing(docId) {
     const instId = window.currentInstituteId;
     const docRef = doc(db, "institutes", instId, "exports", docId);
 
-    // Transitions from Pending ➔ Processing after 400ms
+    // Transitions from Pending -> Processing after 400ms
     setTimeout(async () => {
         try {
             await updateDoc(docRef, { status: 'Processing' });
@@ -4246,7 +4261,7 @@ async function simulateExportProcessing(docId) {
                         status: 'Completed',
                         completedIn: `${elapsed}s`
                     });
-                    window.showToast("⚡ Export document generated successfully!", "success");
+                    window.showToast("Export document generated successfully!", "success");
                 } catch (e) {
                     await updateDoc(docRef, { status: 'Failed' });
                 }
@@ -4271,7 +4286,7 @@ async function triggerRetry(exp) {
             completedIn: '—',
             queuedAt: serverTimestamp()
         });
-        window.showToast("🔄 Retrying export generation...", "info");
+        window.showToast("Retrying export generation...", "info");
         simulateExportProcessing(exp.id);
     } catch (e) {
         console.error(e);

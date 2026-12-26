@@ -1,4 +1,5 @@
 import { db, updateDashboardMetadata, getCachedPrograms, getCachedCategories } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 import {
     collection, doc, getDocs, setDoc, onSnapshot, deleteDoc, updateDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -38,7 +39,7 @@ export async function initJudgesView(container, topActions) {
 
     topActions.innerHTML = `
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-            <button class="btn btn-secondary" id="btnBackToMarkEntry" style="font-weight:600;">← Back to Mark Entry</button>
+            <button class="btn btn-secondary" id="btnBackToMarkEntry" style="font-weight:600; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('chevronLeft', { size: 15 })} Back to Mark Entry</button>
             <input type="text" id="judgeSearchInput" class="form-input" placeholder="Search judge..." style="width:220px;" />
             <button class="btn btn-primary" id="btnAddJudge">+ Add Judge</button>
         </div>
@@ -109,7 +110,7 @@ function renderJudgesGrid() {
     if (filtered.length === 0) {
         grid.innerHTML = `
             <div class="empty-state" style="grid-column:1/-1; margin-top:2rem;">
-                <div class="empty-state-icon">🧑‍⚖️</div>
+                <div class="empty-state-icon">${uiIcon('judge', { size: 32, frame: true })}</div>
                 <h3>No Judges Found</h3>
                 <p>Click "+ Add Judge" to register a judge.</p>
             </div>`;
@@ -130,24 +131,24 @@ function renderJudgesGrid() {
 
         card.innerHTML = `
             <div class="card-header">
-                <h3 class="card-title" style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:1.05rem;">
-                    🧑‍⚖️ ${window.escapeHTML(j.name)}
+                <h3 class="card-title" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap; font-size:1.05rem;">
+                    ${uiIcon('judge', { size: 22, frame: true })} ${window.escapeHTML(j.name)}
                     ${statusBadge}
                 </h3>
             </div>
-            <div class="card-body" style="display:flex; flex-direction:column; gap:0.4rem;">
-                <p style="font-size:0.85rem; color:#475569; margin:0;">
-                    📱 <strong>Phone Number:</strong> ${window.escapeHTML(j.mobile)}
+            <div class="card-body" style="display:flex; flex-direction:column; gap:0.45rem;">
+                <p style="font-size:0.85rem; color:var(--text-muted); margin:0; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('phone', { size: 14 })} <strong>Phone Number:</strong> <span class="tabular-nums">${window.escapeHTML(j.mobile)}</span>
                 </p>
-                <p style="font-size:0.85rem; color:#475569; margin:0;">
-                    📚 <strong>Assigned Programs:</strong> ${comps.length}
+                <p style="font-size:0.85rem; color:var(--text-muted); margin:0; display:flex; align-items:center; gap:0.4rem;">
+                    ${uiIcon('layers', { size: 14 })} <strong>Assigned Programs:</strong> <span class="tabular-nums">${comps.length}</span>
                 </p>
-                ${j.notes ? `<p style="font-size:0.8rem; color:#64748b; margin:0; margin-top:0.2rem;">✏️ <em>${window.escapeHTML(j.notes)}</em></p>` : ''}
+                ${j.notes ? `<p style="font-size:0.8rem; color:var(--text-muted); margin:0; margin-top:0.2rem; display:flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 13 })} <em>${window.escapeHTML(j.notes)}</em></p>` : ''}
             </div>
             <div class="card-actions" style="margin-top:auto; padding-top:1rem; gap:0.4rem; display:flex;">
-                <button class="btn btn-secondary btn-sm btn-j-view" data-id="${j.id}">👁️ View</button>
-                <button class="btn btn-secondary btn-sm btn-j-edit" data-id="${j.id}">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm btn-j-delete" data-id="${j.id}">🗑 Delete</button>
+                <button class="btn btn-secondary btn-sm btn-j-view" data-id="${j.id}" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('eye', { size: 14 })} View</button>
+                <button class="btn btn-secondary btn-sm btn-j-edit" data-id="${j.id}" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('edit', { size: 14 })} Edit</button>
+                <button class="btn btn-danger btn-sm btn-j-delete" data-id="${j.id}" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('trash', { size: 14 })} Delete</button>
             </div>
         `;
 
@@ -171,7 +172,7 @@ function openJudgeModal(judgeId = null, existing = {}) {
     const modalTitle = document.getElementById('dynamicModalTitle');
     const modalBody = document.getElementById('dynamicModalBody');
 
-    modalTitle.textContent = judgeId ? "✏️ Edit Judge Profile" : "➕ Register New Judge";
+    modalTitle.textContent = judgeId ? "Edit Judge Profile" : "Register New Judge";
     modalBody.innerHTML = `
         <form id="judgeModalForm" autocomplete="off" style="display:flex; flex-direction:column; gap:1rem;">
             <div class="form-group">
@@ -284,11 +285,11 @@ async function triggerDeleteJudge(judge) {
     const modalTitle = document.getElementById('dynamicModalTitle');
     const modalBody = document.getElementById('dynamicModalBody');
 
-    modalTitle.textContent = "⚠️ Delete Protection";
+    modalTitle.textContent = "Delete Protection";
     modalBody.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:1.25rem; padding:0.5rem;">
             <div style="background:#fff1f2; border:1px solid #fecdd3; border-radius:12px; padding:1.25rem; text-align:center; color:#be123c;">
-                <span style="font-size:2rem;">⚠️</span>
+                <div style="display:inline-flex; justify-content:center;">${uiIcon('warning', { size: 28, frame: true })}</div>
                 <h4 style="margin:0.5rem 0 0.35rem 0; font-weight:800; font-size:1.05rem;">Assigned to Competitions</h4>
                 <p style="font-size:0.8rem; color:#9f1239; line-height:1.4; margin:0;">
                     <strong>${window.escapeHTML(judge.name)}</strong> is currently assigned as a scoring judge for:<br>
@@ -304,12 +305,12 @@ async function triggerDeleteJudge(judge) {
 
             <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.25rem;">
                 <button class="btn btn-secondary w-full" id="btnProtectDisable" style="font-weight:700; border-color:#93c5fd; color:#1d4ed8; background:#eff6ff; text-align:left; padding:0.6rem 1rem;">
-                    🔒 Disable Judge (Recommended)
+                    <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('lock', { size: 15 })} Disable Judge (Recommended)</span>
                     <div style="font-size:0.68rem; font-weight:normal; color:#60a5fa; margin-top:0.15rem;">Hides judge from new selections, but preserves old score history.</div>
                 </button>
                 
                 <button class="btn btn-danger w-full" id="btnProtectRemove" style="font-weight:700; text-align:left; padding:0.6rem 1rem;">
-                    🗑 Remove Assignments & Delete
+                    <span style="display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('trash', { size: 15 })} Remove Assignments & Delete</span>
                     <div style="font-size:0.68rem; font-weight:normal; opacity:0.85; margin-top:0.15rem;">Purges judge names from all program scorings sheets, then deletes profile.</div>
                 </button>
                 
@@ -453,7 +454,7 @@ async function showViewPopup(judge) {
                         ${window.escapeHTML(judge.name)}
                     </h3>
                     <div style="font-size:0.8rem; color:#64748b; margin-top:0.15rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-                        <span>📱 ${window.escapeHTML(judge.mobile)}</span>
+                        <span style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('phone', { size: 13 })} ${window.escapeHTML(judge.mobile)}</span>
                         <span>•</span>
                         <span class="badge" style="padding:0.1rem 0.4rem; font-size:0.65rem; text-transform:capitalize; background:${judge.status === 'disabled' ? '#fff1f2; color:#be123c; border:1px solid #fecdd3;' : '#f0fdf4; color:#15803d; border:1px solid #bbf7d0;'}">
                             ${judge.status === 'disabled' ? 'Disabled' : 'Active'}
@@ -463,8 +464,8 @@ async function showViewPopup(judge) {
             </div>
 
             ${judge.notes ? `
-            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:0.65rem 0.85rem; font-size:0.8rem; color:#b45309;">
-                📝 <strong>Notes:</strong> <em>${window.escapeHTML(judge.notes)}</em>
+            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:0.65rem 0.85rem; font-size:0.8rem; color:#b45309; display:flex; align-items:center; gap:0.4rem;">
+                ${uiIcon('edit', { size: 14 })} <strong>Notes:</strong> <em>${window.escapeHTML(judge.notes)}</em>
             </div>
             ` : ''}
 

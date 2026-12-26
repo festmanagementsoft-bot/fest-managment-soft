@@ -4,22 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Admin Login — Fest Management Soft</title>
-    <meta name="description" content="Sign in with Google to access your festival admin or teacher workspace, or automatically submit an access request to Super Admin." />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <meta name="description" content="Sign in with Google to access your festival admin, teacher, or Super Admin workspace." />
+    <meta name="theme-color" content="#F8FAF9" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
     <script>
         (function () {
             try {
                 var m = localStorage.getItem('fest_theme_mode') || 'system';
-                var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var d = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 var r = document.documentElement;
-                r.classList.toggle('dark', dark);
-                r.classList.toggle('dark-polarity', dark);
-                r.classList.toggle('light-polarity', !dark);
-                r.setAttribute('data-theme', dark ? 'dark' : 'light');
+                r.classList.toggle('dark', d);
+                r.classList.toggle('dark-polarity', d);
+                r.classList.toggle('light-polarity', !d);
+                r.setAttribute('data-theme', d ? 'dark' : 'light');
 
                 var uid = sessionStorage.getItem('melad_auth_uid');
                 var profileStr = sessionStorage.getItem('melad_user_profile');
@@ -33,265 +37,401 @@
             } catch (_) { }
         })();
     </script>
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css" />
+    <link rel="stylesheet" href="/css/ui-engine.css" />
     <style>
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             min-height: 100vh;
+            margin: 0;
             display: flex;
             flex-direction: column;
         }
-        .login-topbar {
+        .login-shell {
+            flex: 1;
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+            min-height: 100vh;
+        }
+        /* Left Architectural Brand Plane (Desktop) */
+        .login-brand-plane {
+            background: var(--geo-surface-alt);
+            border-right: 1px solid var(--geo-border);
+            padding: 2rem 2.75rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 2rem;
+        }
+        .plane-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .plane-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.65rem;
+            text-decoration: none;
+            color: var(--geo-ink);
+            font-family: var(--geo-font-display);
+            font-weight: 800;
+            font-size: 0.96rem;
+        }
+        .plane-hero {
+            max-width: 440px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .plane-art {
             width: 100%;
-            max-width: 1040px;
-            margin: 0 auto;
-            padding: 1rem 1.25rem;
+            height: 180px;
+            border-radius: var(--geo-radius-lg);
+            border: 1px solid var(--geo-border);
+            background: var(--geo-surface);
+            overflow: hidden;
+        }
+        .plane-art svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .plane-h2 {
+            margin: 0;
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1.12;
+            letter-spacing: -0.032em;
+        }
+        .plane-copy {
+            margin: 0;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: var(--geo-ink-muted);
+        }
+        .plane-points {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--geo-border);
+            font-size: 0.85rem;
+            color: var(--geo-ink-muted);
+        }
+        .plane-point {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .plane-point-num {
+            font-family: var(--geo-font-mono);
+            font-weight: 700;
+            font-size: 0.76rem;
+            color: var(--geo-accent);
+        }
+
+        /* Right Authentication Plane */
+        .login-auth-plane {
+            background: var(--geo-canvas);
+            padding: 1.5rem 2rem;
+            display: flex;
+            flex-direction: column;
+        }
+        .auth-topbar {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 0.75rem;
         }
-        .back-dir-link {
+        .back-link {
             display: inline-flex;
             align-items: center;
             gap: 0.45rem;
-            min-height: 40px;
-            padding: 0.45rem 0.9rem;
-            border-radius: 12px;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            color: var(--text-dark);
+            min-height: 38px;
+            padding: 0 0.85rem;
+            border-radius: 10px;
+            border: 1px solid var(--geo-border-strong);
+            background: var(--geo-surface);
+            color: var(--geo-ink);
             text-decoration: none;
-            font-size: 0.84rem;
-            font-weight: 700;
+            font-family: var(--geo-font-display);
+            font-size: 0.82rem;
+            font-weight: 600;
+            transition: border-color 140ms ease, color 140ms ease;
         }
-        .back-dir-link:hover {
-            border-color: var(--primary);
-            color: var(--primary);
+        .back-link:hover {
+            border-color: var(--geo-accent);
+            color: var(--geo-accent);
         }
-        .login-center {
+        .auth-center {
             flex: 1;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 1rem 1.25rem 3rem;
+            padding: 2rem 0;
         }
         .auth-gate-loader {
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 1rem;
-            color: var(--text-muted);
+            gap: 0.85rem;
+            color: var(--geo-ink-muted);
+            font-size: 0.9rem;
             font-weight: 600;
         }
         .auth-gate-spinner {
-            width: 40px;
-            height: 40px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
-            border: 3px solid var(--border-color);
-            border-top-color: var(--primary);
-            animation: spin 0.75s linear infinite;
+            border: 2.5px solid var(--geo-border-strong);
+            border-top-color: var(--geo-accent);
+            animation: spin 0.7s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
+
         .auth-wrapper {
             display: none;
             width: 100%;
-            max-width: 440px;
+            max-width: 400px;
         }
         .login-card {
-            padding: 2.35rem 2rem;
+            padding: 2.25rem 2rem;
+            border-radius: var(--geo-radius-xl);
+            border: 1px solid var(--geo-border);
+            background: var(--geo-surface);
         }
-        .login-brand {
-            text-align: center;
-            margin-bottom: 1.75rem;
+        .login-card-mark {
+            width: 48px;
+            height: 48px;
+            border-radius: 13px;
+            margin-bottom: 1.25rem;
         }
-        .login-mark {
-            width: 60px;
-            height: 60px;
-            border-radius: 18px;
-            background: var(--accent-gradient);
-            color: #ffffff;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.6rem;
-            font-weight: 800;
-            margin-bottom: 1rem;
-            box-shadow: 0 12px 28px rgba(22, 163, 74, 0.28);
-        }
-        .login-brand h1 {
+        .login-card h1 {
+            margin: 0 0 0.45rem 0;
             font-size: 1.55rem;
             font-weight: 800;
-            letter-spacing: -0.02em;
-            margin-bottom: 0.35rem;
+            letter-spacing: -0.03em;
         }
-        .login-brand p {
+        .login-card-sub {
+            margin: 0 0 1.6rem 0;
             font-size: 0.9rem;
-            color: var(--text-muted);
-            line-height: 1.5;
+            line-height: 1.55;
+            color: var(--geo-ink-muted);
         }
         .alert {
-            padding: 0.85rem 1rem;
-            border-radius: 12px;
-            font-size: 0.85rem;
+            padding: 0.8rem 0.95rem;
+            border-radius: 10px;
+            font-size: 0.84rem;
             font-weight: 600;
             margin-bottom: 1.15rem;
             line-height: 1.45;
         }
         .alert-error {
-            background: var(--danger-light);
-            border: 1px solid rgba(220, 38, 38, 0.3);
-            color: var(--danger);
+            background: var(--geo-danger-soft);
+            border: 1px solid var(--geo-danger);
+            color: var(--geo-danger);
         }
         .alert-info {
-            background: var(--accent-light);
-            border: 1px solid var(--border-hover);
-            color: var(--primary);
+            background: var(--geo-accent-soft);
+            border: 1px solid var(--geo-accent);
+            color: var(--geo-accent-ink);
         }
-        .hidden {
-            display: none !important;
-        }
+        .hidden { display: none !important; }
+
         .google-signin-btn {
             width: 100%;
             min-height: 50px;
-            padding: 0.75rem 1.25rem;
-            border-radius: 14px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-dark);
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            font-size: 0.96rem;
+            padding: 0 1.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--geo-border-strong);
+            background: var(--geo-surface-alt);
+            color: var(--geo-ink);
+            font-family: var(--geo-font-display);
+            font-size: 0.94rem;
             font-weight: 700;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 0.75rem;
-            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
-            transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+            gap: 0.7rem;
+            transition: border-color 150ms ease, background-color 150ms ease, transform 120ms ease;
         }
         .google-signin-btn:hover:not(:disabled) {
-            border-color: var(--primary);
+            border-color: var(--geo-accent);
+            background: var(--geo-surface);
             transform: translateY(-1px);
-            box-shadow: 0 12px 26px rgba(22, 163, 74, 0.18);
         }
         .google-signin-btn:disabled {
             opacity: 0.65;
             cursor: not-allowed;
         }
         .btn-spinner {
-            width: 18px;
-            height: 18px;
+            width: 17px;
+            height: 17px;
             border-radius: 50%;
-            border: 2px solid var(--border-color);
-            border-top-color: var(--primary);
-            animation: spin 0.75s linear infinite;
+            border: 2px solid var(--geo-border-strong);
+            border-top-color: var(--geo-accent);
+            animation: spin 0.7s linear infinite;
         }
         .login-note {
-            margin-top: 1.1rem;
-            text-align: center;
+            margin: 1.1rem 0 0 0;
             font-size: 0.8rem;
-            color: var(--text-muted);
-            line-height: 1.5;
+            line-height: 1.55;
+            color: var(--geo-ink-muted);
         }
         .pending-card-box {
-            padding: 1.15rem;
-            border-radius: 16px;
-            background: var(--bg-main);
-            border: 1px solid var(--border-color);
+            padding: 1.1rem;
+            border-radius: 14px;
+            background: var(--geo-surface-alt);
+            border: 1px solid var(--geo-border);
             margin-bottom: 1rem;
         }
         .pending-title {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            font-size: 1rem;
-            font-weight: 800;
-            color: var(--primary);
-            margin-bottom: 0.35rem;
+            font-family: var(--geo-font-display);
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: var(--geo-accent);
+            margin-bottom: 0.3rem;
         }
         .pending-user-line {
             font-size: 0.85rem;
-            color: var(--text-dark);
+            color: var(--geo-ink);
             font-weight: 600;
-            margin-bottom: 0.25rem;
             word-break: break-word;
         }
         .pending-desc {
             font-size: 0.82rem;
-            color: var(--text-muted);
+            color: var(--geo-ink-muted);
             line-height: 1.5;
+            margin: 0.6rem 0 0 0;
         }
         .secondary-action-btn {
             width: 100%;
             min-height: 44px;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-dark);
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            font-weight: 700;
+            border-radius: 10px;
+            border: 1px solid var(--geo-border-strong);
+            background: var(--geo-surface);
+            color: var(--geo-ink);
+            font-family: var(--geo-font-display);
+            font-weight: 600;
             font-size: 0.86rem;
             cursor: pointer;
         }
         .secondary-action-btn:hover {
-            border-color: var(--primary);
-            color: var(--primary);
+            border-color: var(--geo-accent);
+            color: var(--geo-accent);
+        }
+
+        /* Tablet & Mobile — focused single-plane sign-in */
+        @media (max-width: 960px) {
+            .login-shell {
+                grid-template-columns: 1fr;
+            }
+            .login-brand-plane {
+                display: none;
+            }
+            .login-auth-plane {
+                padding: 1rem;
+            }
+            .login-card {
+                padding: 1.75rem 1.35rem;
+                border-radius: var(--geo-radius-lg);
+            }
         }
     </style>
 </head>
 <body>
-    <header class="login-topbar">
-        <a href="/" class="back-dir-link">
-            <span aria-hidden="true">←</span>
-            <span>Hosted Websites</span>
-        </a>
-        <button type="button" class="theme-toggle-btn" data-theme-toggle>
-            <span data-theme-icon aria-hidden="true">🌙</span>
-            <span data-theme-label>Dark</span>
-        </button>
-    </header>
+    <div class="login-shell">
+        <aside class="login-brand-plane" aria-label="Workspace overview">
+            <div class="plane-top">
+                <a href="/" class="plane-brand">
+                    <span class="geo-prism-mark" aria-hidden="true" style="width:36px;height:36px;">
+                        <img src="/assets/fms-logo.svg" alt="FMS" width="36" height="36" referrerpolicy="no-referrer" />
+                    </span>
+                    <span>Fest Management Soft</span>
+                </a>
+            </div>
 
-    <main class="login-center">
-        <div id="authGateLoader" class="auth-gate-loader">
-            <div class="auth-gate-spinner"></div>
-            <div>Checking session…</div>
-        </div>
-
-        <section class="auth-wrapper" id="authWrapper">
-            <div class="login-card liquid-glass liquid-glass-lens">
-                <div class="login-brand">
-                    <div class="login-mark" aria-hidden="true">F</div>
-                    <h1>Festival Workspace</h1>
-                    <p>One-click Google Sign-In for Festival Teachers, Admins, and Super Admins.</p>
+            <div class="plane-hero">
+                <div class="plane-art" aria-hidden="true">
+                    <svg viewBox="0 0 420 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="28" y="28" width="120" height="124" rx="14" stroke="var(--geo-accent)" stroke-opacity="0.28" stroke-width="1.5"/>
+                        <rect x="164" y="28" width="228" height="54" rx="12" fill="var(--geo-accent)" fill-opacity="0.12"/>
+                        <rect x="164" y="96" width="106" height="56" rx="12" stroke="var(--geo-accent)" stroke-opacity="0.35" stroke-width="1.5"/>
+                        <rect x="286" y="96" width="106" height="56" rx="12" fill="var(--geo-accent)"/>
+                        <rect x="58" y="58" width="60" height="60" rx="14" transform="rotate(45 88 88)" fill="var(--geo-accent)"/>
+                        <rect x="70" y="72" width="36" height="36" rx="9" transform="rotate(45 88 90)" fill="var(--geo-surface)"/>
+                    </svg>
                 </div>
-
-                <div id="alertMessage" class="alert hidden"></div>
-
-                <div id="googleSignInView">
-                    <button type="button" class="google-signin-btn" id="googleLoginBtn">
-                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.5 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"/>
-                        </svg>
-                        <span class="btn-text">Continue with Google</span>
-                        <span class="btn-spinner hidden" id="googleLoginSpinner"></span>
-                    </button>
-                    <p class="login-note">New Google accounts automatically send an access request to Super Admin. Once promoted to Teacher or Admin, you will enter your festival automatically.</p>
-                </div>
-
-                <div id="pendingRequestView" class="hidden">
-                    <div class="pending-card-box">
-                        <div class="pending-title">Request Sent to Super Admin</div>
-                        <div class="pending-user-line" id="pendingUserName">--</div>
-                        <div class="pending-user-line" id="pendingUserEmail" style="color:var(--text-muted);font-weight:500;">--</div>
-                        <p class="pending-desc" id="pendingStatusMessage" style="margin-top:0.65rem;">Your Google access request has been sent automatically. Keep this window open or return later — once Super Admin assigns your festival and promotes your role, you will enter automatically.</p>
-                    </div>
-                    <button type="button" class="secondary-action-btn" id="switchAccountBtn">Use Another Google Account</button>
+                <h2 class="plane-h2">Run every festival stage at full speed.</h2>
+                <p class="plane-copy">Desktop command rail, tablet stage clipboard, and mobile quick sheets—all synced in real time with offline resilience.</p>
+                <div class="plane-points">
+                    <div class="plane-point"><span class="plane-point-num">01</span><span>Instant Ctrl+K navigation and inline Undo</span></div>
+                    <div class="plane-point"><span class="plane-point-num">02</span><span>Automatic next-unscored program queue</span></div>
+                    <div class="plane-point"><span class="plane-point-num">03</span><span>Strict role access managed by Super Admin</span></div>
                 </div>
             </div>
-        </section>
-    </main>
+
+            <div style="font-size:0.78rem;color:var(--geo-ink-soft);">Secure Google authentication · Zero password storage</div>
+        </aside>
+
+        <main class="login-auth-plane">
+            <div class="auth-topbar">
+                <a href="/" class="back-link">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+                    <span>Home</span>
+                </a>
+                <div class="auth-topbar-actions" style="display:flex;align-items:center;gap:0.55rem;">
+                    <button type="button" class="geo-theme-switch" data-theme-toggle aria-label="Switch color theme"></button>
+                </div>
+            </div>
+
+            <div class="auth-center">
+                <div id="authGateLoader" class="auth-gate-loader">
+                    <div class="auth-gate-spinner"></div>
+                    <div>Checking session…</div>
+                </div>
+
+                <section class="auth-wrapper" id="authWrapper">
+                    <div class="login-card">
+                        <div class="geo-prism-mark login-card-mark" aria-hidden="true" style="width:46px;height:46px;border-radius:14px;">
+                            <img src="/assets/fms-logo.svg" alt="FMS" width="46" height="46" referrerpolicy="no-referrer" />
+                        </div>
+                        <h1>Sign in to workspace</h1>
+                        <p class="login-card-sub">Use your Google account for Teacher, Festival Admin, or Super Admin access.</p>
+
+                        <div id="alertMessage" class="alert hidden"></div>
+
+                        <div id="googleSignInView">
+                            <button type="button" class="google-signin-btn" id="googleLoginBtn">
+                                <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.5 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"/>
+                                </svg>
+                                <span class="btn-text">Continue with Google</span>
+                                <span class="btn-spinner hidden" id="googleLoginSpinner"></span>
+                            </button>
+                            <p class="login-note">First-time accounts automatically send an access request to Super Admin. Once promoted to Teacher or Admin, you will enter your festival immediately.</p>
+                        </div>
+
+                        <div id="pendingRequestView" class="hidden">
+                            <div class="pending-card-box">
+                                <div class="pending-title">Access request sent</div>
+                                <div class="pending-user-line" id="pendingUserName">--</div>
+                                <div class="pending-user-line" id="pendingUserEmail" style="color:var(--geo-ink-muted);font-weight:500;">--</div>
+                                <p class="pending-desc" id="pendingStatusMessage">Your request is waiting for Super Admin approval. Once assigned to a festival, you will be redirected automatically.</p>
+                            </div>
+                            <button type="button" class="secondary-action-btn" id="switchAccountBtn">Use Another Google Account</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
 
     <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module" src="/js/ui-engine.js"></script>
     <script type="module" src="/js/firebase.js"></script>
+    <script type="module" src="/js/speed-engine.js"></script>
     <script type="module" src="/js/auth.js"></script>
 </body>
 </html>

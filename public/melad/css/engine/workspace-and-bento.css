@@ -1,0 +1,714 @@
+/* ── Desktop Workspace Speed Bar & 4 Switchable Modes ── */
+.geo-speed-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 1.25rem; border-bottom: 1px solid var(--geo-border); background: var(--geo-surface); overflow-x: auto; scrollbar-width: none; }
+.geo-speed-bar::-webkit-scrollbar { display: none; }
+.geo-speed-group { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
+.geo-chip-btn { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 32px; padding: 0 0.7rem; border-radius: 8px; border: 1px solid var(--geo-border); background: var(--geo-surface-alt); color: var(--geo-ink-muted); font-family: var(--geo-font-body); font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color var(--ui-spring-fast), color var(--ui-spring-fast), background-color var(--ui-spring-fast); }
+.geo-chip-btn:hover { border-color: var(--geo-accent); color: var(--geo-ink); }
+.geo-chip-btn.active { background: var(--geo-accent-soft); border-color: var(--geo-accent); color: var(--geo-accent-ink); }
+.geo-mode-switcher { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; border: 1px solid var(--geo-border); background: var(--geo-surface-alt); }
+.geo-mode-btn { min-height: 28px; padding: 0 0.6rem; border: none; border-radius: 6px; background: transparent; color: var(--geo-ink-muted); font-family: var(--geo-font-display); font-size: 0.75rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.geo-mode-btn.active { background: var(--geo-surface); color: var(--geo-accent); box-shadow: var(--geo-shadow-sm); }
+.geo-floating-dock, .geo-dual-rail { display: none; }
+@media (min-width: 1025px) {
+    body.geo-ws-focus .sidebar { transform: translateX(-105%) !important; pointer-events: none; }
+    body.geo-ws-focus .main-content { margin-left: 0 !important; padding-bottom: 5rem !important; }
+    body.geo-ws-focus .geo-floating-dock { position: fixed; bottom: 1.15rem; left: 50%; transform: translateX(-50%); z-index: 900; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem; border-radius: 16px; border: 1px solid var(--lg-border); background: var(--lg-surface); -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%); backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%); box-shadow: var(--geo-shadow-lg), inset 0 1px 0 var(--ui-specular-top); }
+    body.geo-ws-dual .main-content { padding-right: 284px !important; }
+    body.geo-ws-dual .geo-dual-rail { display: flex; flex-direction: column; gap: 1rem; position: fixed; top: 14px; right: 14px; bottom: 14px; width: 256px; padding: 1.05rem; border-radius: 26px; background: var(--lg-surface); -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%); backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%); border: 1px solid var(--lg-border); box-shadow: var(--lg-shadow); overflow-y: auto; z-index: 80; }
+    body.geo-ws-split tbody tr:hover { background: var(--geo-accent-soft) !important; cursor: pointer; }
+}
+@media (max-width: 1599px) {
+    body.geo-ws-dual .topbar-center-dock { display: none !important; }
+}
+@media (max-width: 1024px) {
+    .geo-mode-switcher, .geo-dual-rail, .geo-floating-dock, #geoShortcutsBtn { display: none !important; }
+}
+
+/* Batched 60fps Lists & Offline Notice */
+.geo-batch-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.geo-offline-banner { display: none; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.45rem 1rem; background: var(--geo-warn-soft); color: var(--geo-warn); border-bottom: 1px solid var(--geo-border); font-size: 0.8rem; font-weight: 600; }
+body.geo-is-offline .geo-offline-banner { display: flex; }
+
+/* Reduced Motion & Calm Mode */
+html[data-ui-motion="calm"] *, html[data-ui-motion="calm"] *::before, html[data-ui-motion="calm"] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   NEXT-GEN ADMIN WORKSPACE SHELL (Zero Legacy Sidebar / Zero Pills)
+   Floating Glass Command Rail · Centered Top Dock · Bento Telemetry
+   Borderless Squircle Rows · Custom Duotone Squircle Cutout Icons
+   ═══════════════════════════════════════════════════════════════ */
+
+.geo-sq-svg {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+    transition: transform var(--ui-spring-fast), color var(--ui-spring-fast);
+}
+
+/* Kill any legacy card top-stripe pseudo-element from dashboard.css */
+.dashboard-body .card::after { display: none !important; }
+.dashboard-body .card:hover { transform: translateY(-2px); box-shadow: var(--geo-shadow-md); }
+
+/* Zero-Pill & Full Theme Polarity/Accent Propagation inside Admin Workspaces */
+.dashboard-body .badge,
+.dashboard-body .class-pill,
+.dashboard-body .class-chip,
+.dashboard-body .program-badge,
+.dashboard-body .me-badge,
+.dashboard-body .pw-badge-compact,
+.dashboard-body .slug-pill-link,
+.dashboard-body .team-members-badge,
+.dashboard-body .student-programs-badge,
+.dashboard-body .category-count-badge,
+.dashboard-body .pending-badge,
+.dashboard-body .exp-tab-pill {
+    border-radius: 7px !important;
+    letter-spacing: 0.02em;
+    text-transform: none;
+}
+
+.dashboard-body .status-dot {
+    border-radius: 3px !important;
+}
+
+/* Override legacy hardcoded white/slate/indigo colors from dashboard.css so Light/Dark + Accents cover 100% */
+.dashboard-body,
+.dashboard-body .main-content {
+    background-color: var(--geo-canvas) !important;
+    color: var(--geo-ink) !important;
+}
+
+.dashboard-body .card,
+.dashboard-body .stat-card,
+.dashboard-body .action-card,
+.dashboard-body .programs-table-container,
+.dashboard-body .teams-table-container,
+.dashboard-body .results-table-container,
+.dashboard-body .schedule-card,
+.dashboard-body .exp-controls-bar,
+.dashboard-body .exp-type-card,
+.dashboard-body .exp-preview-pane,
+.dashboard-body .modal,
+.dashboard-body .custom-modal,
+.dashboard-body .teams-empty-state,
+.dashboard-body .programs-empty-state,
+.dashboard-body .empty-state {
+    background: var(--geo-surface) !important;
+    border-color: var(--geo-border) !important;
+    color: var(--geo-ink) !important;
+}
+
+.dashboard-body .teams-table-header,
+.dashboard-body .categories-table-header,
+.dashboard-body .students-table-header,
+.dashboard-body .programs-table-header,
+.dashboard-body .results-table-header,
+.dashboard-body .modal-header,
+.dashboard-body .modal-footer,
+.dashboard-body .bg-alt-surface {
+    background: var(--geo-surface-alt) !important;
+    border-color: var(--geo-border) !important;
+    color: var(--geo-ink-muted) !important;
+}
+
+.dashboard-body .team-row:hover,
+.dashboard-body .category-row:hover,
+.dashboard-body .student-row:hover,
+.dashboard-body .program-row:hover,
+.dashboard-body .result-row:hover {
+    background: var(--geo-accent-soft) !important;
+}
+
+.dashboard-body .category-name-cell,
+.dashboard-body .student-name-cell,
+.dashboard-body .program-name-cell,
+.dashboard-body .team-name-cell,
+.dashboard-body .program-category-name,
+.dashboard-body .teams-empty-state h3,
+.dashboard-body .programs-empty-state h3,
+.dashboard-body .empty-state h3,
+.dashboard-body .modal-header h3 {
+    color: var(--geo-ink) !important;
+}
+
+.dashboard-body .categories-view-subtitle,
+.dashboard-body .student-cat-cell,
+.dashboard-body .student-class-cell,
+.dashboard-body .student-team-cell,
+.dashboard-body .student-gender-cell,
+.dashboard-body .program-participants-text,
+.dashboard-body .status-text,
+.dashboard-body .teams-empty-state p,
+.dashboard-body .programs-empty-state p,
+.dashboard-body .empty-state p {
+    color: var(--geo-ink-muted) !important;
+}
+
+.dashboard-body .student-chest-cell,
+.dashboard-body .badge-individual,
+.dashboard-body .team-members-badge,
+.dashboard-body .student-programs-badge,
+.dashboard-body .btn-action-edit,
+.dashboard-body .btn-action-view {
+    color: var(--geo-accent-ink) !important;
+    background: var(--geo-accent-soft) !important;
+    border-color: rgba(var(--geo-accent-rgb), 0.28) !important;
+}
+
+.dashboard-body .btn-action-edit:hover,
+.dashboard-body .btn-action-view:hover {
+    background: var(--geo-accent) !important;
+    border-color: var(--geo-accent) !important;
+    color: var(--geo-on-accent) !important;
+}
+
+.dashboard-body .btn-action-more {
+    background: var(--geo-surface-alt) !important;
+    border-color: var(--geo-border) !important;
+    color: var(--geo-ink-muted) !important;
+}
+.dashboard-body .btn-action-more:hover {
+    background: var(--geo-accent-soft) !important;
+    border-color: var(--geo-accent) !important;
+    color: var(--geo-accent-ink) !important;
+}
+
+.dashboard-body .class-pill,
+.dashboard-body .class-chip {
+    background: var(--geo-surface-alt) !important;
+    border-color: var(--geo-border) !important;
+    color: var(--geo-ink-muted) !important;
+}
+
+.dashboard-body .select-premium,
+.dashboard-body .search-input-premium,
+.dashboard-body .toolbar-select,
+.dashboard-body .form-input,
+.dashboard-body input[type="text"],
+.dashboard-body input[type="search"],
+.dashboard-body input[type="number"],
+.dashboard-body select,
+.dashboard-body textarea {
+    background-color: var(--geo-surface-alt) !important;
+    border-color: var(--geo-border) !important;
+    color: var(--geo-ink) !important;
+}
+
+.dashboard-body .select-premium:focus,
+.dashboard-body .search-input-premium:focus,
+.dashboard-body .toolbar-select:focus,
+.dashboard-body .form-input:focus {
+    background-color: var(--geo-surface) !important;
+    border-color: var(--geo-accent) !important;
+    box-shadow: 0 0 0 3px rgba(var(--geo-accent-rgb), 0.16) !important;
+}
+
+.dashboard-body .exp-type-card.active,
+.dashboard-body .exp-tab-pill.active {
+    background: var(--geo-accent-soft) !important;
+    border-color: var(--geo-accent) !important;
+    color: var(--geo-accent-ink) !important;
+}
+
+.dashboard-body .dropdown-menu {
+    background: var(--geo-surface) !important;
+    border: 1px solid var(--geo-border-strong) !important;
+    box-shadow: var(--geo-shadow-lg) !important;
+}
+
+.dashboard-body .btn-primary {
+    background: var(--accent-gradient) !important;
+    color: var(--geo-on-accent) !important;
+    border-color: transparent !important;
+}
+.dashboard-body .btn-primary:not(:disabled):hover {
+    background: linear-gradient(135deg, var(--geo-accent-hover) 0%, var(--geo-accent) 100%) !important;
+}
+.dashboard-body .btn-secondary {
+    background: var(--geo-surface-alt) !important;
+    color: var(--geo-ink) !important;
+    border-color: var(--geo-border-strong) !important;
+}
+.dashboard-body .btn-secondary:not(:disabled):hover {
+    border-color: var(--geo-accent) !important;
+    background: var(--geo-accent-soft) !important;
+    color: var(--geo-accent-ink) !important;
+}
+
+/* Desktop Floating Glass Rail + Centered Top Command Dock */
+@media (min-width: 1025px) {
+    body.dashboard-body:not(.standalone-mode) .sidebar {
+        top: 14px !important;
+        left: 14px !important;
+        bottom: 14px !important;
+        height: auto !important;
+        width: 236px !important;
+        border-radius: 26px !important;
+        background: var(--lg-surface) !important;
+        -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%);
+        backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%);
+        border: 1px solid var(--lg-border) !important;
+        box-shadow: var(--lg-shadow) !important;
+        overflow: hidden;
+    }
+    body.dashboard-body.sidebar-collapsed:not(.standalone-mode) .sidebar {
+        width: 72px !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .main-content {
+        margin-left: 264px !important;
+        padding-right: 14px;
+        transition: margin-left var(--ui-spring-snappy);
+    }
+    body.dashboard-body.sidebar-collapsed:not(.standalone-mode) .main-content {
+        margin-left: 100px !important;
+    }
+    body.dashboard-body.geo-ws-focus .main-content {
+        margin-left: 14px !important;
+    }
+    body.dashboard-body.geo-ws-dual .main-content {
+        padding-right: 284px !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar-brand {
+        height: 68px;
+        padding: 0 1rem;
+        border-bottom: 1px solid var(--geo-border) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar-nav {
+        padding: 0.75rem 0.65rem;
+        gap: 3px;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item {
+        border-radius: 13px !important;
+        height: 42px;
+        padding: 0 10px;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item:hover {
+        background: var(--geo-surface-alt) !important;
+        color: var(--geo-ink) !important;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item.active {
+        background: var(--geo-accent-soft) !important;
+        border-color: rgba(var(--geo-accent-rgb), 0.34) !important;
+        color: var(--geo-accent-ink) !important;
+        box-shadow: none !important;
+        font-weight: 700;
+    }
+    body.dashboard-body.sidebar-collapsed:not(.standalone-mode) .sidebar .nav-item {
+        justify-content: center;
+        padding: 0;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item .icon {
+        width: 24px;
+        height: 24px;
+        margin-right: 10px;
+    }
+    body.dashboard-body.sidebar-collapsed:not(.standalone-mode) .sidebar .nav-item .icon {
+        margin-right: 0;
+    }
+    body.dashboard-body:not(.standalone-mode) .sidebar .nav-item .icon svg {
+        width: 22px !important;
+        height: 22px !important;
+    }
+}
+
+/* Centered Floating Top Command Dock */
+body.dashboard-body:not(.standalone-mode) .topbar {
+    position: sticky;
+    top: 12px;
+    margin: 14px 18px 0;
+    padding: 0.68rem 1.2rem !important;
+    border-radius: 22px;
+    border: 1px solid var(--lg-border) !important;
+    background: var(--lg-surface) !important;
+    -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%);
+    backdrop-filter: blur(var(--ui-glass-blur)) saturate(185%);
+    box-shadow: var(--lg-shadow) !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    z-index: 95;
+}
+body.dashboard-body .topbar .page-title {
+    font-family: var(--geo-font-display);
+    font-size: clamp(1rem, 1.45vw, 1.28rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--geo-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (min-width: 1025px) {
+    body.dashboard-body:not(.standalone-mode) .topbar {
+        justify-content: flex-start;
+        gap: 0.6rem;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-left {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    body.dashboard-body:not(.standalone-mode) .topbar-right-wrap,
+    body.dashboard-body:not(.standalone-mode) .topbar-right-controls {
+        margin-left: auto;
+    }
+}
+body.dashboard-body .topbar-right-wrap,
+body.dashboard-body .topbar-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+}
+body.dashboard-body .topbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+body.dashboard-body .topbar-actions:empty {
+    display: none !important;
+}
+body.dashboard-body .topbar-actions .btn {
+    white-space: nowrap;
+}
+body.dashboard-body .modal-overlay {
+    z-index: 1100 !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+body.dashboard-body .modal-overlay.hidden {
+    display: none !important;
+}
+body.dashboard-body #impersonationBanner {
+    position: relative;
+    z-index: 1 !important;
+}
+body.dashboard-body .jp-sticky-footer {
+    z-index: 900;
+}
+body.dashboard-body .dropdown-menu {
+    z-index: 140;
+}
+.cmd-trigger-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    min-height: 36px;
+    padding: 0.36rem 0.68rem;
+    border-radius: 12px;
+    border: 1px solid var(--geo-border);
+    background: var(--geo-surface-alt);
+    color: var(--geo-ink);
+    font-family: var(--geo-font-body);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color var(--ui-spring-fast), background-color var(--ui-spring-fast), color var(--ui-spring-fast);
+}
+.cmd-trigger-btn:hover {
+    border-color: var(--geo-accent);
+    background: var(--geo-accent-soft);
+    color: var(--geo-accent-ink);
+}
+.cmd-trigger-btn kbd {
+    font-size: 0.66rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    border: 1px solid var(--geo-border);
+    background: var(--geo-surface);
+    color: var(--geo-ink-muted);
+    font-family: var(--geo-font-mono);
+}
+.topbar-center-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.24rem;
+    border-radius: 14px;
+    background: var(--geo-surface-alt);
+    border: 1px solid var(--geo-border);
+    flex-shrink: 0;
+}
+.topbar-dock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.36rem;
+    min-height: 34px;
+    padding: 0 0.62rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--geo-ink-muted);
+    font-family: var(--geo-font-display);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--ui-spring-fast), color var(--ui-spring-fast), border-color var(--ui-spring-fast);
+}
+.topbar-dock-pill:hover,
+.topbar-dock-pill.active {
+    background: var(--geo-surface);
+    color: var(--geo-accent-ink);
+    border-color: var(--geo-border);
+}
+@media (max-width: 1240px) {
+    .topbar-center-dock { display: none; }
+}
+@media (max-width: 768px) {
+    .cmd-trigger-label, .cmd-trigger-kbd { display: none !important; }
+    .cmd-trigger-btn { padding: 0.36rem 0.56rem; }
+}
+
+/* Floating Speed Strip & Workspace Tabs */
+body.dashboard-body:not(.standalone-mode) .geo-speed-bar {
+    margin: 10px 18px 0;
+    padding: 0.45rem 0.9rem;
+    border-radius: 16px;
+    border: 1px solid var(--geo-border) !important;
+    background: var(--geo-surface);
+}
+body.dashboard-body:not(.standalone-mode) .workspace-tab-bar {
+    margin: 8px 18px 0;
+    padding: 0.35rem 0.65rem;
+    border-radius: 14px;
+    border: 1px solid var(--geo-border) !important;
+    background: var(--geo-surface);
+}
+body.dashboard-body .content-area {
+    padding: 1.35rem 1.25rem 2.25rem !important;
+}
+
+/* ── Asymmetric Bento Telemetry Header (Admin + Super Admin) ── */
+.bento-telemetry-shell {
+    display: grid;
+    grid-template-columns: minmax(280px, 1.35fr) minmax(0, 2fr);
+    gap: 14px;
+    margin-bottom: 1.4rem;
+    align-items: stretch;
+}
+@media (max-width: 1120px) {
+    .bento-telemetry-shell { grid-template-columns: 1fr; }
+}
+.bento-hero-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.35rem 1.4rem;
+    border-radius: 24px;
+    border: 1px solid var(--lg-border);
+    background:
+        radial-gradient(280px circle at 92% 14%, rgba(var(--geo-accent-rgb), 0.16), transparent 68%),
+        var(--lg-surface);
+    -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--ui-glass-blur)) saturate(180%);
+    box-shadow: var(--lg-shadow);
+    overflow: hidden;
+}
+.bento-hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.bento-kicker {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--geo-ink-muted);
+    margin: 0 0 0.25rem;
+}
+.bento-hero-metric {
+    font-family: var(--geo-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.9rem, 3vw, 2.45rem);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+    color: var(--geo-ink);
+    margin: 0;
+}
+.bento-hero-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    color: var(--geo-ink-muted);
+}
+.bento-progress-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 4px;
+    background: var(--geo-surface-alt);
+    border: 1px solid var(--geo-border);
+    overflow: hidden;
+}
+.bento-progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent-gradient);
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bento-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+    gap: 12px;
+}
+@media (max-width: 560px) {
+    .bento-mini-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .bento-mini-grid > .bento-stat-tile:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+}
+.bento-stat-tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.05rem 1.15rem;
+    border-radius: 20px;
+    border: 1px solid var(--geo-border);
+    background: var(--geo-surface);
+    transition: border-color var(--ui-spring-fast), background-color var(--ui-spring-fast), transform var(--ui-spring-fast);
+}
+.bento-stat-tile:hover {
+    border-color: rgba(var(--geo-accent-rgb), 0.45);
+    transform: translateY(-2px);
+}
+.bento-tile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+.bento-tile-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--geo-ink-muted);
+}
+.bento-tile-value {
+    font-family: var(--geo-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--geo-ink);
+    margin: 0;
+}
+.bento-tile-foot {
+    font-size: 0.75rem;
+    color: var(--geo-ink-soft);
+    line-height: 1.3;
+}
+
+/* ── Sleek Borderless Squircle Data Surfaces & Rows ── */
+.dashboard-body .institutes-toolbar-card,
+.dashboard-body .institutes-table-card,
+.dashboard-body .table-responsive,
+.dashboard-body .categories-table-container,
+.dashboard-body .students-table-container,
+.dashboard-body .teams-table {
+    border-radius: 22px !important;
+    border: 1px solid var(--geo-border) !important;
+    background: var(--geo-surface) !important;
+    box-shadow: none !important;
+}
+.dashboard-body .premium-table th {
+    background: transparent !important;
+    border-bottom: 1px solid var(--geo-border) !important;
+    color: var(--geo-ink-soft) !important;
+    font-size: 0.73rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0.01em;
+    padding: 0.85rem 1.05rem;
+}
+.dashboard-body .premium-table td {
+    border-bottom: 1px solid rgba(var(--geo-accent-rgb), 0.10) !important;
+    padding: 0.9rem 1.05rem;
+}
+.dashboard-body .premium-table tbody tr:hover td {
+    background: var(--geo-accent-soft) !important;
+}
+.dashboard-body .category-row,
+.dashboard-body .student-row,
+.dashboard-body .team-row {
+    border-bottom: 1px solid rgba(var(--geo-accent-rgb), 0.10) !important;
+    transition: background-color var(--ui-spring-fast);
+}
+.dashboard-body .row-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--geo-border);
+    background: var(--geo-surface-alt);
+    color: var(--geo-ink);
+    cursor: pointer;
+    transition: border-color var(--ui-spring-fast), background-color var(--ui-spring-fast), color var(--ui-spring-fast), transform var(--ui-spring-fast);
+}
+.dashboard-body .row-icon-btn:hover {
+    border-color: var(--geo-accent);
+    background: var(--geo-accent-soft);
+    color: var(--geo-accent-ink);
+    transform: translateY(-1px);
+}
+.dashboard-body .dropdown-item {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.55rem !important;
+    border-radius: 10px !important;
+    color: var(--geo-ink) !important;
+}
+.dashboard-body .dropdown-item:hover {
+    background: var(--geo-accent-soft) !important;
+    color: var(--geo-accent-ink) !important;
+}
+.dashboard-body .dropdown-item.text-danger { color: var(--geo-danger) !important; }
+.dashboard-body .dropdown-item.text-danger:hover { background: var(--geo-danger-soft) !important; }
+
+/* Bento Portal Strip Rows (Admin Overview bottom strips) */
+.bento-portal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+    margin-top: 1.25rem;
+}
+.bento-portal-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.3rem 1.4rem;
+    border-radius: 22px;
+    border: 1px solid var(--geo-border);
+    background: var(--lg-surface);
+    -webkit-backdrop-filter: blur(var(--ui-glass-blur));
+    backdrop-filter: blur(var(--ui-glass-blur));
+    transition: border-color var(--ui-spring-fast), transform var(--ui-spring-fast);
+}
+.bento-portal-card:hover {
+    border-color: rgba(var(--geo-accent-rgb), 0.45);
+    transform: translateY(-2px);
+}
+

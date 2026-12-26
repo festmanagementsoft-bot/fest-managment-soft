@@ -3,6 +3,7 @@ import {
     invalidateStudentsCache, invalidateTeamsCache, invalidateCategoriesCache, invalidateProgramsCache
 } from './firebase.js';
 import { validateBackupPayload } from './core-utils.js';
+import { uiIcon } from './icon-registry.js';
 import { collection, doc, getDocs } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
 const SUPPORTED_COLLECTIONS = ['teams', 'categories', 'students', 'programs', 'results', 'schedules', 'announcements', 'judges'];
@@ -15,19 +16,19 @@ export async function initAuditBackupView(container, topActions) {
     }
 
     topActions.innerHTML = `
-        <button type="button" class="btn btn-primary btn-sm" id="btnDownloadBackupTop">⬇ Export JSON Backup</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnDownloadBackupTop" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('download', { size: 14, frame: false })}<span>Export JSON Backup</span></button>
     `;
 
     container.innerHTML = `
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:1rem; margin-bottom:1.25rem;">
             <div class="card liquid-glass" style="padding:1.25rem;">
-                <h3 style="margin:0 0 0.35rem; font-size:1.05rem; font-weight:800; color:var(--text-dark);">⬇️ Export Festival Backup</h3>
+                <h3 style="margin:0 0 0.35rem; font-size:1.05rem; font-weight:800; color:var(--text-dark); display:flex; align-items:center; gap:0.45rem;">${uiIcon('download', { size: 18 })}<span>Export Festival Backup</span></h3>
                 <p style="margin:0 0 1rem; font-size:0.82rem; color:var(--text-muted);">Download teams, categories, students, programs, results, schedules, notices, and judges as a portable JSON file.</p>
-                <button type="button" class="btn btn-primary btn-sm" id="btnExportBackupJson">Download Complete Backup</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnExportBackupJson" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('download', { size: 14, frame: false })}<span>Download Complete Backup</span></button>
             </div>
 
             <div class="card liquid-glass" style="padding:1.25rem;">
-                <h3 style="margin:0 0 0.35rem; font-size:1.05rem; font-weight:800; color:var(--text-dark);">⬆️ Restore Validated Backup</h3>
+                <h3 style="margin:0 0 0.35rem; font-size:1.05rem; font-weight:800; color:var(--text-dark); display:flex; align-items:center; gap:0.45rem;">${uiIcon('upload', { size: 18 })}<span>Restore Validated Backup</span></h3>
                 <p style="margin:0 0 0.85rem; font-size:0.82rem; color:var(--text-muted);">Inspect a saved JSON backup before restoring records into this festival workspace.</p>
                 <input type="file" id="backupRestoreFile" accept=".json,application/json" style="display:none;">
                 <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
@@ -41,12 +42,12 @@ export async function initAuditBackupView(container, topActions) {
         <div class="card" style="padding:1.25rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
                 <div>
-                    <h3 style="margin:0; font-size:1.05rem; font-weight:800; color:var(--text-dark);">🛡️ Activity Audit Log</h3>
+                    <h3 style="margin:0; font-size:1.05rem; font-weight:800; color:var(--text-dark); display:flex; align-items:center; gap:0.45rem;">${uiIcon('shield', { size: 18 })}<span>Activity Audit Log</span></h3>
                     <p style="margin:0.15rem 0 0; font-size:0.8rem; color:var(--text-muted);">Append-only record of teacher and admin changes inside this festival.</p>
                 </div>
                 <div style="display:flex; gap:0.5rem; align-items:center;">
                     <input type="text" id="auditFilterInput" class="form-input" style="max-width:220px; padding:0.4rem 0.65rem; font-size:0.8rem;" placeholder="Filter action or staff...">
-                    <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAudit">Refresh</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAudit" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('refresh', { size: 14, frame: false })}<span>Refresh</span></button>
                 </div>
             </div>
             <div id="auditLogsTableWrap">
@@ -94,7 +95,7 @@ export async function initAuditBackupView(container, topActions) {
 
         wrap.innerHTML = `
             <div style="overflow-x:auto;">
-                <table class="data-table" style="width:100%;">
+                <table class="data-table premium-table" style="width:100%;">
                     <thead>
                         <tr>
                             <th>Time</th>
@@ -195,7 +196,7 @@ export async function initAuditBackupView(container, topActions) {
             if (!check.valid) {
                 pendingPayload = null;
                 previewBox.classList.remove('hidden');
-                previewBox.innerHTML = `<span style="color:var(--danger); font-weight:700;">❌ ${window.escapeHTML(check.error)}</span>`;
+                previewBox.innerHTML = `<span style="color:var(--danger); font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('warning', { size: 14, frame: false })} ${window.escapeHTML(check.error)}</span>`;
                 if (badge) badge.textContent = 'Invalid file';
                 return;
             }
@@ -264,7 +265,7 @@ export async function initAuditBackupView(container, topActions) {
         } catch (err) {
             pendingPayload = null;
             previewBox.classList.remove('hidden');
-            previewBox.innerHTML = `<span style="color:var(--danger); font-weight:700;">❌ Invalid JSON file</span>`;
+            previewBox.innerHTML = `<span style="color:var(--danger); font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('warning', { size: 14, frame: false })} Invalid JSON file</span>`;
         }
     });
 

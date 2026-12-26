@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="fms-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#073429"/>
+      <stop offset="48%" stop-color="#051B19"/>
+      <stop offset="100%" stop-color="#030C10"/>
+    </linearGradient>
+    <radialGradient id="fms-glow-tl" cx="0.16" cy="0.1" r="0.72">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fms-glow-br" cx="0.88" cy="0.9" r="0.65">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fms-white" x1="0" y1="150" x2="0" y2="364" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D7EFE8"/>
+    </linearGradient>
+    <linearGradient id="fms-emerald" x1="168" y1="150" x2="344" y2="362" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="fms-emerald-shade" x1="168" y1="150" x2="256" y2="362" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="fms-prism" x1="256" y1="122" x2="256" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#A7F3D0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#fms-bg)"/>
+  <rect width="512" height="512" fill="url(#fms-glow-tl)"/>
+  <rect width="512" height="512" fill="url(#fms-glow-br)"/>
+  <path d="M0 0 H512 V176 C368 248 144 248 0 176 Z" fill="#FFFFFF" opacity="0.04"/>
+
+  <g transform="translate(-2 0)">
+    <!-- Stage Prism Diamond Node nestled inside M's V-peak -->
+    <path d="M256 122 L281 151 L256 180 L231 151 Z" fill="url(#fms-prism)"/>
+
+    <!-- Precision Geometric F -->
+    <path d="M52 174 C52 162.95 60.95 154 72 154 H158 V192 H92 V240 H148 V278 H92 V360 H52 V174 Z" fill="url(#fms-white)"/>
+
+    <!-- Hero Faceted Emerald Ribbon M -->
+    <path d="M168 360 V168 C168 156 182.5 150 191 158.5 L256 226 L321 158.5 C329.5 150 344 156 344 168 V360 H304 V234 L264 276 C259.6 280.6 252.4 280.6 248 276 L208 234 V360 H168 Z" fill="url(#fms-emerald)"/>
+    <path d="M168 168 C168 156 182.5 150 191 158.5 L256 226 V279.5 C253 279.5 250.2 278.3 248 276 L208 234 V360 H168 V168 Z" fill="url(#fms-emerald-shade)" opacity="0.34"/>
+
+    <!-- Balanced Geometric S -->
+    <path d="M457 199 C451 169 432 151 407 151 C378 151 359 170 359 199 C359 229 377 244 404 254 C421 260 426 266 426 281 C426 298 417 311 404 311 C391 311 382 302 379 287 L349 299 C356 338 377 363 407 363 C441 363 464 334 464 287 C464 252 446 233 414 220 C398 213 394 207 394 197 C394 187 399 182 407 182 C415 182 420 188 423 201 Z" fill="url(#fms-white)"/>
+  </g>
+</svg>

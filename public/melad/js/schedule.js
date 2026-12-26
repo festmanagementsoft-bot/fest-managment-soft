@@ -4,6 +4,7 @@ import {
     writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 import { detectScheduleConflicts } from './core-utils.js';
+import { uiIcon } from './icon-registry.js';
 
 // Module state initialized below
 
@@ -681,15 +682,15 @@ export async function initScheduleView(container, topActions) {
     // Render Top Actions specifically for currently active Stage inside a responsive wrapper
     topActions.innerHTML = `
         <div class="sched-topbar-actions">
-            <button class="btn btn-primary" id="btnCreateStageTop" style="font-weight:700;">
-                🎪 + Create Stage
+            <button class="btn btn-primary" id="btnCreateStageTop" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                ${uiIcon('plus', { size: 15, frame: false })} Create Stage
             </button>
-            <button class="btn btn-secondary" id="btnPrintStage" style="font-weight:700;">
-                🖨️ Print 
+            <button class="btn btn-secondary" id="btnPrintStage" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                ${uiIcon('printer', { size: 15, frame: false })} Print
             </button>
           
-            <button class="btn btn-secondary" id="btnShareStage" style="font-weight:700;">
-                💬 Share
+            <button class="btn btn-secondary" id="btnShareStage" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                ${uiIcon('share', { size: 15, frame: false })} Share
             </button>
         </div>
     `;
@@ -716,9 +717,9 @@ export async function initScheduleView(container, topActions) {
                     <span style="font-weight:800; font-size:0.875rem;" id="lblSelectedCount">0 Selected</span>
                 </div>
                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    <button class="btn btn-secondary btn-sm" id="btnBulkDuration">⏳ Duration</button>
-                    <button class="btn btn-secondary btn-sm" id="btnBulkMove">🎪 Move Stage</button>
-                    <button class="btn btn-secondary btn-sm text-danger" id="btnBulkDelete">🗑️ Delete</button>
+                    <button class="btn btn-secondary btn-sm" id="btnBulkDuration" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('pending', { size: 14, frame: false })} Duration</button>
+                    <button class="btn btn-secondary btn-sm" id="btnBulkMove" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('schedule', { size: 14, frame: false })} Move Stage</button>
+                    <button class="btn btn-secondary btn-sm text-danger" id="btnBulkDelete" style="display:inline-flex; align-items:center; gap:0.3rem;">${uiIcon('trash', { size: 14, frame: false })} Delete</button>
                 </div>
             </div>
 
@@ -869,6 +870,14 @@ function getBreakIcon(title = '') {
     if (t.includes('judge') || t.includes('meeting')) return '⚖️';
     if (t.includes('prize') || t.includes('award') || t.includes('ceremony')) return '🏆';
     return '⏰';
+}
+
+function getBreakUiIcon(title = '') {
+    const t = String(title).toLowerCase();
+    if (t.includes('setup') || t.includes('stage')) return uiIcon('schedule', { size: 15, frame: false });
+    if (t.includes('judge') || t.includes('meeting')) return uiIcon('judges', { size: 15, frame: false });
+    if (t.includes('prize') || t.includes('award') || t.includes('ceremony')) return uiIcon('trophy', { size: 15, frame: false });
+    return uiIcon('pending', { size: 15, frame: false });
 }
 
 function mergeAndRender() {
@@ -1036,7 +1045,7 @@ async function updateScheduleConflictsBanner() {
     banner.style.display = 'flex';
     banner.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.6rem; font-size:0.86rem; font-weight:700;">
-            <span>⚠️</span>
+            ${uiIcon('warning', { size: 17 })}
             <span>
                 Schedule Conflicts Detected:
                 ${stageCount ? `${stageCount} Stage Overlap${stageCount === 1 ? '' : 's'}` : ''}
@@ -1056,13 +1065,13 @@ function openScheduleConflictsModal() {
     if (!modal || !title || !body) return;
 
     const { stageConflicts, studentConflicts } = _latestConflictReport;
-    title.textContent = '⚠️ Schedule Conflict Report';
+    title.innerHTML = `<span style="display:inline-flex; align-items:center; gap:0.45rem;">${uiIcon('warning', { size: 17 })} Schedule Conflict Report</span>`;
 
     const stageHTML = stageConflicts.length === 0
         ? '<p style="font-size:0.84rem; color:var(--text-muted, #64748b); margin:0;">No same-stage time overlaps.</p>'
         : stageConflicts.map(c => `
             <div style="padding:0.65rem 0.85rem; border-radius:8px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.08); margin-bottom:0.5rem;">
-                <div style="font-weight:800; font-size:0.84rem; color:#ef4444;">🎪 ${window.escapeHTML(c.stageName)} · ${window.escapeHTML(c.dayLabel)}</div>
+                <div style="font-weight:800; font-size:0.84rem; color:#ef4444; display:flex; align-items:center; gap:0.35rem;">${uiIcon('schedule', { size: 14, frame: false })} ${window.escapeHTML(c.stageName)} · ${window.escapeHTML(c.dayLabel)}</div>
                 <div style="font-size:0.8rem; color:var(--text-dark, #0f172a); margin-top:0.2rem;">
                     <strong>${window.escapeHTML(c.programA.name)}</strong> (${window.escapeHTML(c.programA.startTime)}–${window.escapeHTML(c.programA.endTime)})
                     overlaps with
@@ -1075,8 +1084,8 @@ function openScheduleConflictsModal() {
         ? '<p style="font-size:0.84rem; color:var(--text-muted, #64748b); margin:0;">No double-booked students across concurrent stages.</p>'
         : studentConflicts.map(c => `
             <div style="padding:0.65rem 0.85rem; border-radius:8px; border:1px solid rgba(245,158,11,0.4); background:rgba(245,158,11,0.09); margin-bottom:0.5rem;">
-                <div style="font-weight:800; font-size:0.84rem; color:#d97706;">
-                    👤 ${window.escapeHTML(c.studentName)} ${c.chestNo ? `(#${window.escapeHTML(String(c.chestNo))})` : ''} · ${window.escapeHTML(c.dayLabel)}
+                <div style="font-weight:800; font-size:0.84rem; color:#d97706; display:flex; align-items:center; gap:0.35rem;">
+                    ${uiIcon('students', { size: 14, frame: false })} ${window.escapeHTML(c.studentName)} ${c.chestNo ? `(#${window.escapeHTML(String(c.chestNo))})` : ''} · ${window.escapeHTML(c.dayLabel)}
                 </div>
                 <div style="font-size:0.8rem; color:var(--text-dark, #0f172a); margin-top:0.2rem;">
                     Scheduled in <strong>${window.escapeHTML(c.programA.name)}</strong> (${window.escapeHTML(c.programA.stageName)} ${window.escapeHTML(c.programA.startTime)})
@@ -1224,9 +1233,9 @@ function getOrCreateRowActionDropdown() {
         dropdown.style.zIndex = '10000';
         dropdown.style.display = 'none';
         dropdown.innerHTML = `
-            <a class="sched-dropdown-item btn-copy-row-menu">📋 Copy</a>
-            <a class="sched-dropdown-item btn-toggle-lock-menu">🔒 Lock / Unlock</a>
-            <a class="sched-dropdown-item btn-del-row-menu text-danger">🗑️ Delete</a>
+            <a class="sched-dropdown-item btn-copy-row-menu" style="display:flex;align-items:center;gap:0.45rem;">${uiIcon('copy', { size: 14, frame: false })} Copy</a>
+            <a class="sched-dropdown-item btn-toggle-lock-menu" style="display:flex;align-items:center;gap:0.45rem;">${uiIcon('lock', { size: 14, frame: false })} Lock / Unlock</a>
+            <a class="sched-dropdown-item btn-del-row-menu text-danger" style="display:flex;align-items:center;gap:0.45rem;">${uiIcon('trash', { size: 14, frame: false })} Delete</a>
         `;
         document.body.appendChild(dropdown);
 
@@ -1257,7 +1266,7 @@ function getOrCreateRowActionDropdown() {
                         isLocked: newLockState, updatedAt: serverTimestamp()
                     });
                     item.isLocked = newLockState;
-                    window.showToast(newLockState ? '🔒 Slot locked (movement disabled)' : '🔓 Slot unlocked (movement enabled)');
+                    window.showToast(newLockState ? 'Slot locked (movement disabled)' : 'Slot unlocked (movement enabled)');
                     refreshScheduleTable();
                 } catch (err) {
                     console.warn("lock update:", err);
@@ -1283,8 +1292,8 @@ function getOrCreateDropdown() {
         dropdown.style.zIndex = '10000';
         dropdown.style.display = 'none';
         dropdown.innerHTML = `
-            <a class="sched-dropdown-item edit-stage-opt">✏️ Edit Stage</a>
-            <a class="sched-dropdown-item delete-stage-opt text-danger">🗑️ Delete Stage</a>
+            <a class="sched-dropdown-item edit-stage-opt" style="display:flex;align-items:center;gap:0.45rem;">${uiIcon('edit', { size: 14, frame: false })} Edit Stage</a>
+            <a class="sched-dropdown-item delete-stage-opt text-danger" style="display:flex;align-items:center;gap:0.45rem;">${uiIcon('trash', { size: 14, frame: false })} Delete Stage</a>
         `;
         document.body.appendChild(dropdown);
 
@@ -1305,7 +1314,7 @@ function getOrCreateDropdown() {
 
         // Close on click outside
         document.addEventListener('click', (e) => {
-            if (!e.target.classList.contains('sched-tab-menu-btn')) {
+            if (!e.target.closest('.sched-tab-menu-btn')) {
                 closeDropdown(dropdown);
             }
         });
@@ -1333,10 +1342,10 @@ function renderStageTabs() {
     if (localStages.length === 0) {
         bar.innerHTML = `
             <div style="text-align:center; padding:3rem 1.5rem; width:100%; background:#ffffff; border:1px solid #cbd5e1; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,0.02);">
-                <div style="font-size:2.5rem; margin-bottom:0.5rem;">🎪</div>
+                <div style="display:flex; justify-content:center; margin-bottom:0.65rem; color:var(--primary);">${uiIcon('schedule', { size: 32 })}</div>
                 <h3 style="margin:0 0 0.4rem 0; font-weight:800; color:#0f172a; font-size:1.15rem;">No stages available</h3>
                 <p style="margin:0 0 1.25rem 0; color:#64748b; font-size:0.9rem; font-weight:600;">Please create a stage first in Stage Management.</p>
-                <button class="btn btn-primary" id="btnCreateStageEmpty" style="font-weight:700; padding:0.6rem 1.5rem; font-size:0.95rem;">🎪 + Create Stage</button>
+                <button class="btn btn-primary" id="btnCreateStageEmpty" style="font-weight:700; padding:0.6rem 1.5rem; font-size:0.95rem; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('plus', { size: 15, frame: false })} Create Stage</button>
             </div>
         `;
         const emptyBtn = document.getElementById('btnCreateStageEmpty');
@@ -1361,16 +1370,17 @@ function renderStageTabs() {
         const stName = stObj.name;
         const count = mergedSchedules.filter(s => s.stage === stName).length;
         const isActive = stName === activeStage;
-        const icon = stObj.icon || ((stName.toLowerCase().includes('off stage') || stObj.type === 'offstage') ? '📝' : '🎪');
+        const isOffStageTab = stName.toLowerCase().includes('off stage') || stObj.type === 'offstage';
+        const iconMarkup = stObj.icon ? `<span>${window.escapeHTML(stObj.icon)}</span>` : uiIcon(isOffStageTab ? 'programs' : 'schedule', { size: 15, frame: false });
         const color = stObj.color || '';
         const customStyle = color ? `border-top: 3px solid ${color};` : '';
         
         html += `
             <div class="sched-tab-wrapper ${isActive ? 'active' : ''}">
                 <button class="sched-tab-btn ${isActive ? 'active' : ''}" data-stage="${window.escapeHTML(stName)}" style="${customStyle}">
-                    <span>${icon} ${window.escapeHTML(stName)}</span>
-                    <span style="background:${isActive ? '#eeefee' : '#e2e8f0'}; color:${isActive ? '#4338ca' : '#475569'}; padding:0.15rem 0.55rem; border-radius:999px; font-size:0.75rem; font-weight:800; margin-right: 4px;">(${count})</span>
-                    <span class="sched-tab-menu-btn" data-id="${stObj.id}">⋮</span>
+                    <span style="display:inline-flex; align-items:center; gap:0.35rem;">${iconMarkup} ${window.escapeHTML(stName)}</span>
+                    <span style="background:${isActive ? '#eeefee' : '#e2e8f0'}; color:${isActive ? '#4338ca' : '#475569'}; padding:0.15rem 0.55rem; border-radius:6px; font-size:0.75rem; font-weight:800; margin-right: 4px;">(${count})</span>
+                    <span class="sched-tab-menu-btn" data-id="${stObj.id}" title="Stage Actions" style="display:inline-flex; align-items:center; justify-content:center;">${uiIcon('more', { size: 14, frame: false })}</span>
                 </button>
             </div>
         `;
@@ -1382,7 +1392,7 @@ function renderStageTabs() {
     bar.querySelectorAll('.sched-tab-btn').forEach(btn => {
         btn.onclick = (e) => {
             // Prevent tab switch if clicking the menu button
-            if (e.target.classList.contains('sched-tab-menu-btn')) {
+            if (e.target.closest('.sched-tab-menu-btn')) {
                 return;
             }
             activeStage = btn.dataset.stage;
@@ -1474,7 +1484,7 @@ function openCreateStageModal() {
     const modalBody = document.getElementById('dynamicModalBody');
     const modalOverlay = document.getElementById('dynamicModal');
 
-    modalTitle.textContent = "🎪 Create New Stage";
+    modalTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:0.45rem;">${uiIcon('schedule', { size: 17, frame: false })} Create New Stage</span>`;
 
     modalBody.innerHTML = `
         <form id="createStageForm" autocomplete="off">
@@ -1510,7 +1520,7 @@ function openCreateStageModal() {
                 updatedAt: serverTimestamp()
             });
 
-            window.showToast(`✓ Stage "${name}" created successfully!`);
+            window.showToast(`Stage "${name}" created successfully!`);
             modalOverlay.classList.add('hidden');
         } catch (err) {
             console.error("Error creating stage:", err);
@@ -1539,7 +1549,7 @@ function openEditStageModal(stageId) {
     const modalBody = document.getElementById('dynamicModalBody');
     const modalOverlay = document.getElementById('dynamicModal');
 
-    modalTitle.textContent = `✏️ Edit Stage: ${stageObj.name}`;
+    modalTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:0.45rem;">${uiIcon('edit', { size: 17, frame: false })} Edit Stage: ${window.escapeHTML(stageObj.name)}</span>`;
 
     const cfg = stageConfigs[stageObj.name] || {
         date: stageObj.date || stageObj.scheduleDate || new Date().toISOString().split('T')[0],
@@ -1556,8 +1566,8 @@ function openEditStageModal(stageId) {
             <div class="form-group">
                 <label class="form-label">Stage Type *</label>
                 <select id="editStageType" class="form-input" required>
-                    <option value="stage" ${stageObj.type === 'stage' ? 'selected' : ''}>🎪 On Stage</option>
-                    <option value="offstage" ${stageObj.type === 'offstage' ? 'selected' : ''}>📝 Off Stage</option>
+                    <option value="stage" ${stageObj.type === 'stage' ? 'selected' : ''}>On Stage</option>
+                    <option value="offstage" ${stageObj.type === 'offstage' ? 'selected' : ''}>Off Stage</option>
                 </select>
             </div>
             <div class="form-group">
@@ -1615,7 +1625,7 @@ function openEditStageModal(stageId) {
                 icon: newIcon
             });
 
-            window.showToast(`✓ Stage "${newName}" updated successfully!`);
+            window.showToast(`Stage "${newName}" updated successfully!`);
             modalOverlay.classList.add('hidden');
         } catch (err) {
             console.error("Error updating stage:", err);
@@ -1720,7 +1730,7 @@ async function deleteStage(stageId) {
         });
 
         await batch.commit();
-        window.showToast(`✓ Stage "${stageName}" deleted successfully!`);
+        window.showToast(`Stage "${stageName}" deleted successfully!`);
 
         // Select another stage if deleted stage was active
         if (activeStage === stageName) {
@@ -1756,18 +1766,18 @@ function renderConfigBar() {
 
     bar.innerHTML = `
         <div class="sched-config-inputs">
-            <span style="font-weight:800; font-size:1rem; color:#0f172a;">🎪 ${window.escapeHTML(activeStage)} Setup:</span>
+            <span style="font-weight:800; font-size:1rem; color:#0f172a; display:inline-flex; align-items:center; gap:0.4rem;">${uiIcon('schedule', { size: 17, frame: false })} ${window.escapeHTML(activeStage)} Setup:</span>
             <div class="sched-config-group">
-                <label>📅 Default Stage Date:</label>
+                <label style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('schedule', { size: 14, frame: false })} Default Stage Date:</label>
                 <input type="date" id="cfgStageDate" class="sched-tbl-input" style="width:140px;" value="${cfg.date}">
             </div>
         </div>
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button class="btn btn-primary" id="btnAddProgramRow" style="font-weight:700;">
-                + Add Program Slot
+            <button class="btn btn-primary" id="btnAddProgramRow" style="font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                ${uiIcon('plus', { size: 14, frame: false })} Add Program Slot
             </button>
-            <button class="btn btn-secondary" id="btnAddBreakRow" style="font-weight:700; background:#fef3c7; color:#92400e; border:1px solid #fde68a;">
-                ☕ + Add Break Slot
+            <button class="btn btn-secondary" id="btnAddBreakRow" style="font-weight:700; background:#fef3c7; color:#92400e; border:1px solid #fde68a; display:inline-flex; align-items:center; gap:0.35rem;">
+                ${uiIcon('pending', { size: 14, frame: false })} Add Break Slot
             </button>
         </div>
     `;
@@ -1850,20 +1860,20 @@ function refreshScheduleTable() {
                 const genderHtml = genderVal ? `<div style="font-size:0.75rem; color:#64748b; font-weight:600; margin-top:3px; line-height:1.2;">${window.escapeHTML(String(genderVal).trim())}</div>` : '';
                 
                 if (item.isBreak) {
-                    const icon = getBreakIcon(item.programName);
+                    const iconSvg = getBreakUiIcon(item.programName);
                     tds[2].innerHTML = `
                         <div style="display:inline-flex; align-items:center; gap:0.4rem;">
-                            <span style="font-size:1.05rem; color:#2563eb;">${icon}</span>
-                            ${item.isLocked ? '<span title="Locked Slot">🔒</span>' : ''}
+                            <span style="display:inline-flex; color:#2563eb;">${iconSvg}</span>
+                            ${item.isLocked ? `<span title="Locked Slot" style="display:inline-flex; color:#64748b;">${uiIcon('lock', { size: 13, frame: false })}</span>` : ''}
                             <span>${window.escapeHTML(item.programName)}</span>
                         </div>
                     `;
                     tds[3].innerHTML = `<span style="background:#ffedd5; color:#c2410c; padding:3px 10px; border-radius:6px; font-weight:800; font-size:0.75rem; text-transform:uppercase; display:inline-block;">BREAK</span>`;
                 } else {
                     tds[2].innerHTML = `
-                        <div style="line-height:1.2;">
-                            ${item.isLocked ? '<span title="Locked Slot" style="margin-right:4px;">🔒</span>' : ''}
-                            ${item.programNumber ? `<span style="color:#64748b; font-weight:700; margin-right:4px;">[#${item.programNumber}]</span>` : ''}<span>${window.escapeHTML(item.programName)}</span>
+                        <div style="line-height:1.2; display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+                            ${item.isLocked ? `<span title="Locked Slot" style="display:inline-flex; color:#64748b;">${uiIcon('lock', { size: 13, frame: false })}</span>` : ''}
+                            ${item.programNumber ? `<span style="color:#64748b; font-weight:700;">[#${item.programNumber}]</span>` : ''}<span>${window.escapeHTML(item.programName)}</span>
                         </div>
                         ${genderHtml}
                     `;
@@ -1894,7 +1904,7 @@ function refreshScheduleTable() {
                 row.classList.add('is-locked');
                 row.style.cursor = 'not-allowed';
                 row.setAttribute('draggable', 'false');
-                row.setAttribute('title', '🔒 Locked Slot - Cannot be moved or dragged');
+                row.setAttribute('title', 'Locked Slot - Cannot be moved or dragged');
             } else {
                 row.classList.remove('is-locked');
                 row.style.cursor = 'grab';
@@ -1912,12 +1922,12 @@ function refreshScheduleTable() {
         tbody.innerHTML = `
             <tr>
                 <td colspan="8" style="text-align:center; padding:3rem 1.5rem;">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">📝</div>
+                    <div style="display:flex; justify-content:center; margin-bottom:0.65rem; color:var(--primary);">${uiIcon('schedule', { size: 28 })}</div>
                     <h4 style="margin:0; font-weight:800; color:#1e293b;">No Programs Scheduled in ${window.escapeHTML(activeStage)}</h4>
                     <p style="margin:0.25rem 0 1rem 0; color:#64748b; font-size:0.85rem;">Add a competition program slot or insert a break slot below.</p>
                     <div style="display:flex; gap:0.5rem; justify-content:center; margin-top:0.75rem;">
-                        <button class="btn btn-primary" id="btnAddProgramRowEmpty">+ Add Program Slot</button>
-                        <button class="btn btn-secondary" id="btnAddBreakRowEmpty" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-weight:700;">☕ + Add Break Slot</button>
+                        <button class="btn btn-primary" id="btnAddProgramRowEmpty" style="display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('plus', { size: 14, frame: false })} Add Program Slot</button>
+                        <button class="btn btn-secondary" id="btnAddBreakRowEmpty" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('pending', { size: 14, frame: false })} Add Break Slot</button>
                     </div>
                 </td>
             </tr>
@@ -1949,13 +1959,13 @@ function refreshScheduleTable() {
         const defaultEnd = item.endTime || '09:30';
 
         if (item.isBreak) {
-            const icon = getBreakIcon(item.programName);
+            const iconSvg = getBreakUiIcon(item.programName);
             return `
                 <tr class="sched-table-row is-break-row ${item.isLocked ? 'is-locked' : ''}" 
                     draggable="${item.isLocked ? 'false' : 'true'}" 
                     data-id="${item.id}" 
                     data-idx="${idx}" 
-                    title="${item.isLocked ? '🔒 Locked Slot - Cannot be moved or reordered' : 'Drag to reorder slot'}"
+                    title="${item.isLocked ? 'Locked Slot - Cannot be moved or reordered' : 'Drag to reorder slot'}"
                     style="background:#ffffff; border-bottom:1px solid #f1f5f9; cursor:${item.isLocked ? 'not-allowed' : 'grab'};">
                     <td style="text-align:center; padding:0.65rem 0.5rem; vertical-align:middle;">
                         <input type="checkbox" class="sched-row-chk" data-id="${item.id}" ${isChecked ? 'checked' : ''} style="cursor:pointer; width:15px; height:15px;">
@@ -1965,8 +1975,8 @@ function refreshScheduleTable() {
                     </td>
                     <td style="padding:0.65rem 0.75rem; vertical-align:middle; font-weight:800; color:#0f172a; font-size:0.9rem;">
                         <div style="display:inline-flex; align-items:center; gap:0.4rem;">
-                            <span style="font-size:1.05rem; color:#2563eb;">${icon}</span>
-                            ${item.isLocked ? '<span title="Locked Slot">🔒</span>' : ''}
+                            <span style="display:inline-flex; color:#2563eb;">${iconSvg}</span>
+                            ${item.isLocked ? `<span title="Locked Slot" style="display:inline-flex; color:#64748b;">${uiIcon('lock', { size: 13, frame: false })}</span>` : ''}
                             <span>${window.escapeHTML(item.programName)}</span>
                         </div>
                     </td>
@@ -1983,7 +1993,7 @@ function refreshScheduleTable() {
                         <input type="time" class="sched-tbl-input row-end-in" data-id="${item.id}" value="${defaultEnd}" style="width:85px; font-size:0.78rem; font-weight:700; border:1px solid #cbd5e1; border-radius:6px; padding:0.25rem 0.35rem; text-align:center;">
                     </td>
                     <td style="text-align:center; padding:0.65rem 0.5rem; vertical-align:middle; white-space:nowrap;">
-                        <button class="btn-tbl-act btn-row-menu-trigger" data-id="${item.id}" data-locked="${item.isLocked}" title="Row Actions" style="background:none; border:none; cursor:pointer; font-size:1.35rem; color:#64748b; font-weight:bold;">⋮</button>
+                        <button class="btn-tbl-act btn-row-menu-trigger row-icon-btn" data-id="${item.id}" data-locked="${item.isLocked}" title="Row Actions" aria-label="Row Actions">${uiIcon('more', { size: 15, frame: false })}</button>
                     </td>
                 </tr>
             `;
@@ -2001,7 +2011,7 @@ function refreshScheduleTable() {
                 draggable="${item.isLocked ? 'false' : 'true'}" 
                 data-id="${item.id}" 
                 data-idx="${idx}" 
-                title="${item.isLocked ? '🔒 Locked Slot - Cannot be moved or dragged' : 'Drag to reorder slot'}"
+                title="${item.isLocked ? 'Locked Slot - Cannot be moved or dragged' : 'Drag to reorder slot'}"
                 style="background:#ffffff; border-bottom:1px solid #f1f5f9; cursor:${item.isLocked ? 'not-allowed' : 'grab'};">
                 <td style="text-align:center; padding:0.65rem 0.5rem; vertical-align:middle;">
                     <input type="checkbox" class="sched-row-chk" data-id="${item.id}" ${isChecked ? 'checked' : ''} style="cursor:pointer; width:15px; height:15px;">
@@ -2010,9 +2020,9 @@ function refreshScheduleTable() {
                     ${idx + 1}
                 </td>
                 <td style="padding:0.65rem 0.75rem; vertical-align:middle; font-weight:800; color:#0f172a; font-size:0.9rem;">
-                    <div style="line-height:1.2;">
-                        ${item.isLocked ? '<span title="Locked Slot" style="margin-right:4px;">🔒</span>' : ''}
-                        ${item.programNumber ? `<span style="color:#64748b; font-weight:700; margin-right:4px;">[#${item.programNumber}]</span>` : ''}<span>${window.escapeHTML(item.programName)}</span>
+                    <div style="line-height:1.2; display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+                        ${item.isLocked ? `<span title="Locked Slot" style="display:inline-flex; color:#64748b;">${uiIcon('lock', { size: 13, frame: false })}</span>` : ''}
+                        ${item.programNumber ? `<span style="color:#64748b; font-weight:700;">[#${item.programNumber}]</span>` : ''}<span>${window.escapeHTML(item.programName)}</span>
                     </div>
                     ${genderHtml}
                 </td>
@@ -2029,7 +2039,7 @@ function refreshScheduleTable() {
                     <input type="time" class="sched-tbl-input row-end-in" data-id="${item.id}" value="${defaultEnd}" style="width:85px; font-size:0.78rem; font-weight:700; border:1px solid #cbd5e1; border-radius:6px; padding:0.25rem 0.35rem; text-align:center;">
                 </td>
                 <td style="text-align:center; padding:0.65rem 0.5rem; vertical-align:middle; white-space:nowrap;">
-                    <button class="btn-tbl-act btn-row-menu-trigger" data-id="${item.id}" data-locked="${item.isLocked}" title="Row Actions" style="background:none; border:none; cursor:pointer; font-size:1.35rem; color:#64748b; font-weight:bold;">⋮</button>
+                    <button class="btn-tbl-act btn-row-menu-trigger row-icon-btn" data-id="${item.id}" data-locked="${item.isLocked}" title="Row Actions" aria-label="Row Actions">${uiIcon('more', { size: 15, frame: false })}</button>
                 </td>
             </tr>
         `;
@@ -2169,7 +2179,9 @@ function attachTableEvents(tbody, activeItems) {
             
             const lockBtn = dropdown.querySelector('.btn-toggle-lock-menu');
             if (lockBtn) {
-                lockBtn.innerHTML = isLocked ? '🔓 Unlock' : '🔒 Lock';
+                lockBtn.innerHTML = isLocked
+                    ? `${uiIcon('lock', { size: 14, frame: false })} Unlock`
+                    : `${uiIcon('lock', { size: 14, frame: false })} Lock`;
             }
 
             dropdown.style.display = 'block';
@@ -2205,7 +2217,7 @@ function attachTableEvents(tbody, activeItems) {
             const item = activeItems.find(x => x.id === id);
             if (item && item.isLocked) {
                 e.preventDefault();
-                window.showToast('🔒 Locked schedule items cannot be moved', 'warning');
+                window.showToast('Locked schedule items cannot be moved', 'warning');
                 return false;
             }
             dragSrcIdx = parseInt(row.dataset.idx, 10);
@@ -2232,11 +2244,11 @@ function attachTableEvents(tbody, activeItems) {
             const srcItem = dragSrcIdx !== null ? activeItems[dragSrcIdx] : null;
 
             if (srcItem && srcItem.isLocked) {
-                window.showToast('🔒 Cannot move locked schedule slot', 'warning');
+                window.showToast('Cannot move locked schedule slot', 'warning');
                 return;
             }
             if (targetItem && targetItem.isLocked) {
-                window.showToast('🔒 Target position is locked', 'warning');
+                window.showToast('Target position is locked', 'warning');
                 return;
             }
 
@@ -2260,7 +2272,7 @@ async function reorderRowsByIndex(items, fromIdx, toIdx) {
     const srcItem = items[fromIdx];
     const targetItem = items[toIdx];
     if ((srcItem && srcItem.isLocked) || (targetItem && targetItem.isLocked)) {
-        window.showToast('🔒 Locked schedule slots cannot be reordered', 'warning');
+        window.showToast('Locked schedule slots cannot be reordered', 'warning');
         return;
     }
 
@@ -2296,7 +2308,7 @@ function openAddBreakModal() {
     const modalBody = document.getElementById('dynamicModalBody');
     const modalOverlay = document.getElementById('dynamicModal');
 
-    modalTitle.textContent = `☕ Add Break Slot to ${activeStage}`;
+    modalTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:0.45rem;">${uiIcon('pending', { size: 17, frame: false })} Add Break Slot to ${window.escapeHTML(activeStage)}</span>`;
 
     const defaultDate = stageConfigs[activeStage]?.date || new Date().toISOString().split('T')[0];
 
@@ -2305,13 +2317,13 @@ function openAddBreakModal() {
             <div class="form-group">
                 <label class="form-label">Break Title *</label>
                 <select id="selBreakTitleSelect" class="form-input" required>
-                    <option value="Tea Break">☕ Tea Break</option>
-                    <option value="Lunch Break">🍽️ Lunch Break</option>
-                    <option value="Prayer Break">🕌 Prayer Break</option>
-                    <option value="Stage Setup">🎪 Stage Setup</option>
-                    <option value="Judge Meeting">⚖️ Judge Meeting</option>
-                    <option value="Prize Distribution">🏆 Prize Distribution</option>
-                    <option value="Other">✏️ Other (Custom Title)</option>
+                    <option value="Tea Break">Tea Break</option>
+                    <option value="Lunch Break">Lunch Break</option>
+                    <option value="Prayer Break">Prayer Break</option>
+                    <option value="Stage Setup">Stage Setup</option>
+                    <option value="Judge Meeting">Judge Meeting</option>
+                    <option value="Prize Distribution">Prize Distribution</option>
+                    <option value="Other">Other (Custom Title)</option>
                 </select>
             </div>
             <div class="form-group hidden" id="customBreakTitleGroup">
@@ -2406,7 +2418,7 @@ function openAddBreakModal() {
                 updatedAt: serverTimestamp()
             });
 
-            window.showToast(`✓ Break "${breakTitle}" added to ${activeStage}`);
+            window.showToast(`Break "${breakTitle}" added to ${activeStage}`);
             closeModal();
         } catch (err) {
             console.error("Error adding break slot:", err);
@@ -2556,7 +2568,7 @@ async function openAddProgramRowModal() {
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
                         <input type="checkbox" id="chkAddProgIsParallel" style="width:18px; height:18px; cursor:pointer;">
-                        <label for="chkAddProgIsParallel" style="font-weight:700; font-size:0.85rem; color:#334155; cursor:pointer;">⚡ Run at Same Time</label>
+                        <label for="chkAddProgIsParallel" style="font-weight:700; font-size:0.85rem; color:#334155; cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem;">${uiIcon('command', { size: 14, frame: false })} Run at Same Time</label>
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -2591,7 +2603,7 @@ async function openAddProgramRowModal() {
         if (filteredPrograms.length === 0) {
             gridEl.innerHTML = `
                 <div style="grid-column: 1 / -1; padding:3rem 1.5rem; text-align:center; color:#64748b;">
-                    <div style="font-size:2rem; margin-bottom:0.4rem;">🔍</div>
+                    <div style="display:flex; justify-content:center; margin-bottom:0.5rem; color:var(--primary);">${uiIcon('search', { size: 28 })}</div>
                     <h4 style="margin:0 0 0.25rem 0; font-weight:700; color:#1e293b;">No programs match the selected filters</h4>
                     <p style="margin:0; font-size:0.85rem;">Try clearing or adjusting your search and filter options.</p>
                 </div>
@@ -2624,20 +2636,20 @@ async function openAddProgramRowModal() {
                             ${p.programNumber ? `<span style="color:#4338ca; background:#eeefee; padding:2px 6px; border-radius:6px; margin-right:6px; font-size:0.85rem; font-weight:800;">[#${window.escapeHTML(String(p.programNumber))}]</span>` : ''}
                             <span>${window.escapeHTML(p.programName)}</span>
                         </div>
-                        ${isSelected ? `<span style="background:#4338ca; color:#ffffff; width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:0.75rem; font-weight:bold; flex-shrink:0;">✓</span>` : ''}
+                        ${isSelected ? `<span style="background:#4338ca; color:#ffffff; width:22px; height:22px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">${uiIcon('check', { size: 13, frame: false })}</span>` : ''}
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-top:2px;">
-                        <span class="sched-cat-badge" style="background:#f1f5f9; color:#334155; border-color:#cbd5e1; font-weight:700;">
-                            🏷️ ${window.escapeHTML(catName)}
+                        <span class="sched-cat-badge" style="background:#f1f5f9; color:#334155; border-color:#cbd5e1; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">
+                            ${uiIcon('tag', { size: 12, frame: false })} ${window.escapeHTML(catName)}
                         </span>
-                        <span class="sched-cat-badge" style="background:#f0fdf4; color:#166534; border-color:#bbf7d0; font-weight:700;">
-                            👤 ${window.escapeHTML(genderVal)}
+                        <span class="sched-cat-badge" style="background:#f0fdf4; color:#166534; border-color:#bbf7d0; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">
+                            ${uiIcon('students', { size: 12, frame: false })} ${window.escapeHTML(genderVal)}
                         </span>
-                        <span class="sched-cat-badge" style="background:#fefce8; color:#854d0e; border-color:#fef08a; font-weight:700;">
-                            👥 ${window.escapeHTML(typeName)}
+                        <span class="sched-cat-badge" style="background:#fefce8; color:#854d0e; border-color:#fef08a; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">
+                            ${uiIcon('teams', { size: 12, frame: false })} ${window.escapeHTML(typeName)}
                         </span>
-                        <span class="sched-cat-badge" style="background:${locVal === 'Stage' ? '#eff6ff' : '#faf5ff'}; color:${locVal === 'Stage' ? '#1d4ed8' : '#7e22ce'}; border-color:${locVal === 'Stage' ? '#bfdbfe' : '#e9d5ff'}; font-weight:700;">
-                            ${locVal === 'Stage' ? '🎪 Stage' : '📝 Off Stage'}
+                        <span class="sched-cat-badge" style="background:${locVal === 'Stage' ? '#eff6ff' : '#faf5ff'}; color:${locVal === 'Stage' ? '#1d4ed8' : '#7e22ce'}; border-color:${locVal === 'Stage' ? '#bfdbfe' : '#e9d5ff'}; font-weight:700; display:inline-flex; align-items:center; gap:0.25rem;">
+                            ${uiIcon(locVal === 'Stage' ? 'schedule' : 'programs', { size: 12, frame: false })} ${locVal === 'Stage' ? 'Stage' : 'Off Stage'}
                         </span>
                     </div>
                 </div>
@@ -2785,7 +2797,7 @@ async function openAddProgramRowModal() {
                 updatedAt: serverTimestamp()
             });
 
-            window.showToast(`✓ Program "${prog.programName}" added to ${activeStage}`);
+            window.showToast(`Program "${prog.programName}" added to ${activeStage}`);
             logAuditEvent(window.currentInstituteId, 'ADD_SCHEDULE_SLOT', 'schedules', { stage: activeStage, programId: progId, programName: prog.programName });
 
             // Preserve current scroll position of cards grid
@@ -2978,7 +2990,7 @@ function openPrintSelectionModal() {
 
     if (!modalTitle || !modalBody || !modalOverlay) return;
 
-    modalTitle.textContent = `🖨️ Print Competition Schedule`;
+    modalTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:0.45rem;">${uiIcon('printer', { size: 17, frame: false })} Print Competition Schedule</span>`;
 
     const totalStagesCount = localStages.length || 1;
 

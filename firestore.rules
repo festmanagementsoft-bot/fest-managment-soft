@@ -67,6 +67,28 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPlatformHomeConfig(data) {
+      return data.keys().hasAll(['showHostedCount', 'showHostedDirectory', 'heroTitle', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'showHostedCount', 'showHostedDirectory', 'heroTitle',
+          'heroSubtitle', 'aboutSummary', 'featuredSlug',
+          'accentPreset', 'glassBlurPx', 'specularLevel', 'ambientOrbs',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.showHostedCount is bool
+        && data.showHostedDirectory is bool
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 90
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 240))
+        && (!('aboutSummary' in data) || (data.aboutSummary is string && data.aboutSummary.size() <= 400))
+        && (!('featuredSlug' in data) || (data.featuredSlug is string && data.featuredSlug.size() <= 64 && (data.featuredSlug == '' || isValidId(data.featuredSlug))))
+        && (!('accentPreset' in data) || data.accentPreset in ['emerald', 'teal', 'cobalt', 'slate'])
+        && (!('glassBlurPx' in data) || (data.glassBlurPx is number && data.glassBlurPx >= 0 && data.glassBlurPx <= 28))
+        && (!('specularLevel' in data) || data.specularLevel in ['off', 'subtle', 'crisp'])
+        && (!('ambientOrbs' in data) || data.ambientOrbs is bool)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
     function isValidParticipationLimits(pl) {
       return pl is map
         && pl.keys().hasAll(['enabled', 'defaults'])
@@ -388,13 +410,22 @@ service cloud.firestore {
     }
 
     match /config/{docId} {
-      allow get: if docId == 'activeFestival' || docId == 'super_admin';
-      allow create, update: if isValidId(docId)
-        && docId == 'activeFestival'
-        && isPrimarySuperAdmin()
-        && isValidActiveFestivalConfig(incoming())
-        && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+      allow get: if docId == 'activeFestival' || docId == 'super_admin' || docId == 'platformHome';
+      allow create, update: if isValidId(docId) && (
+        (
+          docId == 'activeFestival'
+          && isPrimarySuperAdmin()
+          && isValidActiveFestivalConfig(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+        ) || (
+          docId == 'platformHome'
+          && isMeladSuperAdmin()
+          && isValidPlatformHomeConfig(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+        )
+      );
     }
 
     // =====================================================
@@ -773,7 +804,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'slug', 'instituteId', 'name', 'festivalTitle', 'academicYear',
           'tagline', 'location', 'instituteType', 'status', 'expiryDate',
-          'publishedCount', 'programsCount', 'createdAt', 'updatedAt'
+          'hiddenFromHome', 'publishedCount', 'programsCount', 'createdAt', 'updatedAt'
         ])
         && data.slug == slug
         && isValidId(data.slug)
@@ -784,6 +815,7 @@ service cloud.firestore {
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
         && (!('location' in data) || (data.location is string && data.location.size() <= 140))
         && (!('instituteType' in data) || (data.instituteType is string && data.instituteType.size() <= 60))
+        && (!('hiddenFromHome' in data) || data.hiddenFromHome is bool)
         && data.status in ['active', 'inactive', 'deactivated']
         && (!('publishedCount' in data) || (data.publishedCount is number && data.publishedCount >= 0))
         && (!('programsCount' in data) || (data.programsCount is number && data.programsCount >= 0));
@@ -803,6 +835,55 @@ service cloud.firestore {
         && data.published is bool
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120));
+    }
+
+    function isValidMeladPendingAdmin(data, uid) {
+      return data.keys().hasAll(['email'])
+        && (!('uid' in data) || (data.uid == uid && isValidId(data.uid)))
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120))
+        && (!('status' in data) || data.status == 'pending');
+    }
+
+    function isValidMeladStudent(data) {
+      return data.keys().hasAll(['name', 'teamId', 'categoryId'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && isValidId(data.teamId)
+        && isValidId(data.categoryId)
+        && (!('gender' in data) || data.gender in ['Boys', 'Girls', 'Male', 'Female', 'Other', 'Mixed'])
+        && (!('chestNumber' in data) || (data.chestNumber is string && data.chestNumber.size() <= 40) || data.chestNumber is number)
+        && (!('chestNo' in data) || (data.chestNo is string && data.chestNo.size() <= 40) || data.chestNo is number)
+        && (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 100))
+        && (!('className' in data) || (data.className is string && data.className.size() <= 80))
+        && (!('classId' in data) || (data.classId is string && data.classId.size() <= 128))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400));
+    }
+
+    function isValidMeladParticipant(data) {
+      return data.keys().hasAll(['teamId', 'type'])
+        && isValidId(data.teamId)
+        && data.type in ['individual', 'group']
+        && (!('teamName' in data) || (data.teamName is string && data.teamName.size() <= 140))
+        && (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128))
+        && (!('programId' in data) || (data.programId is string && data.programId.size() <= 128))
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 128))
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 140))
+        && (!('chestNumber' in data) || (data.chestNumber is string && data.chestNumber.size() <= 40) || data.chestNumber is number)
+        && (!('groups' in data) || (data.groups is list && data.groups.size() <= 50));
+    }
+
+    function isValidMeladFinance(data) {
+      return data.keys().hasAll(['type', 'amount', 'category', 'date'])
+        && data.type in ['income', 'expense']
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500))
+        && (!('title' in data) || (data.title is string && data.title.size() <= 160))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
     }
 
     match /publicFests/{slug} {
@@ -866,12 +947,15 @@ service cloud.firestore {
     match /pending_admins/{uid} {
       allow get: if isValidId(uid) && isMeladSuperAdmin();
       allow list: if isMeladSuperAdmin();
-      allow create: if isValidId(uid) && isMeladAuth() && request.auth.uid == uid;
+      allow create: if isValidId(uid)
+        && isMeladAuth()
+        && request.auth.uid == uid
+        && isValidMeladPendingAdmin(incoming(), uid);
       allow update, delete: if isValidId(uid) && isMeladSuperAdmin();
     }
 
     match /finance_tokens/{token} {
-      allow get: if isValidId(token) && (isMeladAuth() || true);
+      allow get: if isValidId(token);
       allow list: if isMeladSuperAdmin();
       allow create, update: if isValidId(token)
         && incoming().instituteId is string
@@ -931,7 +1015,10 @@ service cloud.firestore {
       match /students/{studentId} {
         allow get: if isValidId(studentId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
         allow list: if isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId);
-        allow create, update, delete: if isValidId(studentId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+        allow create, update: if isValidId(studentId)
+          && isValidMeladStudent(incoming())
+          && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+        allow delete: if isValidId(studentId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
       }
 
       match /programs/{programId} {
@@ -946,7 +1033,10 @@ service cloud.firestore {
         match /participants/{participantId} {
           allow get: if isValidId(participantId);
           allow list: if true;
-          allow create, update, delete: if isValidId(participantId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+          allow create, update: if isValidId(participantId)
+            && isValidMeladParticipant(incoming())
+            && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+          allow delete: if isValidId(participantId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
         }
       }
 
@@ -954,7 +1044,10 @@ service cloud.firestore {
         allow get: if isValidId(teamId);
         allow list: if true;
         allow create, delete: if isValidId(teamId) && isMeladInstituteAdmin(instituteId);
-        allow update: if isValidId(teamId) && (isMeladInstituteAdmin(instituteId) || isMeladLeaderSession(instituteId));
+        allow update: if isValidId(teamId) && (
+          isMeladInstituteAdmin(instituteId)
+          || (isMeladLeaderSession(instituteId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+        );
 
         match /categories/{categoryId} {
           allow get, create, update, delete: if isValidId(categoryId) && isMeladInstituteAdmin(instituteId);
@@ -1045,12 +1138,21 @@ service cloud.firestore {
       match /finance_records/{recordId} {
         allow get: if isValidId(recordId) && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
         allow list: if isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId);
-        allow create, update, delete: if isValidId(recordId) && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
+        allow create, update: if isValidId(recordId)
+          && isValidMeladFinance(incoming())
+          && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
+        allow delete: if isValidId(recordId) && (isMeladInstituteAdmin(instituteId) || isMeladFinanceSession(instituteId));
       }
     }
 
     match /{path=**}/participants/{participantId} {
-      allow list: if isMeladAuth();
+      allow list: if isMeladSuperAdmin()
+        || (
+          isMeladAuth()
+          && 'instituteId' in resource.data
+          && resource.data.instituteId is string
+          && isMeladInstituteAdmin(resource.data.instituteId)
+        );
     }
   }
 }

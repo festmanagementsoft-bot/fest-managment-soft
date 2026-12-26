@@ -11,6 +11,8 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#F8FAF9" />
 
     <script>
         (function () {
@@ -25,7 +27,7 @@
             } catch (_) { }
         })();
     </script>
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css" />
+    <link rel="stylesheet" href="/css/ui-engine.css" />
 
     <style>
         *, *::before, *::after {
@@ -158,10 +160,10 @@
         .hub-top-link.primary {
             background: var(--accent-gradient);
             border-color: transparent;
-            color: #ffffff;
+            color: var(--geo-on-accent, #ffffff);
         }
         .hub-top-link.primary:hover {
-            color: #ffffff;
+            color: var(--geo-on-accent, #ffffff);
             filter: brightness(1.06);
         }
         .label-short { display: none; }
@@ -430,9 +432,9 @@
             background: var(--accent-light);
             color: var(--primary);
         }
-        .winner-rank-label.rank-1st { background: rgba(217, 119, 6, 0.16); color: #b45309; }
-        .winner-rank-label.rank-2nd { background: rgba(100, 116, 139, 0.16); color: var(--text-dark); }
-        .winner-rank-label.rank-3rd { background: rgba(194, 65, 12, 0.16); color: #c2410c; }
+        .winner-rank-label.rank-1st { background: rgba(217, 119, 6, 0.16); color: #d97706; }
+        .winner-rank-label.rank-2nd { background: rgba(100, 116, 139, 0.18); color: var(--text-dark); }
+        .winner-rank-label.rank-3rd { background: rgba(234, 88, 12, 0.16); color: #ea580c; }
         .winner-info-wrap {
             flex: 1;
             min-width: 0;
@@ -893,6 +895,8 @@
         })();
     </script>
     <script type="module" src="/js/theme-controller.js"></script>
+    <script type="module" src="/js/ui-engine.js"></script>
+    <script type="module" src="/js/speed-engine.js"></script>
     <script type="module" src="/js/public-results-hub.js"></script>
 </body>
 </html>

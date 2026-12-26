@@ -1,4 +1,5 @@
-import { db, computeDenseRanking, getCachedStudentsMap } from './firebase.js';
+import { db, computeDenseRanking, getCachedStudentsMap, createLogger } from './firebase.js';
+const log = createLogger('public-results');
 import {
     collection, doc, getDoc, getDocs, onSnapshot, query, where
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
@@ -1324,7 +1325,7 @@ function setupFilters() {
                 ? data.marksData.filter(w => w.finalMark && w.finalMark > 0)
                               .sort((a, b) => (b.finalMark || 0) - (a.finalMark || 0))[0]
                 : null;
-            console.log(`[PUBLIC-RESULT] onSnapshot received for result id=${docSnap.id}`,
+            log.debug(`onSnapshot received for result id=${docSnap.id}`,
                 `| fromCache=${docSnap.metadata?.fromCache}`,
                 `| top winner name="${firstWinner ? firstWinner.studentName : '(none)'}"`
             );
@@ -2338,11 +2339,13 @@ function renderEmpty(title, msg) {
     const mobPosterRoot = document.getElementById('mobPosterRoot');
 
     const emptyHTML = `
-        <div class="empty-state" style="text-align: center; padding: 3rem 1.5rem; max-width: 500px; margin: 30px auto; background: rgba(255,255,255,0.85); border-radius: 28px; border: 1px solid rgba(16,120,80,0.12); box-shadow: 0 15px 35px rgba(0,0,0,0.02);">
-            <div class="empty-icon" style="font-size: 3rem; margin-bottom: 1rem;">🔍</div>
-            <h3 style="font-family:'Playfair Display', serif; font-weight:700; color:#064e3b; margin-bottom:0.5rem;">${escapeHTML(title)}</h3>
-            <p style="color:#64748b; font-weight:500; margin-bottom: 1.5rem;">${escapeHTML(msg)}</p>
-            <button type="button" class="btn-action-secondary btn-back-leaderboard" style="width: 100%; padding: 14px; border-radius: 18px; font-weight: 800; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">🏆 View Live Standings</button>
+        <div class="empty-state ui-glass" style="text-align: center; padding: 2.5rem 1.5rem; max-width: 500px; margin: 30px auto; background: var(--lg-surface); border-radius: var(--ui-r-outer, 26px); border: 1px solid var(--geo-border-strong); box-shadow: var(--lg-shadow);">
+            <div class="empty-icon" style="display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--geo-accent-soft);color:var(--geo-accent);margin-bottom:1rem;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            </div>
+            <h3 style="font-family:var(--geo-font-display, 'Plus Jakarta Sans', sans-serif); font-weight:800; color:var(--geo-ink); margin:0 0 0.5rem 0;">${escapeHTML(title)}</h3>
+            <p style="color:var(--geo-ink-muted); font-weight:500; margin-bottom: 1.5rem;">${escapeHTML(msg)}</p>
+            <button type="button" class="btn-action-secondary btn-back-leaderboard" style="width: 100%; padding: 14px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">View Live Standings</button>
         </div>
     `;
 

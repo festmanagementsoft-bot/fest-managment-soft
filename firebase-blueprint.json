@@ -11,6 +11,46 @@
       },
       "required": ["activeFestival", "updatedBy", "updatedAt"]
     },
+    "PlatformHomeConfig": {
+      "title": "PlatformHomeConfig",
+      "description": "Super Admin-controlled public home screen visibility, messaging, and featured festival settings.",
+      "type": "object",
+      "properties": {
+        "showHostedCount": { "type": "boolean" },
+        "showHostedDirectory": { "type": "boolean" },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "heroSubtitle": { "type": "string", "maxLength": 240 },
+        "aboutSummary": { "type": "string", "maxLength": 400 },
+        "featuredSlug": { "type": "string", "maxLength": 64 },
+        "accentPreset": { "type": "string", "enum": ["emerald", "teal", "cobalt", "slate"] },
+        "glassBlurPx": { "type": "number", "minimum": 0, "maximum": 28 },
+        "specularLevel": { "type": "string", "enum": ["off", "subtle", "crisp"] },
+        "ambientOrbs": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["showHostedCount", "showHostedDirectory", "heroTitle", "updatedBy", "updatedAt"]
+    },
+    "PublicFest": {
+      "title": "PublicFest",
+      "description": "Public directory listing entry for a hosted festival website.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "festivalTitle": { "type": "string", "maxLength": 140 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 140 },
+        "instituteType": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive", "deactivated"] },
+        "hiddenFromHome": { "type": "boolean" },
+        "publishedCount": { "type": "number" },
+        "programsCount": { "type": "number" }
+      },
+      "required": ["slug", "instituteId", "name", "status"]
+    },
     "InstitutionSettings": {
       "title": "InstitutionSettings",
       "description": "Single-institution festival configuration, branding, and scoring rules scoped to one festival edition.",
@@ -423,6 +463,71 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUid", "action"]
+    },
+    "PendingAdmin": {
+      "title": "PendingAdmin",
+      "description": "Pending admin access request awaiting Super Admin review.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending"] }
+      },
+      "required": ["email"]
+    },
+    "MeladStudent": {
+      "title": "MeladStudent",
+      "description": "Tenant institute student record with validated team and category bindings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gender": { "type": "string", "enum": ["Boys", "Girls", "Male", "Female", "Other", "Mixed"] },
+        "chestNumber": { "type": "string", "maxLength": 40 },
+        "chestNo": { "type": "string", "maxLength": 40 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "className": { "type": "string", "maxLength": 80 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["name", "teamId", "categoryId"]
+    },
+    "MeladParticipant": {
+      "title": "MeladParticipant",
+      "description": "Individual or group program entry scoped under an institute program.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["individual", "group"] },
+        "teamName": { "type": "string", "maxLength": 140 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "programId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "chestNumber": { "type": "string", "maxLength": 40 },
+        "groups": { "type": "array" }
+      },
+      "required": ["teamId", "type"]
+    },
+    "MeladFinanceRecord": {
+      "title": "MeladFinanceRecord",
+      "description": "Income or expense ledger entry inside an institute.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "title": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["type", "amount", "category", "date"]
     }
   },
   "firestore": {
@@ -461,6 +566,22 @@
     "/institutes/{instituteId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/MeladAuditLog" },
       "description": "Immutable operational audit log per festival."
+    },
+    "/pending_admins/{uid}": {
+      "schema": { "$ref": "#/entities/PendingAdmin" },
+      "description": "Pending Google sign-in admin requests awaiting Super Admin approval."
+    },
+    "/institutes/{instituteId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/MeladStudent" },
+      "description": "Validated student roster entries per institute."
+    },
+    "/institutes/{instituteId}/programs/{programId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/MeladParticipant" },
+      "description": "Validated program participation records scoped per institute program."
+    },
+    "/institutes/{instituteId}/finance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/MeladFinanceRecord" },
+      "description": "Validated income and expense records per institute."
     },
     "/festivals/{festivalId}/settings/{docId}": {
       "schema": { "$ref": "#/entities/InstitutionSettings" },
@@ -513,6 +634,10 @@
     "/festivals/{festivalId}/judges/{judgeId}": {
       "schema": { "$ref": "#/entities/Judge" },
       "description": "Isolated judges panel and program assignments per festival edition."
+    },
+    "/config/platformHome": {
+      "schema": { "$ref": "#/entities/PlatformHomeConfig" },
+      "description": "Super Admin-managed root home screen visibility flags, copy, pinned featured festival, and UI Engine appearance defaults."
     }
   }
 }

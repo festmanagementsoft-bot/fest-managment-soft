@@ -1,4 +1,5 @@
 import { db, updateDashboardMetadata, invalidateCategoriesCache, invalidateStudentsCache, sortCategories } from './firebase.js';
+import { uiIcon } from './icon-registry.js';
 import { collection, getDocs, doc, updateDoc, onSnapshot, serverTimestamp, writeBatch, query, where, setDoc } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
 let unsubscribeCategories = null;
@@ -143,9 +144,7 @@ function renderCategoriesUI() {
         tableContainer.innerHTML = `
             <div class="teams-empty-state">
                 <div class="teams-empty-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581a2.25 2.25 0 0 0 3.182 0l4.318-4.318a2.25 2.25 0 0 0 0-3.182L11.16 3.659A2.25 2.25 0 0 0 9.568 3ZM6 7.5h.008v.008H6V7.5Z" />
-                    </svg>
+                    ${uiIcon('tag', { size: 36 })}
                 </div>
                 <h3>No categories yet</h3>
                 <p>Click "Add Category" to create a category and classes.</p>
@@ -206,27 +205,26 @@ function renderCategoriesUI() {
                     ${window.escapeHTML(cat.description || "No description")}
                 </div>
                 <div class="category-students-cell">
-                    <span class="category-count-badge category-count-students">
-                        🎓 ${studentsCount}
+                    <span class="category-count-badge category-count-students" style="display:inline-flex; align-items:center; gap:5px;">
+                        ${uiIcon('students', { size: 14, frame: false })} ${studentsCount}
                     </span>
                 </div>
                 <div class="category-programs-cell">
-                    <span class="category-count-badge category-count-programs">
-                        🎭 ${programsCount}
+                    <span class="category-count-badge category-count-programs" style="display:inline-flex; align-items:center; gap:5px;">
+                        ${uiIcon('programs', { size: 14, frame: false })} ${programsCount}
                     </span>
                 </div>
                 <div class="category-actions-cell">
                     <div class="actions-dropdown-container">
-                        <button class="btn-action-icon btn-action-more dots-btn cat-dots-btn" 
+                        <button class="row-icon-btn cat-dots-btn" 
                             data-id="${catId}"
                             data-name="${window.escapeHTML(cat.name)}"
                             data-desc="${window.escapeHTML(cat.description || '')}"
                             data-cheststart="${cat.chestStart || ''}"
                             data-chestend="${cat.chestEnd || ''}"
-                            data-classes='${JSON.stringify(classes).replace(/'/g, "&#39;")}'>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.95rem; height:0.95rem;">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
-                            </svg>
+                            data-classes='${JSON.stringify(classes).replace(/'/g, "&#39;")}'
+                            aria-label="Category actions">
+                            ${uiIcon('more', { size: 17, frame: false })}
                         </button>
                     </div>
                 </div>
@@ -252,9 +250,9 @@ function openCategoryModal(catId = null, currentName = '', currentDesc = '', cur
     let selectedClasses = normalizeClasses(currentClasses);
 
     const buildChipsHTML = (classes) => classes.map((c) =>
-        `<span class="class-chip" data-id="${c.id}" style="display:inline-flex; align-items:center; gap:0.3rem; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:999px; padding:0.25rem 0.65rem; font-size:0.75rem; font-weight:700; margin:0.2rem;">
+        `<span class="class-chip" data-id="${c.id}" style="display:inline-flex; align-items:center; gap:0.35rem; background:var(--geo-surface-alt); color:var(--geo-ink); border:1px solid var(--geo-border); border-radius:7px; padding:0.25rem 0.6rem; font-size:0.75rem; font-weight:700; margin:0.2rem;">
             ${window.escapeHTML(c.name)}
-            <button type="button" class="remove-chip-btn" data-id="${c.id}" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:0.95rem; line-height:1; padding:0; font-weight:bold; margin-left:0.15rem;">✕</button>
+            <button type="button" class="remove-chip-btn" data-id="${c.id}" aria-label="Remove class" style="background:none; border:none; color:var(--geo-danger); cursor:pointer; line-height:1; padding:0; display:inline-flex; align-items:center; margin-left:0.15rem;">${uiIcon('close', { size: 12, frame: false })}</button>
         </span>`
     ).join('');
 
@@ -674,11 +672,11 @@ function openCategoryDropdown(btn) {
     const chestEnd = btn.dataset.chestend;
 
     dropdown.innerHTML = `
-        <button class="dropdown-item btn-edit-cat" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#475569; text-align:left; cursor:pointer;">
-            ✏️ Edit
+        <button class="dropdown-item btn-edit-cat">
+            ${uiIcon('edit', { size: 15, frame: false })} <span>Edit</span>
         </button>
-        <button class="dropdown-item btn-delete-cat text-danger" style="display:flex; align-items:center; gap:0.5rem; width:100%; border:none; background:transparent; padding:0.5rem 0.85rem; font-size:12px; font-weight:600; color:#dc2626; text-align:left; cursor:pointer;">
-            🗑️ Delete
+        <button class="dropdown-item btn-delete-cat text-danger">
+            ${uiIcon('trash', { size: 15, frame: false })} <span>Delete</span>
         </button>
     `;
 
