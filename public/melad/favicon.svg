@@ -1,52 +1,89 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="fms-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#073429"/>
-      <stop offset="48%" stop-color="#051B19"/>
-      <stop offset="100%" stop-color="#030C10"/>
+    <linearGradient id="bg-fmsfav" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E172A"/>
+      <stop offset="55%" stop-color="#090F1E"/>
+      <stop offset="100%" stop-color="#04070F"/>
     </linearGradient>
-    <radialGradient id="fms-glow-tl" cx="0.16" cy="0.1" r="0.72">
-      <stop offset="0%" stop-color="#10B981" stop-opacity="0.44"/>
-      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    <radialGradient id="sheen-fmsfav" cx="0.5" cy="0.16" r="0.72">
+      <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#64748B" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#090F1E" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="fms-glow-br" cx="0.88" cy="0.9" r="0.65">
-      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="fms-white" x1="0" y1="150" x2="0" y2="364" gradientUnits="userSpaceOnUse">
+    <linearGradient id="metal-light-fmsfav" x1="0" y1="0" x2="0" y2="254" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#D7EFE8"/>
+      <stop offset="52%" stop-color="#F1F5F9"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
     </linearGradient>
-    <linearGradient id="fms-emerald" x1="168" y1="150" x2="344" y2="362" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6EE7B7"/>
-      <stop offset="50%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#0D9488"/>
+    <linearGradient id="metal-shade-fmsfav" x1="0" y1="0" x2="0" y2="254" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="50%" stop-color="#C3CFDF"/>
+      <stop offset="100%" stop-color="#8FA1B8"/>
     </linearGradient>
-    <linearGradient id="fms-emerald-shade" x1="168" y1="150" x2="256" y2="362" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#047857"/>
-    </linearGradient>
-    <linearGradient id="fms-prism" x1="256" y1="122" x2="256" y2="180" gradientUnits="userSpaceOnUse">
+    <linearGradient id="s-fill-fmsfav" x1="340" y1="10" x2="495" y2="254" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#A7F3D0"/>
+      <stop offset="48%" stop-color="#EDF2F8"/>
+      <stop offset="100%" stop-color="#B8C7DA"/>
     </linearGradient>
-    <clipPath id="fms-clip">
-      <rect width="512" height="512" rx="112"/>
+    <linearGradient id="s-bevel-fmsfav" x1="340" y1="10" x2="495" y2="254" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#D5DFEB"/>
+      <stop offset="100%" stop-color="#7E91A8"/>
+    </linearGradient>
+    <mask id="cut-fmsfav" maskUnits="userSpaceOnUse" x="-30" y="-30" width="590" height="330">
+      <rect x="-30" y="-30" width="590" height="330" fill="#FFFFFF"/>
+      <path d="M467 52 C455 24 430 10 399 18 C369 26 355 50 364 78 C373 107 405 117 437 130 C473 144 491 167 487 199" fill="none" stroke="#000000" stroke-width="56" stroke-linecap="butt" stroke-linejoin="round"/>
+      <path d="M460 34 L488 22 L505 56 L474 70 Z" fill="#000000"/>
+    </mask>
+    <clipPath id="s-tail-clip-fmsfav">
+      <path d="M330 -30 H540 V290 H372 V180 H330 Z"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#fms-clip)">
-    <rect width="512" height="512" fill="url(#fms-bg)"/>
-    <rect width="512" height="512" fill="url(#fms-glow-tl)"/>
-    <rect width="512" height="512" fill="url(#fms-glow-br)"/>
-    <path d="M0 0 H512 V176 C368 248 144 248 0 176 Z" fill="#FFFFFF" opacity="0.04"/>
+  <clipPath id="clip-fmsfav"><rect width="512" height="512" rx="112"/></clipPath><g clip-path="url(#clip-fmsfav)">
+    <rect width="512" height="512" fill="url(#bg-fmsfav)"/>
+    <rect width="512" height="512" fill="url(#sheen-fmsfav)"/>
+    <rect x="2" y="2" width="508" height="508" rx="110" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="4"/>
 
-    <g transform="translate(-2 0)">
-      <path d="M256 122 L281 151 L256 180 L231 151 Z" fill="url(#fms-prism)"/>
-      <path d="M52 174 C52 162.95 60.95 154 72 154 H158 V192 H92 V240 H148 V278 H92 V360 H52 V174 Z" fill="url(#fms-white)"/>
-      <path d="M168 360 V168 C168 156 182.5 150 191 158.5 L256 226 L321 158.5 C329.5 150 344 156 344 168 V360 H304 V234 L264 276 C259.6 280.6 252.4 280.6 248 276 L208 234 V360 H168 Z" fill="url(#fms-emerald)"/>
-      <path d="M168 168 C168 156 182.5 150 191 158.5 L256 226 V279.5 C253 279.5 250.2 278.3 248 276 L208 234 V360 H168 V168 Z" fill="url(#fms-emerald-shade)" opacity="0.34"/>
-      <path d="M457 199 C451 169 432 151 407 151 C378 151 359 170 359 199 C359 229 377 244 404 254 C421 260 426 266 426 281 C426 298 417 311 404 311 C391 311 382 302 379 287 L349 299 C356 338 377 363 407 363 C441 363 464 334 464 287 C464 252 446 233 414 220 C398 213 394 207 394 197 C394 187 399 182 407 182 C415 182 420 188 423 201 Z" fill="url(#fms-white)"/>
+    <g transform="translate(36 149) scale(0.842)">
+      <g mask="url(#cut-fmsfav)">
+        <!-- Detached Left M Vertical Stem -->
+        <path d="M144 58 L184 106 V250 H144 Z" fill="url(#metal-light-fmsfav)"/>
+        <path d="M164 82 L184 106 V250 H164 Z" fill="url(#metal-shade-fmsfav)" opacity="0.62"/>
+        <path d="M144 58 L152 72 V242 L144 250 Z" fill="#FFFFFF" opacity="0.82"/>
+        <path d="M144 250 L152 242 H176 L184 250 Z" fill="#64748B" opacity="0.55"/>
+        <line x1="164.5" y1="84" x2="164.5" y2="241" stroke="#64748B" stroke-width="1.8" opacity="0.45"/>
+        <line x1="162.5" y1="82" x2="162.5" y2="241" stroke="#FFFFFF" stroke-width="1.8" opacity="0.92"/>
+
+        <!-- Detached Right M Vertical Stem -->
+        <path d="M332 104 L372 150 V250 H332 Z" fill="url(#metal-light-fmsfav)"/>
+        <path d="M352 127 L372 150 V250 H352 Z" fill="url(#metal-shade-fmsfav)" opacity="0.62"/>
+        <path d="M332 104 L340 118 V242 L332 250 Z" fill="#FFFFFF" opacity="0.82"/>
+        <path d="M332 250 L340 242 H364 L372 250 Z" fill="#64748B" opacity="0.55"/>
+        <line x1="352.5" y1="129" x2="352.5" y2="241" stroke="#64748B" stroke-width="1.8" opacity="0.45"/>
+        <line x1="350.5" y1="127" x2="350.5" y2="241" stroke="#FFFFFF" stroke-width="1.8" opacity="0.92"/>
+
+        <!-- Continuous Interlocking F + M V-Ribbon -->
+        <path d="M0 0 H175 L258 118 L341 0 H398 L368 38 H357 L258 180 L156 38 H40 V106 H122 V146 H40 V250 H0 Z" fill="url(#metal-light-fmsfav)"/>
+        <path d="M20 20 H164 L258 152 V180 L156 38 H40 V106 H122 V126 H20 Z" fill="url(#metal-shade-fmsfav)" opacity="0.54"/>
+        <path d="M258 152 L357 20 H383 L357 38 L258 180 Z" fill="url(#metal-shade-fmsfav)" opacity="0.56"/>
+        <path d="M20 126 H122 V146 H40 V250 L20 242 Z" fill="url(#metal-shade-fmsfav)" opacity="0.34"/>
+        <path d="M20 20 V242 L0 250 V0 Z" fill="#FFFFFF" opacity="0.86"/>
+        <path d="M0 250 L8 242 H32 L40 250 Z" fill="#64748B" opacity="0.55"/>
+        <path d="M114 114 L122 106 V146 L114 138 Z" fill="#64748B" opacity="0.42"/>
+        <path d="M20 242 V20 H164 L258 152 L355 20 H382" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="miter" opacity="0.95"/>
+        <path d="M20 242 V20 H164 L258 152 L355 20 H382" fill="none" stroke="#64748B" stroke-width="1.2" stroke-linejoin="miter" opacity="0.5"/>
+        <line x1="20" y1="125.5" x2="114" y2="125.5" stroke="#FFFFFF" stroke-width="2.6" opacity="0.92"/>
+        <line x1="20" y1="127.5" x2="114" y2="127.5" stroke="#64748B" stroke-width="1.2" opacity="0.48"/>
+      </g>
+
+      <!-- Sculpted Uniform-Width Interlocking S meeting M right stem cleanly -->
+      <g clip-path="url(#s-tail-clip-fmsfav)">
+        <path d="M467 52 C455 24 430 10 399 18 C369 26 355 50 364 78 C373 107 405 117 437 130 C473 144 491 167 487 199 C483 231 454 248 418 244 C398 242 382 234 371 224" fill="none" stroke="url(#s-fill-fmsfav)" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round"/>
+        <path d="M467 52 C455 24 430 10 399 18 C369 26 355 50 364 78 C373 107 405 117 437 130 C473 144 491 167 487 199 C483 231 454 248 418 244 C398 242 382 234 371 224" fill="none" stroke="url(#s-bevel-fmsfav)" stroke-width="22" stroke-linecap="butt" stroke-linejoin="round" opacity="0.45"/>
+        <path d="M467 52 C455 24 430 10 399 18 C369 26 355 50 364 78 C373 107 405 117 437 130 C473 144 491 167 487 199 C483 231 454 248 418 244 C398 242 382 234 371 224" fill="none" stroke="#64748B" stroke-width="2.4" stroke-linecap="butt" stroke-linejoin="round" opacity="0.48"/>
+        <path d="M467 52 C455 24 430 10 399 18 C369 26 355 50 364 78 C373 107 405 117 437 130 C473 144 491 167 487 199 C483 231 454 248 418 244 C398 242 382 234 371 224" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="butt" stroke-linejoin="round" opacity="0.94" transform="translate(-1.2 -1.2)"/>
+      </g>
     </g>
   </g>
 </svg>

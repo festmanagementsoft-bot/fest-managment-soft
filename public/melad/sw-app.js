@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'festsoft-shell-v6';
+const CACHE_VERSION = 'festsoft-shell-v7';
 const SHELL_ASSETS = [
   '/',
   '/admin',

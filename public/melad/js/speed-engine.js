@@ -147,15 +147,42 @@ export async function optimisticMutate({ label, apply, revert, commit, undoCommi
 }
 
 /* ── 3. Native View Transitions + Hover/Focus Link Prefetch ── */
+let activeViewTransition = null;
+
+function isExpectedTransitionError(err) {
+    const name = err?.name || '';
+    const msg = String(err?.message || err || '');
+    return name === 'AbortError'
+        || name === 'InvalidStateError'
+        || /transition.*(skipped|aborted|invalid state)/i.test(msg);
+}
+
+function isEmbeddedFrame() {
+    try {
+        return typeof window !== 'undefined' && window.self !== window.top;
+    } catch (_) {
+        // Cross-origin access to window.top throws inside sandboxed iframes
+        return true;
+    }
+}
+
 export function runWithViewTransition(updateFn) {
     if (typeof updateFn !== 'function') return undefined;
-    const isHidden = typeof document !== 'undefined' && document.hidden === true;
+    const isHidden = typeof document !== 'undefined'
+        && (document.hidden === true || (typeof document.visibilityState === 'string' && document.visibilityState !== 'visible'));
     const isCalm = typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ui-motion') === 'calm';
     const prefersReduced = typeof window !== 'undefined'
         && typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canStart = typeof document !== 'undefined'
+        && typeof document.startViewTransition === 'function'
+        && !isHidden
+        && !isCalm
+        && !prefersReduced
+        && !isEmbeddedFrame()
+        && !activeViewTransition;
 
-    if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function' && !isHidden && !isCalm && !prefersReduced) {
+    if (canStart) {
         let ran = false;
         const invokeOnce = () => {
             if (ran) return undefined;
@@ -165,21 +192,32 @@ export function runWithViewTransition(updateFn) {
         try {
             const transition = document.startViewTransition(invokeOnce);
             if (transition) {
-                const swallowSkipped = (err) => {
-                    const name = err?.name || '';
-                    const msg = String(err?.message || err || '');
-                    if (name === 'AbortError' || name === 'InvalidStateError' || /transition.*skipped/i.test(msg)) {
+                activeViewTransition = transition;
+                const clearActive = () => {
+                    if (activeViewTransition === transition) {
+                        activeViewTransition = null;
+                    }
+                };
+                const swallowExpected = (err) => {
+                    clearActive();
+                    if (isExpectedTransitionError(err)) {
                         return;
                     }
                     throw err;
                 };
-                transition.ready?.catch?.(swallowSkipped);
-                transition.finished?.catch?.(swallowSkipped);
-                transition.updateCallbackDone?.catch?.(swallowSkipped);
+                transition.ready?.catch?.(swallowExpected);
+                transition.updateCallbackDone?.catch?.(swallowExpected);
+                if (transition.finished && typeof transition.finished.then === 'function') {
+                    transition.finished.then(clearActive, swallowExpected);
+                } else {
+                    clearActive();
+                }
             }
             return transition;
-        } catch (_) {
+        } catch (err) {
+            activeViewTransition = null;
             if (!ran) return invokeOnce();
+            if (!isExpectedTransitionError(err)) throw err;
             return undefined;
         }
     }

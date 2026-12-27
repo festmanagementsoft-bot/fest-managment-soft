@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   slugifyFestName,
   resolveSlugFromPathname,
@@ -345,21 +347,32 @@ test('evaluateVerticalTopSwipe and mapWheelToHorizontalDelta resolve desktop ges
 
 import { runWithViewTransition } from '../../public/melad/js/speed-engine.js';
 
-test('runWithViewTransition handles skipped ViewTransition rejections and runs callback once', async () => {
+test('runWithViewTransition handles skipped/aborted ViewTransition rejections and avoids invalid states', async () => {
   const prevDocument = globalThis.document;
+  const prevWindow = globalThis.window;
   const skippedErr = Object.assign(new Error('Transition was skipped'), { name: 'AbortError' });
+  const abortedErr = Object.assign(new Error('Transition was aborted because of invalid state'), { name: 'InvalidStateError' });
   let calls = 0;
+  let startCount = 0;
 
   try {
+    // Same-window context (not an iframe)
+    const fakeWin = {} as Window;
+    (fakeWin as { self: unknown; top: unknown }).self = fakeWin;
+    (fakeWin as { self: unknown; top: unknown }).top = fakeWin;
+    globalThis.window = fakeWin;
+
     globalThis.document = {
       hidden: false,
+      visibilityState: 'visible',
       documentElement: { getAttribute: () => 'spring' },
       startViewTransition: (cb) => {
+        startCount += 1;
         cb();
         return {
           ready: Promise.reject(skippedErr),
-          finished: Promise.reject(skippedErr),
-          updateCallbackDone: Promise.reject(skippedErr),
+          finished: Promise.reject(abortedErr),
+          updateCallbackDone: Promise.reject(abortedErr),
         };
       },
     } as unknown as Document;
@@ -369,22 +382,74 @@ test('runWithViewTransition handles skipped ViewTransition rejections and runs c
     });
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(calls, 1);
+    assert.equal(startCount, 1);
 
-    // Falls back immediately when tab is hidden
+    // Concurrent transition skips startViewTransition instead of aborting the active one
+    let releaseFirst: (() => void) | null = null;
     globalThis.document = {
-      hidden: true,
+      hidden: false,
+      visibilityState: 'visible',
       documentElement: { getAttribute: () => 'spring' },
-      startViewTransition: () => {
-        throw new Error('should not be called while hidden');
+      startViewTransition: (cb) => {
+        startCount += 1;
+        cb();
+        return {
+          ready: Promise.resolve(),
+          updateCallbackDone: Promise.resolve(),
+          finished: new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          }),
+        };
       },
     } as unknown as Document;
 
     runWithViewTransition(() => {
       calls += 1;
     });
-    assert.equal(calls, 2);
+    runWithViewTransition(() => {
+      calls += 1;
+    });
+    assert.equal(calls, 3);
+    assert.equal(startCount, 2);
+    releaseFirst?.();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Falls back immediately when tab is hidden or visibilityState is non-visible
+    globalThis.document = {
+      hidden: false,
+      visibilityState: 'prerender',
+      documentElement: { getAttribute: () => 'spring' },
+      startViewTransition: () => {
+        throw new Error('should not be called while not visible');
+      },
+    } as unknown as Document;
+
+    runWithViewTransition(() => {
+      calls += 1;
+    });
+    assert.equal(calls, 4);
+
+    // Falls back immediately inside an embedded iframe
+    globalThis.window = { self: {}, top: {} } as unknown as Window;
+    globalThis.document = {
+      hidden: false,
+      visibilityState: 'visible',
+      documentElement: { getAttribute: () => 'spring' },
+      startViewTransition: () => {
+        throw new Error('should not be called inside iframe');
+      },
+    } as unknown as Document;
+
+    runWithViewTransition(() => {
+      calls += 1;
+    });
+    assert.equal(calls, 5);
+
+    // Cross-document auto @view-transition rule must remain disabled to avoid invalid-state aborts
+    const tokensCss = fs.readFileSync(path.resolve('public/melad/css/engine/tokens.css'), 'utf8');
+    assert.equal(/@view-transition\s*\{[^}]*navigation\s*:\s*auto/i.test(tokensCss), false);
   } finally {
     globalThis.document = prevDocument;
+    globalThis.window = prevWindow;
   }
 });
-
